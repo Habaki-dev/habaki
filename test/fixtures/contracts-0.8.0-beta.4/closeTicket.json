@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T23:17:45.390Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_94eab56a",
+      "clusterId": "c_94eab56a",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "tickets_lookup",
+        "ticket_close"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "ticket_close",
+          "tickets_lookup"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "ticket_close",
+            "requiredReadTool": "tickets_lookup",
+            "correlatedArgPath": "ticket_id",
+            "correlatedSourcePath": "$.ticket.id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "ticket_close",
+          "requiredArgPath": "ticket_id",
+          "successPath": "$",
+          "successPresent": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "tickets_lookup",
+            "requiredSuccessPaths": [
+              "$.ticket.id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "tickets_lookup": {
+          "canonicalToolKey": "tickets_lookup",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "ticket_close": {
+          "canonicalToolKey": "ticket_close",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

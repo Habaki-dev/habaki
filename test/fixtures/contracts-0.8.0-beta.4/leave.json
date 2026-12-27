@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T23:25:17.129Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_3061b75c",
+      "clusterId": "c_3061b75c",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "get_balance",
+        "book_leave"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "book_leave",
+          "get_balance"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "book_leave",
+            "requiredReadTool": "get_balance",
+            "correlatedArgPath": "employee_id",
+            "correlatedSourcePath": "$.employee_id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "book_leave",
+          "requiredArgPath": "employee_id",
+          "successPath": "$.ok",
+          "successEquals": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "get_balance",
+            "requiredSuccessPaths": [
+              "$.employee_id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "get_balance": {
+          "canonicalToolKey": "get_balance",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "book_leave": {
+          "canonicalToolKey": "book_leave",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

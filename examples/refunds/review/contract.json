@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T22:24:19.281Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_50544ec1",
+      "clusterId": "c_50544ec1",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "orders_lookup",
+        "refunds_create",
+        "email_send"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "tagsAny": [
+          "refund-due"
+        ]
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "email_send",
+          "orders_lookup",
+          "refunds_create"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "refunds_create",
+            "requiredReadTool": "orders_lookup",
+            "correlatedArgPath": "amount_cents",
+            "correlatedSourcePath": "$.order.items[*].price_cents"
+          },
+          {
+            "writeTool": "refunds_create",
+            "requiredReadTool": "orders_lookup",
+            "correlatedArgPath": "charge_id",
+            "correlatedSourcePath": "$.order.charge_id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "refunds_create",
+          "requiredArgPath": "charge_id",
+          "successPath": "$.refund.status",
+          "successEquals": "succeeded",
+          "forbidTagsAny": [
+            "no-refund"
+          ]
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "orders_lookup",
+            "requiredSuccessPaths": [
+              "$.order.charge_id",
+              "$.order.items[0].price_cents"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "orders_lookup": {
+          "canonicalToolKey": "orders_lookup",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": null
+        },
+        "refunds_create": {
+          "canonicalToolKey": "refunds_create",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": null
+        },
+        "email_send": {
+          "canonicalToolKey": "email_send",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": null
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

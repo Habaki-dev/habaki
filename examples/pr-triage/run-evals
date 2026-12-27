@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# review/ci.sh calls this as: ./run-evals --mock --out FILE. The tools here are always mocked.
+set -euo pipefail
+habaki capture --out "$3" --require-traces -- python -m pytest -q

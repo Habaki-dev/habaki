@@ -1,0 +1,182 @@
+{
+  "tools": [
+    {
+      "name": "github_get_pull_request",
+      "description": "Fetch full metadata, diff summary, review status, and linked issue references for a GitHub pull request.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["repo", "pr_number"],
+        "properties": {
+          "repo": { "type": "string", "pattern": "^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$" },
+          "pr_number": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "linear_get_issue",
+      "description": "Retrieve a single Linear issue by identifier including state, assignee, priority, and labels.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["issue_id"],
+        "properties": {
+          "issue_id": { "type": "string", "pattern": "^[A-Z]+-[0-9]+$" }
+        }
+      },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "analytics_run_sql_query",
+      "description": "Execute an arbitrary analytical SQL query against the primary reporting warehouse. Supports complex multi-table joins, window functions, common table expressions (CTEs), JSON path extraction, time-series rollups, cohort funnels, retention matrices, and full table scans across all schemas. Example 1: SELECT date_trunc('day', created_at), count(*) FROM events GROUP BY 1 ORDER BY 1 DESC LIMIT 50. Example 2: WITH active AS (SELECT user_id, min(ts) AS first_seen FROM sessions GROUP BY 1) SELECT count(*) FROM active WHERE first_seen >= now() - interval '30 days'. Example 3: SELECT org_id, plan, sum(tokens) AS total_tokens, avg(latency_ms) AS avg_ms FROM usage_daily GROUP BY 1, 2 HAVING sum(tokens) > 100000 ORDER BY total_tokens DESC. Always double-check column spellings and partition filters before executing large scans so you do not exhaust warehouse slot quotas or return oversized result sets that exceed model context limits.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["sql"],
+        "properties": {
+          "sql": { "type": "string", "description": "Raw SQL query string to run against the warehouse." },
+          "database": { "type": "string", "description": "Optional target database name." },
+          "format": { "type": "string", "enum": ["json", "csv", "markdown"] },
+          "filters": {
+            "type": "object",
+            "properties": {
+              "dateRange": {
+                "type": "object",
+                "properties": {
+                  "bounds": {
+                    "type": "object",
+                    "properties": {
+                      "start": { "type": "string" },
+                      "end": { "type": "string" },
+                      "timezone": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "workspace_run_shell",
+      "description": "Execute an arbitrary shell command inside the worker container for debugging, build verification, repository inspection, log scraping, package installation, file transformations, and ad-hoc scripting. Note that stdout and stderr are combined and returned verbatim; verbose commands such as full test suites, recursive grep across node_modules, or unpaged git logs may produce tens of kilobytes of output and trigger client truncation.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["command"],
+        "properties": {
+          "command": { "type": "string", "description": "Shell command line to run." },
+          "cwd": { "type": "string", "description": "Optional working directory path." },
+          "timeout_ms": { "type": "integer" }
+        }
+      }
+    },
+    {
+      "name": "crm_delete_records",
+      "description": "Permanently delete one or more CRM records by object type and record ID list.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["object_type", "record_ids"],
+        "properties": {
+          "object_type": { "type": "string", "enum": ["Account", "Contact", "Deal", "Task"] },
+          "record_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false }
+    },
+    {
+      "name": "web_fetch_url",
+      "description": "Download and extract readable text or raw HTML from any remote HTTP or HTTPS URL. Useful for inspecting documentation pages, status endpoints, webhooks, release notes, changelogs, and external knowledge bases.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["url"],
+        "properties": {
+          "url": { "type": "string", "description": "Target URL to fetch." },
+          "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+          "max_bytes": { "type": "integer" }
+        }
+      }
+    },
+    {
+      "name": "slack_post_message",
+      "description": "Post a message or threaded reply to a Slack channel with optional Block Kit sections, markdown formatting, unfurl preferences, and metadata attachments for workflow notifications and triage summaries.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["channel_id", "text"],
+        "properties": {
+          "channel_id": { "type": "string" },
+          "thread_ts": { "type": "string" },
+          "text": { "type": "string" },
+          "unfurl_links": { "type": "boolean" }
+        }
+      }
+    },
+    {
+      "name": "docs_search_knowledge_base",
+      "description": "Full-text and semantic vector search across internal engineering runbooks, RFCs, onboarding guides, incident postmortems, architecture decision records, API reference specifications, customer playbooks, and release histories. Supports filtering by space, author, updated date, tag list, archival status, and snippet length. Returns ranked document excerpts alongside full page metadata, hierarchy breadcrumbs, and cross-references so callers can decide which pages to fetch in full. Always pass a narrow space filter and small page_size when searching broad terms so results do not exceed context budgets or trigger 40 KB truncation.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string" },
+          "space": { "type": "string" },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "page_size": { "type": "integer" },
+          "cursor": { "type": "string" },
+          "include_archived": { "type": "boolean" }
+        }
+      },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false }
+    },
+    {
+      "name": "github_merge_pull_request",
+      "description": "Merge an approved pull request using merge, squash, or rebase strategy.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["repo", "pr_number"],
+        "properties": {
+          "repo": { "type": "string" },
+          "pr_number": { "type": "integer" },
+          "merge_method": { "type": "string", "enum": ["merge", "squash", "rebase"] }
+        }
+      }
+    },
+    {
+      "name": "storage_write_artifact",
+      "description": "Write a file artifact directly to a local or mounted storage path.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["file_path", "content"],
+        "properties": {
+          "file_path": { "type": "string" },
+          "content": { "type": "string" },
+          "overwrite": { "type": "boolean" }
+        }
+      }
+    },
+    {
+      "name": "crm_search_accounts",
+      "description": "Search CRM accounts by domain, tier, or owner and return summary fields.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+        }
+      },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false }
+    },
+    {
+      "name": "pager_trigger_incident",
+      "description": "Create and page an on-call incident for a target service with severity and summary.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["service_id", "title", "severity"],
+        "properties": {
+          "service_id": { "type": "string" },
+          "title": { "type": "string" },
+          "severity": { "type": "string", "enum": ["sev1", "sev2", "sev3"] }
+        }
+      }
+    }
+  ]
+}

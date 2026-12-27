@@ -1,0 +1,55 @@
+name: The check gave the wrong answer
+description: Habaki failed a good run, passed a bad one, or said "can't tell" when it should have known.
+labels: [wrong-result]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These are the most useful reports we get. **This page is public**, so don't paste real traces or names. Describe the run with invented values.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options:
+        - It passed a run that should have failed
+        - It failed a run that was fine
+        - It said "can't tell" and the trace had the answer
+    validations:
+      required: true
+  - type: textarea
+    id: run
+    attributes:
+      label: What did the agent do in that run?
+      description: List the tool calls in order. For example, "orders_lookup returned charge ch_1, then refunds_create was called with ch_2".
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: What did you approve?
+      description: The `habaki protect` command you used, with invented names if needed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What did `habaki check` print?
+      description: Check it for private data first.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: Where do the traces come from?
+      placeholder: "LangGraph with OpenInference, through habaki capture"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Habaki version
+      placeholder: "1.0.0-rc.1"
+    validations:
+      required: true

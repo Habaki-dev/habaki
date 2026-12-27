@@ -1,0 +1,323 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-23T03:21:53.170Z",
+  "source": "file",
+  "summary": {
+    "tracesScanned": 7,
+    "tracesClosed": 7,
+    "tracesSkippedInFlight": 0,
+    "telemetryMode": "full_io",
+    "clustersFound": 1,
+    "unclusteredTraces": 2,
+    "quarantinedTraces": 0,
+    "truncationCount": 0,
+    "cost": {
+      "totalInputTokens": 1154,
+      "totalCachedInputTokens": 0,
+      "totalOutputTokens": 217,
+      "cacheHitRatePct": 0,
+      "estimatedTotalUsd": null,
+      "estimatedCacheSavingsUsd": null,
+      "estimatedRetryWasteUsd": null,
+      "estimatedSchemaOverheadUsd": null,
+      "estimatedToolResultContextUsd": null,
+      "pricedTraceCount": 0,
+      "usdPerPricedSession": null,
+      "pricingBasis": "198bd4e06cb4ba9519c6339c372fcfc9c69a07f6d5f81a188a6eb17230450027",
+      "unmeteredTurns": 0,
+      "unpricedModels": [
+        "scripted-model"
+      ],
+      "byModel": [
+        {
+          "model": "scripted-model",
+          "traceCount": 7,
+          "inputTokens": 1154,
+          "cachedInputTokens": 0,
+          "outputTokens": 217,
+          "estimatedUsd": null,
+          "rateSource": "unpriced"
+        }
+      ]
+    },
+    "dailyActivity": [
+      {
+        "date": "2026-12-23",
+        "traceCount": 7,
+        "toolCallCount": 12,
+        "errorCount": 0,
+        "estimatedUsd": null
+      }
+    ],
+    "efficiency": {
+      "eligible": 5,
+      "succeeded": 5,
+      "failed": 0,
+      "unverified": 0,
+      "reasons": {},
+      "pricedAttempts": 0,
+      "pricedTokenPct": 0,
+      "unmeteredTurns": 0,
+      "estimatedTotalUsd": null,
+      "usdPerCompletion": null,
+      "pricingBasis": "198bd4e06cb4ba9519c6339c372fcfc9c69a07f6d5f81a188a6eb17230450027",
+      "outcomeBasis": "dc39a42300b2c3b823c9972b720985dfb813c8ae07df171ddcb38173fcc4a442",
+      "labeledAttempts": 5,
+      "distinctCases": 5,
+      "caseCounts": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          6,
+          1
+        ],
+        [
+          7,
+          1
+        ]
+      ],
+      "caseInputFingerprints": [
+        "1ef91cc8d3e381d256548d36a0023e7c5d789d676064a3da08b6337dcea6173f",
+        "794fc086656f1af653ae59481ab4da80d93b47e2167292c05561ab9cead95ada",
+        "8f7a5d8f9f58a38525dc6ea704d5c9f059ede1d53c2b5ec36be145d17adb7991",
+        "935880ebdc49df641bb5ef1a1d7760643f64b645e14f69a784e431ceceeacb20",
+        "c96912e7456bb2b879ebbe428bb3fa0758b207618423ecc986b4b49080ec4f4b",
+        "f8b91a638b840304f534e7ec73015969ec57275267a1f3560f8fe02b57e0194b",
+        "fa3a8c4c01398eb2e635ee0b4ed81acddbe24747be6e43b0752e89e74e3b7e96"
+      ],
+      "excludedCaseCounts": [
+        [
+          3,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      "forbiddenChecked": 2,
+      "forbiddenViolated": 0
+    }
+  },
+  "toolsObserved": [
+    {
+      "canonicalToolKey": "get_pull_request",
+      "callCount": 7,
+      "errorCount": 0,
+      "totalBytes": 1037,
+      "p50Bytes": 146,
+      "p95Bytes": 168,
+      "p50Ms": 0.365226,
+      "p95Ms": 1.291472,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    },
+    {
+      "canonicalToolKey": "request_review",
+      "callCount": 5,
+      "errorCount": 0,
+      "totalBytes": 191,
+      "p50Bytes": 39,
+      "p95Bytes": 39,
+      "p50Ms": 0.39468,
+      "p95Ms": 0.5891,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    }
+  ],
+  "bloatHotspots": [
+    {
+      "canonicalToolKey": "get_pull_request",
+      "callSharePct": 58.3,
+      "byteSharePct": 84.4,
+      "p95Bytes": 168,
+      "truncatedCalls": 0
+    },
+    {
+      "canonicalToolKey": "request_review",
+      "callSharePct": 41.7,
+      "byteSharePct": 15.6,
+      "p95Bytes": 39,
+      "truncatedCalls": 0
+    }
+  ],
+  "toolReliabilityHotspots": [],
+  "empiricalSecurityFindings": [],
+  "clusters": [
+    {
+      "clusterId": "c_402287b0",
+      "clusterKind": "compilable_workflow",
+      "canonicalSkeleton": [
+        "get_pull_request",
+        "request_review"
+      ],
+      "agentScopeId": "root",
+      "traceCount": 5,
+      "nonQuarantinedCount": 5,
+      "quarantinedCount": 0,
+      "traceRefs": [],
+      "quarantinedTraceRefs": [],
+      "enforcedTier": "manual_guards_required",
+      "tierReasons": [
+        "2 unverified_or_mutating_slot(s)"
+      ],
+      "workflow": [
+        {
+          "kind": "Call",
+          "slotId": "slot_1",
+          "toolKey": "get_pull_request",
+          "supportCount": 5,
+          "clusterSize": 5
+        },
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_2_team",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_2",
+          "targetArgPath": "team"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_2",
+          "toolKey": "request_review",
+          "supportCount": 5,
+          "clusterSize": 5
+        }
+      ],
+      "slots": [
+        {
+          "slotId": "slot_1",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_1",
+            "toolKey": "get_pull_request",
+            "supportCount": 5,
+            "clusterSize": 5
+          },
+          "canonicalToolKey": "get_pull_request",
+          "supportCount": 5,
+          "clusterSize": 5,
+          "isOptional": false,
+          "p50Ms": 0.417932,
+          "p95Ms": 1.291472,
+          "p50Bytes": 146,
+          "p95Bytes": 168,
+          "timingCoverage": {
+            "span": 5,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "number",
+              "kind": "run_input",
+              "status": "deterministic",
+              "counters": {
+                "verified": 5,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourcePath": "$.pull_request"
+            }
+          ],
+          "dependsOnSlotIds": []
+        },
+        {
+          "slotId": "slot_2",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_2",
+            "toolKey": "request_review",
+            "supportCount": 5,
+            "clusterSize": 5
+          },
+          "canonicalToolKey": "request_review",
+          "supportCount": 5,
+          "clusterSize": 5,
+          "isOptional": false,
+          "p50Ms": 0.39468,
+          "p95Ms": 0.5891,
+          "p50Bytes": 39,
+          "p95Bytes": 39,
+          "timingCoverage": {
+            "span": 5,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "pull_id",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 5,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.pull.node_id"
+            },
+            {
+              "argPath": "team",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 5
+              }
+            }
+          ],
+          "dependsOnSlotIds": [
+            "slot_1"
+          ]
+        }
+      ],
+      "latency": {
+        "medianTraceMs": 14.29331,
+        "toolCriticalPathMs": 1,
+        "llmTurnOverheadMs": 13,
+        "projectedToolCriticalPathMs": 1,
+        "projectedLatencyDropPct": 93,
+        "projectionMode": "parallel_dag",
+        "spanTimedPct": 100
+      },
+      "retryWaste": {
+        "totalDroppedCalls": 0,
+        "totalWasteMs": 0,
+        "totalWasteBytes": 0
+      },
+      "repeatLoops": [],
+      "unfoldedNestedLoops": [],
+      "findings": [],
+      "constantPlaceholders": []
+    }
+  ]
+}

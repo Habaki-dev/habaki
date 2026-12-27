@@ -1,0 +1,12 @@
+{
+  // CommonJS copy of the public API, for require() and test runners such as Jest that load CommonJS.
+  // The CLI only uses the ES module build.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "Node10",
+    "outDir": "./dist/cjs"
+  },
+  "files": ["src/index.ts"],
+  "include": []
+}

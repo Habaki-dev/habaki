@@ -1,0 +1,36 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait a week before taking a new release, so a bad one has time to be found. Security fixes ignore this.
+    cooldown:
+      default-days: 7
+    # Only minor and patch updates. A new major version, such as TypeScript 7, can break the build, so a person
+    # moves to it on purpose. Security fixes ignore this too.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      development:
+        dependency-type: development
+
+  # Customers copy the templates in examples/ and team/examples/, so they are kept on the same versions.
+  # test/release-workflow.test.ts fails if a folder with a template is missing here. The last entry is
+  # a pattern because the public copy may not have team/.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /examples
+      - /examples/pr-triage
+      - /examples/refunds
+      - /examples/support-ticket-routing
+      - /team/example*
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

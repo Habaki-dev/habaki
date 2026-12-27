@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: 22
+          - os: ubuntu-latest
+            node: 24
+          - os: macos-latest
+            node: 22
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      # The pull request triage example is a Python agent. Its live tests are skipped without these packages.
+      - name: Set up Python for the pull request triage example
+        id: python
+        if: ${{ runner.os == 'Linux' && hashFiles('examples/pr-triage/requirements.txt') != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the Python example's packages
+        if: ${{ steps.python.outcome == 'success' }}
+        run: |
+          python -m pip install -r examples/pr-triage/requirements.txt
+          echo "HABAKI_REQUIRE_PYTHON=1" >> "$GITHUB_ENV"
+
+      - name: Run unit, E2E and offline tarball installation tests
+        run: npm test
+
+      - name: CLI workflow smoke test (scan -> init -> blueprint -> html -> contract -> check -> diff -> mcp)
+        run: |
+          node dist/cli.js --version
+          node dist/cli.js init --list-presets
+          node dist/cli.js scan --file test/fixtures/multi-provider-routines.json --offline --out /tmp/ci-report.json --html /tmp/ci-report.html
+          node dist/cli.js init --preset auto --from-report /tmp/ci-report.json --out /tmp/ci-habaki.config.json
+          CLUSTER_ID=$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync("/tmp/ci-report.json","utf8")).clusters[0].clusterId)')
+          node dist/cli.js blueprint "$CLUSTER_ID" --report /tmp/ci-report.json --out /tmp/ci-blueprint --name nightly_pr_fastpath
+          python3 -m py_compile /tmp/ci-blueprint/workflow.py
+          node dist/cli.js html --report /tmp/ci-report.json --out /tmp/ci-report-standalone.html
+          node dist/cli.js contract --report /tmp/ci-report.json --out /tmp/ci-contracts.schema.json
+          node dist/cli.js check --contract /tmp/ci-contracts.schema.json --file test/fixtures/multi-provider-routines.json --offline --format github
+          node dist/cli.js diff /tmp/ci-report.json /tmp/ci-report.json --format markdown --fail-on-regression
+          printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n' | node dist/cli.js mcp | grep -q "habaki_scan"
+
+  # Passes without doing anything while the team/ folder is absent.
+  team:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ hashFiles('team/package.json') != '' }}
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build habaki, then check the self-hosted team beta
+        if: ${{ hashFiles('team/package.json') != '' }}
+        run: |
+          npm ci
+          npm run build
+          cd team
+          npm run typecheck
+          npm run build
+          npm test
+
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint this repository's workflows and the templates customers copy
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/actionlint.tar.gz" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          git ls-files -z '.github/workflows/*.yml' 'examples/*github-actions*.yml' 'team/examples/*.yml' |
+            SHELLCHECK_OPTS=--severity=warning xargs -0 "$RUNNER_TEMP/actionlint"

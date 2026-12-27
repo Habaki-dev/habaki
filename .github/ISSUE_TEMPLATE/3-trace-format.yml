@@ -1,0 +1,38 @@
+name: Habaki can't read my traces
+description: Your framework or exporter isn't supported, or tool calls are missing.
+labels: [trace-format]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Don't attach a real trace. One made-up run is enough.
+  - type: input
+    id: source
+    attributes:
+      label: Framework and exporter, with versions
+      placeholder: "langgraph 1.3.6, openinference-instrumentation-langchain 0.1.94"
+    validations:
+      required: true
+  - type: textarea
+    id: diagnose
+    attributes:
+      label: Output of `habaki protect --diagnose --file <your export>`
+      description: It is designed to leave out names, IDs, paths and values. Check it anyway.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: One tool call as your exporter writes it
+      description: Keep the structure and field names. Replace every value with an invented one.
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Habaki version
+      placeholder: "1.0.0-rc.1"
+    validations:
+      required: true

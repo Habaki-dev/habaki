@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T23:17:45.607Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_cacd3507",
+      "clusterId": "c_cacd3507",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "runs_find",
+        "run_update"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "run_update",
+          "runs_find"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "run_update",
+            "requiredReadTool": "runs_find",
+            "correlatedArgPath": "run_id",
+            "correlatedSourcePath": "$.run_id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "run_update",
+          "requiredArgPath": "run_id",
+          "successPath": "$.rowCount",
+          "successPresent": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "runs_find",
+            "requiredSuccessPaths": [
+              "$.run_id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "runs_find": {
+          "canonicalToolKey": "runs_find",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "run_update": {
+          "canonicalToolKey": "run_update",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

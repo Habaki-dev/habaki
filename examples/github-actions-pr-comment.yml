@@ -1,0 +1,401 @@
+# Copy to .github/workflows/habaki-pr-comment.yml.
+#
+# Prerequisites on the base branch:
+#   1. Reviewed files from `habaki protect --approve`: review/contract.json, review/baseline.json and
+#      review/ci.sh. Never commit private policies, live tokens or production exports.
+#   2. The habaki package file and its checksum, both committed:
+#        mkdir -p vendor
+#        npm pack habaki@1.0.0-rc.1 --pack-destination vendor
+#        cd vendor
+#        shasum -a 256 habaki-1.0.0-rc.1.tgz > habaki-1.0.0-rc.1.tgz.sha256
+#      Compare the checksum with the one published with the release before you commit it. You can set
+#      HABAKI_TARBALL_SHA256 below instead of committing the .sha256 file.
+#   3. An executable ./run-evals in your repository (chmod +x). It is called as
+#      `./run-evals --mock --out PATH`, runs the whole mocked suite with stable case:tN tags and
+#      synthetic inputs, and writes a trace file to PATH. This job puts the pinned habaki on PATH, so
+#      the script can be as short as:
+#        #!/usr/bin/env bash
+#        set -euo pipefail
+#        exec habaki capture --out "$3" --require-traces -- npm run evals
+#   4. If your evals need packages, fill in the "Install your agent" step below.
+#
+# Advisory rollout & trust boundary:
+#   - Starts advisory (`continue-on-error: true`). Review alerts across at least two revisions,
+#     then flip `continue-on-error: false` and require this check on branch protection to block merges.
+#   - Untrusted fork PRs (`head.repo.full_name != github.repository`): uses standard `on: pull_request`
+#     (never a privileged base-branch trigger) so fork PRs run without repository secrets and GitHub
+#     automatically downgrades GITHUB_TOKEN to read-only. The sticky comment step is skipped cleanly
+#     and the privacy-safe report is still published to the Job Summary ($GITHUB_STEP_SUMMARY).
+#   - Same-repo collaborator runner trust boundary: collaborator PRs from branches in the same repo
+#     run with `pull-requests: write` on the runner and execute candidate code (`./run-evals --mock`),
+#     which can modify workflow or evaluation-harness files, write to workspace paths, or fabricate
+#     mock traces. Review workflow and evaluation-harness diffs separately, and never supply live
+#     credentials or production data to this workflow.
+name: habaki PR check
+
+on: pull_request
+
+concurrency:
+  group: habaki-pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  habaki-check:
+    runs-on: ubuntu-latest
+    # Start advisory. Set to false and require this check on branch protection to block merges.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # Install your agent: uncomment what your evals need. habaki itself needs only Node.
+      # - run: npm ci --ignore-scripts
+      #   working-directory: candidate
+      # - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      #   with:
+      #     python-version: "3.13"
+      # - run: python -m pip install -r requirements.txt
+      #   working-directory: candidate
+
+      - name: Verify habaki tarball and run offline PR check
+        id: habaki
+        shell: bash
+        env:
+          HABAKI_VERSION: "1.0.0-rc.1"
+          # HABAKI_TARBALL_SHA256: ""  # Required unless vendor/habaki-$HABAKI_VERSION.tgz.sha256 exists on base.
+          # HABAKI_CONFIG_PATH: ""     # Optional repo-relative path on the base branch (e.g. habaki.config.json) for a committed public policy.
+          # HABAKI_MAX_TOTAL_USD: "5"  # Optional hard budget ceiling across eligible evaluation attempts.
+          # HABAKI_ALLOW_PERFORMANCE_DRIFT: "true"  # Set to "false" to also fail on latency/size drift.
+        run: |
+          set -euo pipefail
+          error_log="$GITHUB_WORKSPACE/.habaki/pr-comment-error.log"
+          comment_file="$RUNNER_TEMP/habaki-pr-comment.md"
+          rm -f -- "$error_log" "$comment_file"
+          stage="base review files"
+          hint="Check review/{contract.json,baseline.json}, the bundled habaki tarball, and its SHA-256 checksum on the base branch."
+          tmp=$(mktemp -d "$RUNNER_TEMP/habaki.XXXXXX")
+          failed=0
+
+          append_log() {
+            if [[ -s "$2" ]]; then
+              printf -- '--- %s ---\n' "$1"
+              cat -- "$2"
+              printf '\n'
+            fi
+          }
+
+          save_diagnostics() {
+            local rc=$1
+            if (( failed )); then
+              exit "$rc"
+            fi
+            failed=1
+            trap - ERR
+            mkdir -p -- "$(dirname "$error_log")" 2>/dev/null || true
+            chmod 700 "$(dirname "$error_log")" 2>/dev/null || true
+            rm -f -- "$error_log" "$comment_file" 2>/dev/null || true
+            (
+              umask 077
+              {
+                printf 'habaki PR check diagnostic log (stage: %s, exit %s)\n' "$stage" "$rc"
+                printf 'hint: %s\n' "$hint"
+                append_log "diagnostics" "$tmp/diagnostics.log"
+                append_log "eval stderr" "$tmp/eval-stderr.log"
+                append_log "install log" "$tmp/install.log"
+                append_log "check stderr" "$tmp/check-stderr.log"
+              } >"$error_log"
+            ) 2>/dev/null || true
+            chmod 600 "$error_log" 2>/dev/null || true
+            # Publish only the closed-set stage name & hint (never raw trace/eval stderr).
+            # Runner files are ephemeral, so point engineers to local reproduction via review/ci.sh.
+            echo "habaki PR check failed at stage: **${stage}** (exit ${rc}). ${hint} Run \`bash review/ci.sh\` locally to write private diagnostics to \`.habaki/ci-error.log\`." >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "comment_ready=false"
+              echo "check_exit=$rc"
+              echo "failed_stage=$stage"
+              echo "failed_hint=$hint"
+            } >> "$GITHUB_OUTPUT"
+            exit "$rc"
+          }
+
+          cleanup() {
+            rm -rf -- "$tmp"
+          }
+          trap 'save_diagnostics $?' ERR
+          trap cleanup EXIT
+          exec 2>"$tmp/diagnostics.log"
+
+          review="$GITHUB_WORKSPACE/base/review"
+          tarball="$GITHUB_WORKSPACE/base/vendor/habaki-$HABAKI_VERSION.tgz"
+          sha_file="${tarball}.sha256"
+          test -s "$review/contract.json"
+          test -s "$review/baseline.json"
+          test -f "$tarball"
+
+          config_file=""
+          if [[ -n "${HABAKI_CONFIG_PATH:-}" ]]; then
+            stage="base policy config"
+            hint="Check HABAKI_CONFIG_PATH points to an existing relative policy file on the base branch."
+            if [[ "$HABAKI_CONFIG_PATH" == /* || "$HABAKI_CONFIG_PATH" == *".."* ]]; then
+              echo "HABAKI_CONFIG_PATH must be a relative path inside the base checkout without '..'" >&2
+              save_diagnostics 1
+            fi
+            config_file="$GITHUB_WORKSPACE/base/$HABAKI_CONFIG_PATH"
+            test -f "$config_file"
+          fi
+
+          stage="tarball SHA-256 verification"
+          hint="Tarball SHA-256 verification failed. Set HABAKI_TARBALL_SHA256 or commit a matching .sha256 file on the base branch."
+          env_sha=$(printf '%s' "${HABAKI_TARBALL_SHA256:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+          file_sha=""
+          if [[ -s "$sha_file" ]]; then
+            file_sha=$(awk 'NF { sub(/\r$/, "", $1); print $1; exit }' "$sha_file" | tr '[:upper:]' '[:lower:]')
+          fi
+          if [[ -z "$env_sha" && -z "$file_sha" ]]; then
+            echo "Missing SHA-256 checksum for ${tarball##*/}" >&2
+            save_diagnostics 1
+          fi
+          if [[ -n "$env_sha" && ! "$env_sha" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Invalid HABAKI_TARBALL_SHA256 format (expected 64 hex characters)" >&2
+            save_diagnostics 1
+          fi
+          if [[ -n "$file_sha" && ! "$file_sha" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Invalid SHA-256 format in ${sha_file##*/} (expected 64 hex characters)" >&2
+            save_diagnostics 1
+          fi
+          if [[ -n "$env_sha" && -n "$file_sha" && "$env_sha" != "$file_sha" ]]; then
+            echo "Conflicting SHA-256 checksums between HABAKI_TARBALL_SHA256 and ${sha_file##*/}" >&2
+            save_diagnostics 1
+          fi
+          expected_sha="${env_sha:-$file_sha}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual_sha=$(sha256sum "$tarball" | awk '{ print $1 }')
+          else
+            actual_sha=$(shasum -a 256 "$tarball" | awk '{ print $1 }')
+          fi
+          actual_sha=$(printf '%s' "$actual_sha" | tr '[:upper:]' '[:lower:]')
+          if [[ "$actual_sha" != "$expected_sha" ]]; then
+            echo "SHA-256 mismatch for ${tarball##*/}: expected $expected_sha, got $actual_sha" >&2
+            save_diagnostics 1
+          fi
+
+          stage="offline habaki install"
+          hint="Check the bundled habaki tarball and version on the base branch."
+          npm install --offline --ignore-scripts --no-audit --no-fund --prefix "$tmp" "$tarball" >"$tmp/install.log"
+          bin="$tmp/node_modules/.bin"
+          test "$("$bin/habaki" --version)" = "$HABAKI_VERSION"
+
+          run="$tmp/run"
+          mkdir -p "$tmp/home" "$run"
+          cd "$GITHUB_WORKSPACE/candidate"
+          stage="mock evaluation"
+          hint="Mock evaluation failed. Check ./run-evals --mock locally with synthetic inputs."
+          if [[ ! -x ./run-evals ]]; then
+            hint="./run-evals is missing or not executable in the candidate. Create it, run chmod +x run-evals and commit it."
+            save_diagnostics 1
+          fi
+          # The pinned habaki is on PATH so run-evals can wrap the suite in habaki capture.
+          eval_exit=0
+          env -i CI=true HOME="$tmp/home" TMPDIR="$tmp" PATH="$bin:$PATH" \
+            ./run-evals --mock --out "$run/traces.json" >"$tmp/eval-stdout.log" 2>"$tmp/eval-stderr.log" || eval_exit=$?
+          if (( eval_exit == 127 )); then
+            hint="A command that ./run-evals calls is not installed on the runner. Install your agent in the step before this one."
+          fi
+          if (( eval_exit != 0 )); then
+            save_diagnostics "$eval_exit"
+          fi
+          hint="./run-evals finished but wrote no traces to the path given by --out."
+          test -s "$run/traces.json"
+
+          extra_args=()
+          if [[ -n "${HABAKI_MAX_TOTAL_USD:-}" ]]; then
+            extra_args+=(--max-total-usd "$HABAKI_MAX_TOTAL_USD")
+          fi
+          if [[ "${HABAKI_ALLOW_PERFORMANCE_DRIFT:-true}" == "true" ]]; then
+            extra_args+=(--allow-performance-drift)
+          fi
+
+          stage="habaki check"
+          hint="habaki check failed unexpectedly. Inspect contract.json, baseline.json, and traces.json locally."
+          status=0
+          if [[ -n "$config_file" ]]; then
+            env -i CI=true HOME="$tmp/home" TMPDIR="$tmp" PATH="$bin:$PATH" \
+              habaki check --contract "$review/contract.json" --baseline "$review/baseline.json" --file "$run/traces.json" --offline --config "$config_file" --format pr-comment ${extra_args[@]+"${extra_args[@]}"} \
+              >"$tmp/pr-comment.md" 2>"$tmp/check-stderr.log" || status=$?
+          else
+            env -i CI=true HOME="$tmp/home" TMPDIR="$tmp" PATH="$bin:$PATH" \
+              habaki check --contract "$review/contract.json" --baseline "$review/baseline.json" --file "$run/traces.json" --offline --no-config --format pr-comment ${extra_args[@]+"${extra_args[@]}"} \
+              >"$tmp/pr-comment.md" 2>"$tmp/check-stderr.log" || status=$?
+          fi
+
+          if ! grep -q '<!-- habaki-pr-comment -->' "$tmp/pr-comment.md"; then
+            fail_code=$status
+            if (( fail_code == 0 )); then
+              fail_code=1
+            fi
+            save_diagnostics "$fail_code"
+          fi
+
+          (
+            umask 077
+            cp -- "$tmp/pr-comment.md" "$comment_file"
+          )
+          chmod 600 "$comment_file"
+          cat "$comment_file" >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "comment_ready=true"
+            echo "check_exit=$status"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Post or update sticky PR comment
+        # Skip posting on untrusted fork PRs where GITHUB_TOKEN is read-only; the report is already in Job Summary.
+        # Runs on both success (comment_ready=true) and crash (comment_ready=false) so an existing sticky PASS comment
+        # is never left stale when a later commit crashes before generating a report.
+        if: >-
+          always() &&
+          (steps.habaki.outputs.comment_ready == 'true' || steps.habaki.outputs.comment_ready == 'false') &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          COMMENT_READY: ${{ steps.habaki.outputs.comment_ready }}
+          CHECK_EXIT: ${{ steps.habaki.outputs.check_exit }}
+          FAILED_STAGE: ${{ steps.habaki.outputs.failed_stage }}
+          FAILED_HINT: ${{ steps.habaki.outputs.failed_hint }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const marker = "<!-- habaki-pr-comment -->";
+            const rawSha = (process.env.HEAD_SHA || "").trim();
+            const shortSha = /^[0-9a-f]{7,40}$/i.test(rawSha) ? rawSha.slice(0, 7) : "unknown";
+            const shaFooter = `\n\n_Checked commit: \`${shortSha}\`_`;
+
+            function truncateMarkdownSafe(text, limit) {
+              if (text.length <= limit) return text;
+              let sliced = text.slice(0, limit);
+              // Avoid slicing mid-line if a newline is nearby
+              const lastNl = sliced.lastIndexOf("\n");
+              if (lastNl > limit - 400) {
+                sliced = sliced.slice(0, lastNl);
+              }
+              // Close any unclosed fenced code block (```)
+              const fenceMatches = sliced.match(/^[ \t]*```/gm);
+              if (fenceMatches && fenceMatches.length % 2 === 1) {
+                sliced += "\n```";
+              }
+              // Close any unclosed <details> blocks
+              const openDetails = (sliced.match(/<details\b[^>]*>/gi) || []).length;
+              const closeDetails = (sliced.match(/<\/details>/gi) || []).length;
+              for (let i = closeDetails; i < openDetails; i++) {
+                sliced += "\n</details>";
+              }
+              return `${sliced}\n\n_(Truncated to fit GitHub comment size limit.)_`;
+            }
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find(
+              (c) =>
+                typeof c.body === "string" &&
+                c.body.includes(marker) &&
+                c.user?.login === "github-actions[bot]",
+            );
+
+            if (process.env.COMMENT_READY !== "true") {
+              // Replace any stale sticky comment (e.g. a previous green PASS) with a closed-set error banner.
+              if (!existing) return;
+              const allowedStages = new Set([
+                "base review files",
+                "base policy config",
+                "tarball SHA-256 verification",
+                "offline habaki install",
+                "mock evaluation",
+                "habaki check",
+              ]);
+              const stage = allowedStages.has(process.env.FAILED_STAGE)
+                ? process.env.FAILED_STAGE
+                : "habaki PR check";
+              const rc = /^[0-9]+$/.test(process.env.CHECK_EXIT || "") ? process.env.CHECK_EXIT : "1";
+              const body = [
+                marker,
+                `## ❌ habaki PR check unavailable (\`${shortSha}\`)`,
+                "",
+                `The check failed at stage: **${stage}** (exit \`${rc}\`) before producing a contract report.`,
+                "This sticky comment was updated so an earlier passing verdict is not left stale.",
+                "",
+                "Run `bash review/ci.sh` locally to write private diagnostics to `.habaki/ci-error.log`.",
+                shaFooter.trim(),
+              ].join("\n");
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+              return;
+            }
+
+            const commentPath = path.join(process.env.RUNNER_TEMP, "habaki-pr-comment.md");
+            let body;
+            try {
+              body = fs.readFileSync(commentPath, "utf8").trim();
+            } finally {
+              try { fs.unlinkSync(commentPath); } catch {}
+            }
+
+            if (!body.includes(marker)) {
+              core.setFailed("Refusing to post PR comment without habaki sticky marker.");
+              return;
+            }
+            body = `${truncateMarkdownSafe(body, 59700)}${shaFooter}`;
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              });
+            }
+
+      - name: Enforce habaki check result
+        if: always() && steps.habaki.outputs.check_exit != ''
+        shell: bash
+        env:
+          CHECK_EXIT: ${{ steps.habaki.outputs.check_exit }}
+        run: |
+          if [[ "$CHECK_EXIT" =~ ^[0-9]+$ ]]; then
+            exit "$CHECK_EXIT"
+          fi
+          exit 1

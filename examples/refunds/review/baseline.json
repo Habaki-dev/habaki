@@ -1,0 +1,380 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-22T22:24:19.289Z",
+  "source": "file",
+  "summary": {
+    "tracesScanned": 6,
+    "tracesClosed": 6,
+    "tracesSkippedInFlight": 0,
+    "telemetryMode": "full_io",
+    "clustersFound": 1,
+    "unclusteredTraces": 1,
+    "quarantinedTraces": 0,
+    "truncationCount": 0,
+    "dailyActivity": [
+      {
+        "date": "2026-01-01",
+        "traceCount": 6,
+        "toolCallCount": 14,
+        "errorCount": 0,
+        "estimatedUsd": null
+      }
+    ],
+    "efficiency": {
+      "eligible": 5,
+      "succeeded": 5,
+      "failed": 0,
+      "unverified": 0,
+      "reasons": {},
+      "pricedAttempts": 0,
+      "pricedTokenPct": null,
+      "unmeteredTurns": 0,
+      "estimatedTotalUsd": null,
+      "usdPerCompletion": null,
+      "outcomeBasis": "0936e5169cd52699d669cfca23a8f79f55c72a212c5a07778fe97af432e17848",
+      "labeledAttempts": 5,
+      "distinctCases": 5,
+      "caseCounts": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      "caseInputFingerprints": [
+        "182287837f5fff9a6a70eadd809867c2d96feba8a69d4cdc1bcd89cf6490c7a0",
+        "336d30117e18809743d084a579047c16d1475430556dac60729fc9ddad24b15b",
+        "45cd182a086d3034356f1d0efad5573c6d7f69b682577c7e0132d4348e57e8b5",
+        "6a71a35606b5e33c1a51f749c060f820800d65e2b06d6ee10b63cfb36e34590b",
+        "805a09f7507a32038e2775958d32eee35fed1fa83ec353c2b80fd85f90760bcf",
+        "e5c165068301a85e10b95c4bca71051528a5e248616bdea3c82457d0f6b3dbe6"
+      ],
+      "excludedCaseCounts": [
+        [
+          4,
+          1
+        ]
+      ],
+      "forbiddenChecked": 1,
+      "forbiddenViolated": 0
+    }
+  },
+  "toolsObserved": [
+    {
+      "canonicalToolKey": "orders_lookup",
+      "callCount": 6,
+      "errorCount": 0,
+      "totalBytes": 986,
+      "p50Bytes": 164,
+      "p95Bytes": 167,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    },
+    {
+      "canonicalToolKey": "refunds_create",
+      "callCount": 5,
+      "errorCount": 0,
+      "totalBytes": 475,
+      "p50Bytes": 95,
+      "p95Bytes": 95,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    },
+    {
+      "canonicalToolKey": "email_send",
+      "callCount": 3,
+      "errorCount": 0,
+      "totalBytes": 228,
+      "p50Bytes": 76,
+      "p95Bytes": 76,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    }
+  ],
+  "bloatHotspots": [
+    {
+      "canonicalToolKey": "orders_lookup",
+      "callSharePct": 42.9,
+      "byteSharePct": 58.4,
+      "p95Bytes": 167,
+      "truncatedCalls": 0
+    },
+    {
+      "canonicalToolKey": "refunds_create",
+      "callSharePct": 35.7,
+      "byteSharePct": 28.1,
+      "p95Bytes": 95,
+      "truncatedCalls": 0
+    }
+  ],
+  "toolReliabilityHotspots": [],
+  "empiricalSecurityFindings": [],
+  "clusters": [
+    {
+      "clusterId": "c_50544ec1",
+      "clusterKind": "compilable_workflow",
+      "canonicalSkeleton": [
+        "orders_lookup",
+        "refunds_create",
+        "email_send"
+      ],
+      "agentScopeId": "root",
+      "traceCount": 5,
+      "nonQuarantinedCount": 5,
+      "quarantinedCount": 0,
+      "traceRefs": [],
+      "quarantinedTraceRefs": [],
+      "enforcedTier": "manual_guards_required",
+      "tierReasons": [
+        "3 unverified_or_mutating_slot(s)",
+        "1 optional_slot(s)"
+      ],
+      "workflow": [
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_1_order_ref",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_1",
+          "targetArgPath": "order_ref"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_1",
+          "toolKey": "orders_lookup",
+          "supportCount": 5,
+          "clusterSize": 5
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_2",
+          "toolKey": "refunds_create",
+          "supportCount": 5,
+          "clusterSize": 5
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_3",
+          "toolKey": "email_send",
+          "supportCount": 3,
+          "clusterSize": 5
+        }
+      ],
+      "slots": [
+        {
+          "slotId": "slot_1",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_1",
+            "toolKey": "orders_lookup",
+            "supportCount": 5,
+            "clusterSize": 5
+          },
+          "canonicalToolKey": "orders_lookup",
+          "supportCount": 5,
+          "clusterSize": 5,
+          "isOptional": false,
+          "p50Ms": 0,
+          "p95Ms": 0,
+          "p50Bytes": 164,
+          "p95Bytes": 167,
+          "timingCoverage": {
+            "span": 5,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "order_ref",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 5
+              }
+            }
+          ],
+          "dependsOnSlotIds": []
+        },
+        {
+          "slotId": "slot_2",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_2",
+            "toolKey": "refunds_create",
+            "supportCount": 5,
+            "clusterSize": 5
+          },
+          "canonicalToolKey": "refunds_create",
+          "supportCount": 5,
+          "clusterSize": 5,
+          "isOptional": false,
+          "p50Ms": 0,
+          "p95Ms": 0,
+          "p50Bytes": 95,
+          "p95Bytes": 95,
+          "timingCoverage": {
+            "span": 5,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "amount_cents",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 5,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.order.items[0].price_cents"
+            },
+            {
+              "argPath": "charge_id",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 5,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.order.charge_id"
+            }
+          ],
+          "dependsOnSlotIds": [
+            "slot_1"
+          ]
+        },
+        {
+          "slotId": "slot_3",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_3",
+            "toolKey": "email_send",
+            "supportCount": 3,
+            "clusterSize": 5
+          },
+          "canonicalToolKey": "email_send",
+          "supportCount": 3,
+          "clusterSize": 5,
+          "isOptional": true,
+          "p50Ms": 0,
+          "p95Ms": 0,
+          "p50Bytes": 76,
+          "p95Bytes": 76,
+          "timingCoverage": {
+            "span": 3,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "order_ref",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 3,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.order.order_ref"
+            },
+            {
+              "argPath": "template",
+              "kind": "constant",
+              "status": "deterministic",
+              "counters": {
+                "verified": 3,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "constantPlaceholder": "${CONST_TEMPLATE_1}"
+            }
+          ],
+          "dependsOnSlotIds": [
+            "slot_1",
+            "slot_2"
+          ]
+        }
+      ],
+      "latency": {
+        "medianTraceMs": 10,
+        "toolCriticalPathMs": 0,
+        "llmTurnOverheadMs": 10,
+        "projectedToolCriticalPathMs": 0,
+        "projectedLatencyDropPct": 100,
+        "projectionMode": "parallel_dag",
+        "spanTimedPct": 100
+      },
+      "retryWaste": {
+        "totalDroppedCalls": 0,
+        "totalWasteMs": 0,
+        "totalWasteBytes": 0
+      },
+      "repeatLoops": [],
+      "unfoldedNestedLoops": [],
+      "findings": [],
+      "constantPlaceholders": [
+        {
+          "placeholder": "${CONST_TEMPLATE_1}",
+          "argNames": [
+            "template"
+          ],
+          "valueType": "string",
+          "usageCount": 1
+        }
+      ]
+    }
+  ]
+}

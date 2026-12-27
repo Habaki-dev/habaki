@@ -1,0 +1,122 @@
+# Changelog
+
+## 1.0.0-rc.1, 27 December 2026
+
+The first release candidate. It checks much more of what an agent does, stops more correct agents from failing, and comes with guides, examples and a setup for CI. If you use 0.8, follow [Upgrade from 0.8](docs/upgrading.md).
+
+<!-- rename:keep-start -->
+**distr is now called Habaki.** The command is `habaki`, the package is `habaki`, and settings, folders and variables use the new name too. The old ones are ignored without a message. The upgrade guide has a block that moves your files.
+<!-- rename:keep-end -->
+
+### What you have to do
+
+- Install the new package, move your settings to the new name, and change the name in scripts, imports and CI variables.
+- Check your good runs with your old rules. Rules and baselines from 0.8 still load, but a rule that accepts any text as success now says "can't tell" until you learn it again.
+- Learn your rules again. That is needed if the agent asks for an approval, creates something before it acts, or picks from a list, and if its traces come from an agent framework.
+- Upgrade every place that reads a rule at the same time. 0.8 refuses many new rules.
+- Merge the upgrade into pull requests that are already open. The two longer GitHub workflows fail once on the pull request with the upgrade itself.
+
+### Now caught
+
+You have to learn a rule again for the ones marked with \*.
+
+- An agent that acts after an earlier step said no, such as a refused or pending approval.\*
+- In a step before the action, such as `create_invoice` before `send_invoice`: another customer or amount than the input gives, and a second invoice.\*
+- Values from two different items of a list, such as the ID of one contact with the email address of another.\*
+- An agent that opens one record and acts on another, or acts before a job has finished.\*
+- A reply that shows another value than the agent sent.\*
+- An error, a failed status or no changed rows beside a field that says it worked.
+- An error message from a tool that replies in words.
+- An ID that nothing in the run shows, and one that the lookup only repeated together with an error.
+- A step such as `charge_card` that worked and is called again, when the second call timed out.
+- A trial run, such as `dry_run: true`, and long numeric IDs that differ only in the last digits.
+- Destructive shell commands, also in a tool whose name doesn't say that it is a shell.
+- With `--baseline`: which named test case is gone.
+
+### No longer fails
+
+- A lookup that runs twice, reads several pages, or is tried again after an error.
+- A look at another record before the action, if the input shows which one was meant.
+- Asking for the status of a slow job until it is done.
+- Asking for an approval again after a timeout, and two approvals in another order.\*
+- The same phone number, email address, time, amount or ID written another way.
+- Harmless calls that looked dangerous, such as an address in a sentence or a template of a settings file.
+
+### New
+
+- Habaki reads traces from the Vercel AI SDK, LangGraph, LangChain, PydanticAI, LlamaIndex, the OpenAI Agents SDK and part of CrewAI. The [support matrix](docs/support-matrix.md) has the versions that were tested, with scripted models.
+- `protect` checks every argument that was copied from a lookup, not only one ID, and lists under "Not checked" what a pass doesn't prove.
+- `protect` works with tools that reply in words (`--success-text`), that send the changed record back (`--success-arg`), or that take a list with one entry.
+- More options for `protect`: `--fixed-arg` holds a value that may not change, `--refused-path` leaves out calls that your code turned down, `--accept-call` accepts one kind of flagged call for one tool, `--allow-older-lookup` accepts any record that the run looked up, and `--show-case-names` shows the names of all test cases.
+- `protect` writes a `ci.sh` that you don't have to edit. It finds Habaki by itself and adds its report to the summary on GitHub. There is a short GitHub workflow, and guides for GitLab, CircleCI, Jenkins and Azure Pipelines.
+- The package works with `require()` and Jest, without extra settings.
+- `habaki help`, `habaki version`, and a first run that explains what to do next.
+- A [quickstart](docs/quickstart.md), tutorials, a guide for each trace format, a full [reference](docs/reference/README.md), [troubleshooting](docs/troubleshooting.md), a list of [limits](docs/limits.md), and three example agents.
+
+### Changed
+
+- The package exports 10 functions and classes. It used to export 249.
+- `--format json` with `--out` writes the JSON to the file only.
+- An empty option value, an option that has no effect and an unknown command with `--help` now exit with 1. An empty `--baseline` used to skip the comparison and pass.
+- JSON and Markdown reports can be read only by the account that made them, as HTML reports already could. `--out` and `--html` refuse to write through a symlink.
+- `schema-audit` exits with 1 when there are no tools to grade.
+- Results, comments on pull requests and baselines show the names of your test cases, such as `case:late-order`. They used to say `Case #1`, unless the name was like `t1`. Names that aren't made of everyday words are hidden. The recorder now tags each case with its name.
+- Results also name the tool and the field, and say what to do. Most of the printed text has changed. The JSON has new fields and reason codes, and the old ones keep their meaning.
+- In a terminal, `protect` no longer takes Enter as a yes to how success is confirmed.
+
+### Privacy and safety
+
+- Reports and baselines leave out names and IDs that a tool uses as field names, if they differ between runs. If you committed a baseline from 0.8 for such a tool, make it again. The old file stays in your Git history.
+- More kinds of secrets are recognized. [What Habaki keeps out of its reports](docs/redaction.md) says what it can miss.
+- The MCP tool `habaki_check` refuses a trace file with broken records, as `habaki check` does.
+- `capture` refuses requests that come from a web page, and `schema-audit --mcp-cmd` doesn't pass your Langfuse keys on.
+
+### Faster
+
+- Scanning 1,500 long, made-up coding agent sessions takes 14 to 27 seconds. It took 1.5 to 5 minutes. `habaki doctor` took over 20 seconds with 4 GB of old sessions, and takes under one. Both were measured on a cloud machine with four cores.
+
+### Known limits
+
+[Limits](docs/limits.md) has the full list. These matter most:
+
+- Habaki doesn't know whether the action was the right one. It checks what was copied from a lookup or the input, and nothing else. A new argument that no good run sent, such as `cc`, passes.
+- An amount from the input may be lower, because a part refund can be right. Zero and negative amounts pass too.
+- An agent that picks the wrong item from a list passes, if the input doesn't name the right one in a field of its own.
+- A skipped approval passes if the action doesn't use anything from it.
+- An error that Habaki doesn't recognize, or a failure worded like a success, passes.
+- One rule covers one action, and a batch that makes the same write several times doesn't fit.
+- Habaki finds the action by the names of the tools, so a misleading name can lead it to the wrong one. The preview shows which tool it took.
+- This version hasn't been tried on macOS or Windows, with real LangSmith or Langfuse accounts, or by a team outside the project.
+
+<!-- Older entries keep the name that the tool had then. rename:keep-start -->
+## 0.8.0-beta.4, 20 December 2026
+
+- Finds Antigravity sessions kept by T3 Code.
+- Groups large numbers of sessions faster.
+
+## 0.8.0-beta.3, 20 December 2026
+
+- A local scan reads up to 1,500 sessions by default. `--all` removes the limit, and distr warns you when it stops at the limit.
+- `distr check` names the file it checked.
+- `schema-audit --mcp-cmd` accepts commands with spaces in them.
+
+## 0.8.0-beta.2, 20 December 2026
+
+- All HTML reports share one design, with better contrast and timelines that wrap on small screens.
+
+## 0.8.0-beta.1, 20 December 2026
+
+- `distr capture` records OpenTelemetry traces on your own machine while a command runs.
+- A TypeScript recorder and `assertContract` for checks inside your own tests.
+- `distr showcase`, `distr share` and `distr rebaseline`.
+
+## 0.7.2, 16 December 2026
+
+- `distr protect --diagnose` says whether your runs fit before you set anything up.
+- Uncertain input and timing cases are no longer treated as passes.
+
+## 0.7.1, 16 December 2026
+
+- Stricter checks on the evidence behind each verdict.
+- Fixes for macOS.
+<!-- rename:keep-end -->

@@ -1,0 +1,18 @@
+---
+title: Tutorials
+nav: Overview
+description: Step-by-step guides for common situations, each with a small agent you can run and break.
+order: 1
+---
+
+# Tutorials
+
+Each tutorial has a small invented agent that you can copy, run and break. Do the [quickstart](../quickstart.md) first: it installs Habaki and explains the rule.
+
+| You want to | Tutorial |
+| --- | --- |
+| Make sure the agent does nothing in some cases, such as drafts or spam | [When the agent must not act](./must-not-act.md) |
+| Get the failure in your unit tests, next to your other tests | [Fail a unit test when the agent skips a step](./unit-test.md) |
+| Check a Python agent | [Check a Python agent with pytest](./python-pytest.md) |
+| Switch to a cheaper model or edit a prompt | [Compare a new prompt or model](./compare-models.md) |
+| Add a test case, a tool or a new behaviour | [When your agent is meant to change](./change-the-rule.md) |

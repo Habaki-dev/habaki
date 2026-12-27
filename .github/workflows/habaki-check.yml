@@ -1,0 +1,159 @@
+name: habaki Behavioral Contract CI Gate
+
+on:
+  workflow_call:
+    inputs:
+      contract-path:
+        description: Path to the committed contract (review/contract.json from habaki protect, or a contracts.schema.json from habaki contract)
+        required: true
+        type: string
+      traces-path:
+        description: Path to offline eval trace file or directory (Langfuse, OTLP, OpenInference, LangSmith, Claude Code, Codex, Gemini CLI, OpenCode, Cursor)
+        required: true
+        type: string
+      config-path:
+        description: Optional path to habaki.config.json
+        required: false
+        type: string
+        default: ""
+      baseline-report:
+        description: Optional path to baseline ScanReport JSON for PR regression diffing
+        required: false
+        type: string
+        default: ""
+      strict-warnings:
+        description: Fail CI on soft drift warnings as well as hard contract violations
+        required: false
+        type: boolean
+        default: false
+      fail-on-regression:
+        description: Fail CI when habaki diff detects tool/security/latency regressions against baseline-report
+        required: false
+        type: boolean
+        default: false
+      upload-html-report:
+        description: Upload the interactive HTML report as an artifact. It includes tool and field names
+        required: false
+        type: boolean
+        default: false
+      habaki-version:
+        description: Exact habaki version, or 'local' for the caller's built dist/cli.js
+        required: false
+        type: string
+        default: "1.0.0-rc.1"
+      habaki-tarball:
+        description: Optional path in the checkout to a trusted habaki .tgz matching habaki-version
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  habaki-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Prepare pinned habaki CLI
+        id: prepare
+        env:
+          HABAKI_VERSION: ${{ inputs.habaki-version }}
+          HABAKI_TARBALL: ${{ inputs.habaki-tarball }}
+        run: |
+          if [[ "$HABAKI_VERSION" == "local" && -z "$HABAKI_TARBALL" ]]; then
+            echo "HABAKI_CLI=$GITHUB_WORKSPACE/dist/cli.js" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          if [[ ! "$HABAKI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Pin habaki-version to an exact version when installing habaki."
+            exit 1
+          fi
+          package="habaki@${HABAKI_VERSION}"
+          if [[ -n "$HABAKI_TARBALL" ]]; then
+            package="$GITHUB_WORKSPACE/$HABAKI_TARBALL"
+            if [[ "$package" != *.tgz || ! -f "$package" ]]; then
+              echo "::error::Expected a local .tgz file at habaki-tarball."
+              exit 1
+            fi
+            export npm_config_offline=true
+          fi
+          npm install --prefix "$RUNNER_TEMP/habaki" --ignore-scripts --no-audit --no-fund "$package"
+          cli="$RUNNER_TEMP/habaki/node_modules/.bin/habaki"
+          if [[ "$("$cli" --version)" != "$HABAKI_VERSION" ]]; then
+            echo "::error::Installed habaki does not match habaki-version."
+            exit 1
+          fi
+          echo "HABAKI_CLI=$cli" >> "$GITHUB_ENV"
+
+      - name: Run habaki behavioral contract check
+        env:
+          CONTRACT_PATH: ${{ inputs.contract-path }}
+          TRACES_PATH: ${{ inputs.traces-path }}
+          CONFIG_PATH: ${{ inputs.config-path }}
+          STRICT_WARNINGS: ${{ inputs.strict-warnings }}
+        run: |
+          ARGS=(check --contract "$CONTRACT_PATH" --file "$TRACES_PATH" --offline)
+          if [ -n "$CONFIG_PATH" ]; then
+            ARGS+=(--config "$CONFIG_PATH")
+          fi
+          if [ "$STRICT_WARNINGS" = "true" ]; then
+            ARGS+=(--strict-warnings)
+          fi
+          if jq -e '.schemaVersion >= 2' "$CONTRACT_PATH" >/dev/null; then
+            # The aggregate repair plan omits trace references, including on failure.
+            node "$HABAKI_CLI" "${ARGS[@]}" --no-config --format markdown >> "$GITHUB_STEP_SUMMARY"
+          else
+            node "$HABAKI_CLI" "${ARGS[@]}" --format github
+          fi
+
+      - name: Generate X-Ray report & PR regression diff
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && (inputs.upload-html-report || inputs.baseline-report != '') }}
+        env:
+          CONTRACT_PATH: ${{ inputs.contract-path }}
+          TRACES_PATH: ${{ inputs.traces-path }}
+          CONFIG_PATH: ${{ inputs.config-path }}
+          BASELINE_REPORT: ${{ inputs.baseline-report }}
+          FAIL_ON_REG: ${{ inputs.fail-on-regression }}
+          UPLOAD_HTML: ${{ inputs.upload-html-report }}
+        run: |
+          SCAN_ARGS=(scan --file "$TRACES_PATH" --offline --out "$RUNNER_TEMP/habaki-current-report.json")
+          if jq -e '.schemaVersion >= 2' "$CONTRACT_PATH" >/dev/null; then
+            SCAN_ARGS+=(--contract "$CONTRACT_PATH" --no-config)
+          fi
+          if [ -n "$CONFIG_PATH" ]; then
+            SCAN_ARGS+=(--config "$CONFIG_PATH")
+          fi
+          if [ "$UPLOAD_HTML" = "true" ]; then
+            SCAN_ARGS+=(--html "$RUNNER_TEMP/habaki-xray-report.html")
+          fi
+          node "$HABAKI_CLI" "${SCAN_ARGS[@]}"
+
+          if [ -n "$BASELINE_REPORT" ]; then
+            DIFF_ARGS=(diff "$BASELINE_REPORT" "$RUNNER_TEMP/habaki-current-report.json" --format markdown --out "$RUNNER_TEMP/habaki-diff.md")
+            if [ "$FAIL_ON_REG" = "true" ]; then
+              DIFF_ARGS+=(--fail-on-regression)
+            fi
+            set +e
+            node "$HABAKI_CLI" "${DIFF_ARGS[@]}"
+            DIFF_EXIT=$?
+            set -e
+            cat "$RUNNER_TEMP/habaki-diff.md" >> "$GITHUB_STEP_SUMMARY"
+            exit "$DIFF_EXIT"
+          fi
+
+      - name: Upload the HTML report
+        if: ${{ always() && inputs.upload-html-report }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: habaki-xray-report
+          path: ${{ runner.temp }}/habaki-xray-report.html
+          if-no-files-found: ignore

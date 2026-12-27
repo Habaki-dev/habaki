@@ -1,0 +1,5 @@
+.habaki/
+node_modules/
+# Private files from before the rename. rename:keep-start
+.distr/
+# rename:keep-end

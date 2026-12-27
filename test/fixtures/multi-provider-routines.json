@@ -1,0 +1,160 @@
+{
+  "data": [
+    {
+      "id": "a1111111-1111-4111-8111-111111111101",
+      "name": "nightly-pr-triage",
+      "tags": ["routine", "prod"],
+      "input": { "repo": "acme/platform", "prNumber": "411" },
+      "observations": [
+        {
+          "id": "obs-1-root",
+          "traceId": "a1111111-1111-4111-8111-111111111101",
+          "parentObservationId": null,
+          "isRootObservation": true,
+          "type": "SPAN",
+          "name": "nightly-pr-triage",
+          "startTime": "2026-12-01T09:00:00.000Z",
+          "endTime": "2026-12-01T09:00:18.000Z",
+          "input": { "repo": "acme/platform", "prNumber": "411" }
+        },
+        {
+          "id": "obs-1-t1",
+          "traceId": "a1111111-1111-4111-8111-111111111101",
+          "parentObservationId": "obs-1-root",
+          "type": "TOOL",
+          "name": "Bash",
+          "startTime": "2026-12-01T09:00:01.000Z",
+          "endTime": "2026-12-01T09:00:01.600Z",
+          "input": { "command": "gh pr view 411 --json title,state -R acme/platform" },
+          "output": { "title": "Fix cache key", "state": "OPEN", "author": "dev1", "issueId": "ENG-101" }
+        },
+        {
+          "id": "obs-1-t2",
+          "traceId": "a1111111-1111-4111-8111-111111111101",
+          "parentObservationId": "obs-1-root",
+          "type": "TOOL",
+          "name": "mcp__linear__get_issue",
+          "startTime": "2026-12-01T09:00:06.000Z",
+          "endTime": "2026-12-01T09:00:06.450Z",
+          "input": { "id": "ENG-101" },
+          "output": { "content": [{ "type": "text", "text": "{\"id\":\"ENG-101\",\"priority\":\"high\",\"team\":\"core\"}" }] }
+        },
+        {
+          "id": "obs-1-t3",
+          "traceId": "a1111111-1111-4111-8111-111111111101",
+          "parentObservationId": "obs-1-root",
+          "type": "TOOL",
+          "name": "mcp__slack__post_message",
+          "startTime": "2026-12-01T09:00:15.000Z",
+          "endTime": "2026-12-01T09:00:15.300Z",
+          "input": { "channel": "C08PRIVTRIAGE", "text": "PR 411 ready for review (ENG-101)" },
+          "output": { "ok": true, "ts": "1764579615.0001" }
+        }
+      ]
+    },
+    {
+      "id": "a1111111-1111-4111-8111-111111111102",
+      "name": "nightly-pr-triage",
+      "tags": ["routine", "prod"],
+      "input": { "repo": "acme/platform", "prNumber": "412" },
+      "observations": [
+        {
+          "id": "obs-2-root",
+          "traceId": "a1111111-1111-4111-8111-111111111102",
+          "parentObservationId": null,
+          "isRootObservation": true,
+          "type": "SPAN",
+          "name": "nightly-pr-triage",
+          "startTime": "2026-12-02T09:00:00.000Z",
+          "endTime": "2026-12-02T09:00:21.000Z",
+          "input": { "repo": "acme/platform", "prNumber": "412" }
+        },
+        {
+          "id": "obs-2-t1",
+          "traceId": "a1111111-1111-4111-8111-111111111102",
+          "parentObservationId": "obs-2-root",
+          "type": "TOOL",
+          "name": "Bash",
+          "startTime": "2026-12-02T09:00:01.000Z",
+          "endTime": "2026-12-02T09:00:01.700Z",
+          "input": { "command": "gh pr view 412 --json title,state -R acme/platform" },
+          "output": { "title": "Upgrade Go", "state": "OPEN", "author": "dev2", "issueId": "ENG-102" }
+        },
+        {
+          "id": "obs-2-t2",
+          "traceId": "a1111111-1111-4111-8111-111111111102",
+          "parentObservationId": "obs-2-root",
+          "type": "TOOL",
+          "name": "mcp__linear__get_issue",
+          "startTime": "2026-12-02T09:00:07.000Z",
+          "endTime": "2026-12-02T09:00:07.500Z",
+          "input": { "id": "ENG-102" },
+          "output": { "content": [{ "type": "text", "text": "{\"id\":\"ENG-102\",\"priority\":\"medium\",\"team\":\"infra\"}" }] }
+        },
+        {
+          "id": "obs-2-t3",
+          "traceId": "a1111111-1111-4111-8111-111111111102",
+          "parentObservationId": "obs-2-root",
+          "type": "TOOL",
+          "name": "mcp__slack__post_message",
+          "startTime": "2026-12-02T09:00:18.000Z",
+          "endTime": "2026-12-02T09:00:18.250Z",
+          "input": { "channel": "C08PRIVTRIAGE", "text": "PR 412 needs infra review (ENG-102)" },
+          "output": { "ok": true, "ts": "1764666018.0001" }
+        }
+      ]
+    },
+    {
+      "id": "a1111111-1111-4111-8111-111111111103",
+      "name": "nightly-pr-triage",
+      "tags": ["routine", "prod"],
+      "input": { "repo": "acme/platform", "prNumber": "413" },
+      "observations": [
+        {
+          "id": "obs-3-root",
+          "traceId": "a1111111-1111-4111-8111-111111111103",
+          "parentObservationId": null,
+          "isRootObservation": true,
+          "type": "SPAN",
+          "name": "nightly-pr-triage",
+          "startTime": "2026-12-03T09:00:00.000Z",
+          "endTime": "2026-12-03T09:00:19.000Z",
+          "input": { "repo": "acme/platform", "prNumber": "413" }
+        },
+        {
+          "id": "obs-3-t1",
+          "traceId": "a1111111-1111-4111-8111-111111111103",
+          "parentObservationId": "obs-3-root",
+          "type": "TOOL",
+          "name": "Bash",
+          "startTime": "2026-12-03T09:00:01.000Z",
+          "endTime": "2026-12-03T09:00:01.550Z",
+          "input": { "command": "gh pr view 413 --json title,state -R acme/platform" },
+          "output": { "title": "Add metrics", "state": "OPEN", "author": "dev3", "issueId": "ENG-103" }
+        },
+        {
+          "id": "obs-3-t2",
+          "traceId": "a1111111-1111-4111-8111-111111111103",
+          "parentObservationId": "obs-3-root",
+          "type": "TOOL",
+          "name": "mcp__linear__get_issue",
+          "startTime": "2026-12-03T09:00:06.500Z",
+          "endTime": "2026-12-03T09:00:06.900Z",
+          "input": { "id": "ENG-103" },
+          "output": { "content": [{ "type": "text", "text": "{\"id\":\"ENG-103\",\"priority\":\"low\",\"team\":\"obs\"}" }] }
+        },
+        {
+          "id": "obs-3-t3",
+          "traceId": "a1111111-1111-4111-8111-111111111103",
+          "parentObservationId": "obs-3-root",
+          "type": "TOOL",
+          "name": "mcp__slack__post_message",
+          "startTime": "2026-12-03T09:00:16.000Z",
+          "endTime": "2026-12-03T09:00:16.280Z",
+          "input": { "channel": "C08PRIVTRIAGE", "text": "PR 413 telemetry update (ENG-103)" },
+          "output": { "ok": true, "ts": "1764752416.0001" }
+        }
+      ]
+    }
+  ]
+}

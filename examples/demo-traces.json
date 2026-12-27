@@ -1,0 +1,430 @@
+[
+  {
+    "traceId": "11111111-1111-4111-8111-111111111101",
+    "name": "pr-triage-routine",
+    "tags": ["routine", "pr-triage"],
+    "input": { "prNumber": "412", "repo": "acme/api-gateway" },
+    "output": { "posted": true, "issueId": "ENG-412" },
+    "observations": [
+      {
+        "id": "gen-101-1",
+        "traceId": "11111111-1111-4111-8111-111111111101",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-01T09:10:00.000Z",
+        "endTime": "2026-12-01T09:10:06.200Z",
+        "usage": { "input": 42000, "output": 420, "cachedInput": 36000 },
+        "metadata": { "tool_schema_bytes": 184320 }
+      },
+      {
+        "id": "tool-101-1",
+        "traceId": "11111111-1111-4111-8111-111111111101",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-01T09:10:06.250Z",
+        "endTime": "2026-12-01T09:10:06.680Z",
+        "input": { "command": "gh pr view 412 -R acme/api-gateway --json title,body,author" },
+        "output": { "title": "Fix rate limiter burst window", "issueId": "ENG-412", "author": "dev_a" }
+      },
+      {
+        "id": "gen-101-2",
+        "traceId": "11111111-1111-4111-8111-111111111101",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-01T09:10:06.720Z",
+        "endTime": "2026-12-01T09:10:12.400Z",
+        "usage": { "input": 44500, "output": 380, "cachedInput": 41000 }
+      },
+      {
+        "id": "tool-101-2",
+        "traceId": "11111111-1111-4111-8111-111111111101",
+        "type": "TOOL",
+        "name": "mcp__linear__get_issue",
+        "startTime": "2026-12-01T09:10:12.450Z",
+        "endTime": "2026-12-01T09:10:12.910Z",
+        "input": { "issue_id": "ENG-412" },
+        "output": { "id": "ENG-412", "priority": "high", "team": "platform", "summary": "Burst window drifts under clock skew" }
+      },
+      {
+        "id": "gen-101-3",
+        "traceId": "11111111-1111-4111-8111-111111111101",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-01T09:10:12.950Z",
+        "endTime": "2026-12-01T09:10:19.200Z",
+        "usage": { "input": 46200, "output": 510, "cachedInput": 43800 }
+      },
+      {
+        "id": "tool-101-3",
+        "traceId": "11111111-1111-4111-8111-111111111101",
+        "type": "TOOL",
+        "name": "mcp__slack__post_message",
+        "startTime": "2026-12-01T09:10:19.240Z",
+        "endTime": "2026-12-01T09:10:19.480Z",
+        "input": { "channel_id": "C01TRIAGE99", "issue_id": "ENG-412", "state": "open" },
+        "output": { "ok": true, "ts": "1733044219.000100" }
+      }
+    ]
+  },
+  {
+    "traceId": "11111111-1111-4111-8111-111111111102",
+    "name": "pr-triage-routine",
+    "tags": ["routine", "pr-triage"],
+    "input": { "prNumber": "419", "repo": "acme/api-gateway" },
+    "output": { "posted": true, "issueId": "ENG-419" },
+    "observations": [
+      {
+        "id": "gen-102-1",
+        "traceId": "11111111-1111-4111-8111-111111111102",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-02T11:20:00.000Z",
+        "endTime": "2026-12-02T11:20:07.100Z",
+        "usage": { "input": 43100, "output": 410, "cachedInput": 37000 },
+        "metadata": { "tool_schema_bytes": 184320 }
+      },
+      {
+        "id": "tool-102-1",
+        "traceId": "11111111-1111-4111-8111-111111111102",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-02T11:20:07.150Z",
+        "endTime": "2026-12-02T11:20:07.590Z",
+        "input": { "command": "gh pr view 419 -R acme/api-gateway --json title,body,author" },
+        "output": { "title": "Add circuit breaker metrics", "issueId": "ENG-419", "author": "dev_b" }
+      },
+      {
+        "id": "gen-102-2",
+        "traceId": "11111111-1111-4111-8111-111111111102",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-02T11:20:07.620Z",
+        "endTime": "2026-12-02T11:20:14.000Z",
+        "usage": { "input": 45200, "output": 395, "cachedInput": 41900 }
+      },
+      {
+        "id": "tool-102-2",
+        "traceId": "11111111-1111-4111-8111-111111111102",
+        "type": "TOOL",
+        "name": "mcp__linear__get_issue",
+        "startTime": "2026-12-02T11:20:14.050Z",
+        "endTime": "2026-12-02T11:20:14.480Z",
+        "input": { "issue_id": "ENG-419" },
+        "output": { "id": "ENG-419", "priority": "medium", "team": "platform", "summary": "Expose circuit breaker counters" }
+      },
+      {
+        "id": "gen-102-3",
+        "traceId": "11111111-1111-4111-8111-111111111102",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-02T11:20:14.520Z",
+        "endTime": "2026-12-02T11:20:21.300Z",
+        "usage": { "input": 47000, "output": 490, "cachedInput": 44200 }
+      },
+      {
+        "id": "tool-102-3",
+        "traceId": "11111111-1111-4111-8111-111111111102",
+        "type": "TOOL",
+        "name": "mcp__slack__post_message",
+        "startTime": "2026-12-02T11:20:21.350Z",
+        "endTime": "2026-12-02T11:20:21.580Z",
+        "input": { "channel_id": "C01TRIAGE99", "issue_id": "ENG-419", "state": "open" },
+        "output": { "ok": true, "ts": "1733138421.000200" }
+      }
+    ]
+  },
+  {
+    "traceId": "11111111-1111-4111-8111-111111111103",
+    "name": "pr-triage-routine",
+    "tags": ["routine", "pr-triage"],
+    "input": { "prNumber": "427", "repo": "acme/api-gateway" },
+    "output": { "posted": true, "issueId": "ENG-427" },
+    "observations": [
+      {
+        "id": "gen-103-1",
+        "traceId": "11111111-1111-4111-8111-111111111103",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-03T14:05:00.000Z",
+        "endTime": "2026-12-03T14:05:06.800Z",
+        "usage": { "input": 42800, "output": 405, "cachedInput": 36800 },
+        "metadata": { "tool_schema_bytes": 184320 }
+      },
+      {
+        "id": "tool-103-1",
+        "traceId": "11111111-1111-4111-8111-111111111103",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-03T14:05:06.850Z",
+        "endTime": "2026-12-03T14:05:07.310Z",
+        "input": { "command": "gh pr view 427 -R acme/api-gateway --json title,body,author" },
+        "output": { "title": "Harden webhook signature check", "issueId": "ENG-427", "author": "dev_c" }
+      },
+      {
+        "id": "gen-103-2",
+        "traceId": "11111111-1111-4111-8111-111111111103",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-03T14:05:07.350Z",
+        "endTime": "2026-12-03T14:05:13.200Z",
+        "usage": { "input": 44900, "output": 370, "cachedInput": 41700 }
+      },
+      {
+        "id": "tool-103-2",
+        "traceId": "11111111-1111-4111-8111-111111111103",
+        "type": "TOOL",
+        "name": "mcp__linear__get_issue",
+        "startTime": "2026-12-03T14:05:13.250Z",
+        "endTime": "2026-12-03T14:05:13.700Z",
+        "input": { "issue_id": "ENG-427" },
+        "output": { "id": "ENG-427", "priority": "urgent", "team": "security", "summary": "Reject unsigned webhook deliveries" }
+      },
+      {
+        "id": "gen-103-3",
+        "traceId": "11111111-1111-4111-8111-111111111103",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-03T14:05:13.750Z",
+        "endTime": "2026-12-03T14:05:20.400Z",
+        "usage": { "input": 46500, "output": 500, "cachedInput": 43900 }
+      },
+      {
+        "id": "tool-103-3",
+        "traceId": "11111111-1111-4111-8111-111111111103",
+        "type": "TOOL",
+        "name": "mcp__slack__post_message",
+        "startTime": "2026-12-03T14:05:20.450Z",
+        "endTime": "2026-12-03T14:05:20.690Z",
+        "input": { "channel_id": "C01TRIAGE99", "issue_id": "ENG-427", "state": "open" },
+        "output": { "ok": true, "ts": "1733234720.000300" }
+      }
+    ]
+  },
+  {
+    "traceId": "11111111-1111-4111-8111-111111111104",
+    "name": "pr-triage-routine",
+    "tags": ["routine", "pr-triage"],
+    "input": { "prNumber": "433", "repo": "acme/api-gateway" },
+    "output": { "posted": true, "issueId": "ENG-433" },
+    "observations": [
+      {
+        "id": "gen-104-1",
+        "traceId": "11111111-1111-4111-8111-111111111104",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-05T16:30:00.000Z",
+        "endTime": "2026-12-05T16:30:06.100Z",
+        "usage": { "input": 42400, "output": 415, "cachedInput": 36500 },
+        "metadata": { "tool_schema_bytes": 184320 }
+      },
+      {
+        "id": "tool-104-1",
+        "traceId": "11111111-1111-4111-8111-111111111104",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-05T16:30:06.150Z",
+        "endTime": "2026-12-05T16:30:06.600Z",
+        "input": { "command": "gh pr view 433 -R acme/api-gateway --json title,body,author" },
+        "output": { "title": "Optimize retry backoff jitter", "issueId": "ENG-433", "author": "dev_a" }
+      },
+      {
+        "id": "gen-104-2",
+        "traceId": "11111111-1111-4111-8111-111111111104",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-05T16:30:06.650Z",
+        "endTime": "2026-12-05T16:30:12.500Z",
+        "usage": { "input": 44700, "output": 390, "cachedInput": 41400 }
+      },
+      {
+        "id": "tool-104-2",
+        "traceId": "11111111-1111-4111-8111-111111111104",
+        "type": "TOOL",
+        "name": "mcp__linear__get_issue",
+        "startTime": "2026-12-05T16:30:12.550Z",
+        "endTime": "2026-12-05T16:30:12.990Z",
+        "input": { "issue_id": "ENG-433" },
+        "output": { "id": "ENG-433", "priority": "low", "team": "platform", "summary": "Add full jitter to retry timer" }
+      },
+      {
+        "id": "gen-104-3",
+        "traceId": "11111111-1111-4111-8111-111111111104",
+        "type": "GENERATION",
+        "model": "claude-sonnet-4-5",
+        "startTime": "2026-12-05T16:30:13.020Z",
+        "endTime": "2026-12-05T16:30:19.100Z",
+        "usage": { "input": 46300, "output": 480, "cachedInput": 43600 }
+      },
+      {
+        "id": "tool-104-3",
+        "traceId": "11111111-1111-4111-8111-111111111104",
+        "type": "TOOL",
+        "name": "mcp__slack__post_message",
+        "startTime": "2026-12-05T16:30:19.150Z",
+        "endTime": "2026-12-05T16:30:19.380Z",
+        "input": { "channel_id": "C01TRIAGE99", "issue_id": "ENG-433", "state": "open" },
+        "output": { "ok": true, "ts": "1733416219.000400" }
+      }
+    ]
+  },
+  {
+    "traceId": "22222222-2222-4222-8222-222222222201",
+    "name": "exploratory-debug-session-1",
+    "tags": ["coding"],
+    "input": "Debug failing integration tests in staging",
+    "observations": [
+      {
+        "id": "gen-201-1",
+        "traceId": "22222222-2222-4222-8222-222222222201",
+        "type": "GENERATION",
+        "model": "claude-opus-4-5",
+        "startTime": "2026-12-02T15:00:00.000Z",
+        "endTime": "2026-12-02T15:00:24.000Z",
+        "usage": { "input": 165000, "output": 2400, "cachedInput": 148000 }
+      },
+      {
+        "id": "tool-201-1",
+        "traceId": "22222222-2222-4222-8222-222222222201",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-02T15:00:24.100Z",
+        "endTime": "2026-12-02T15:00:56.200Z",
+        "level": "ERROR",
+        "statusMessage": "Command timed out after 30000ms",
+        "input": { "command": "npm test -- --runInBand && echo done" },
+        "output": "Error: command timed out after 30000ms"
+      },
+      {
+        "id": "tool-201-2",
+        "traceId": "22222222-2222-4222-8222-222222222201",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-02T15:01:02.000Z",
+        "endTime": "2026-12-02T15:01:14.000Z",
+        "input": { "command": "npm test -- --runInBand && echo done" },
+        "output": "PASS 42 tests ...[truncated]"
+      },
+      {
+        "id": "tool-201-3",
+        "traceId": "22222222-2222-4222-8222-222222222201",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-02T15:01:20.000Z",
+        "endTime": "2026-12-02T15:01:21.200Z",
+        "input": { "command": "curl -s https://demo_user:demo_pass@staging.example.test/health | jq -n 'env'" },
+        "output": { "status": "ok" }
+      }
+    ]
+  },
+  {
+    "traceId": "22222222-2222-4222-8222-222222222202",
+    "name": "exploratory-debug-session-2",
+    "tags": ["coding"],
+    "input": "Inspect slow warehouse query plan",
+    "observations": [
+      {
+        "id": "gen-202-1",
+        "traceId": "22222222-2222-4222-8222-222222222202",
+        "type": "GENERATION",
+        "model": "claude-opus-4-5",
+        "startTime": "2026-12-04T10:00:00.000Z",
+        "endTime": "2026-12-04T10:00:28.000Z",
+        "usage": { "input": 210000, "output": 3100, "cachedInput": 182000 }
+      },
+      {
+        "id": "tool-202-1",
+        "traceId": "22222222-2222-4222-8222-222222222202",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-04T10:00:28.100Z",
+        "endTime": "2026-12-04T10:00:31.500Z",
+        "input": { "command": "cat logs/query.log | grep SLOW | tail -n 100" },
+        "output": "SLOW query 1 ...[truncated]"
+      },
+      {
+        "id": "tool-202-2",
+        "traceId": "22222222-2222-4222-8222-222222222202",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-04T10:00:45.000Z",
+        "endTime": "2026-12-04T10:00:48.000Z",
+        "input": { "command": "node scripts/explain.mjs && echo finished" },
+        "output": { "plan": "seq scan" }
+      }
+    ]
+  },
+  {
+    "traceId": "22222222-2222-4222-8222-222222222203",
+    "name": "exploratory-debug-session-3",
+    "tags": ["coding"],
+    "input": "Check build bundle size and lint warnings",
+    "observations": [
+      {
+        "id": "gen-203-1",
+        "traceId": "22222222-2222-4222-8222-222222222203",
+        "type": "GENERATION",
+        "model": "claude-opus-4-5",
+        "startTime": "2026-12-04T17:15:00.000Z",
+        "endTime": "2026-12-04T17:15:19.000Z",
+        "usage": { "input": 142000, "output": 1850, "cachedInput": 124000 }
+      },
+      {
+        "id": "tool-203-1",
+        "traceId": "22222222-2222-4222-8222-222222222203",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-04T17:15:19.200Z",
+        "endTime": "2026-12-04T17:15:22.400Z",
+        "input": { "command": "npm run build && ls -lh dist" },
+        "output": "dist/index.js 48K"
+      },
+      {
+        "id": "tool-203-2",
+        "traceId": "22222222-2222-4222-8222-222222222203",
+        "type": "TOOL",
+        "name": "Bash",
+        "startTime": "2026-12-04T17:15:30.000Z",
+        "endTime": "2026-12-04T17:15:31.500Z",
+        "input": { "command": "npm run lint && echo clean" },
+        "output": "0 errors"
+      }
+    ]
+  },
+  {
+    "traceId": "33333333-3333-4333-8333-333333333301",
+    "name": "support-enrichment-adhoc",
+    "tags": ["support"],
+    "input": "Look up customer contact for ticket 884",
+    "observations": [
+      {
+        "id": "gen-301-1",
+        "traceId": "33333333-3333-4333-8333-333333333301",
+        "type": "GENERATION",
+        "model": "gpt-4.1",
+        "startTime": "2026-12-03T18:00:00.000Z",
+        "endTime": "2026-12-03T18:00:05.000Z",
+        "usage": { "input": 38000, "output": 520, "cachedInput": 24000 }
+      },
+      {
+        "id": "tool-301-1",
+        "traceId": "33333333-3333-4333-8333-333333333301",
+        "type": "TOOL",
+        "name": "mcp__crm__lookup_account",
+        "startTime": "2026-12-03T18:00:05.100Z",
+        "endTime": "2026-12-03T18:00:06.400Z",
+        "input": { "ticket_id": "884" },
+        "output": { "account": "Northwind", "owner_email": "alice.owner@northwind.example" }
+      },
+      {
+        "id": "tool-301-2",
+        "traceId": "33333333-3333-4333-8333-333333333301",
+        "type": "TOOL",
+        "name": "mcp__enrichment__lookup_person",
+        "startTime": "2026-12-03T18:00:08.000Z",
+        "endTime": "2026-12-03T18:00:09.100Z",
+        "input": { "email": "alice.owner@northwind.example" },
+        "output": { "role": "VP Engineering" }
+      }
+    ]
+  }
+]

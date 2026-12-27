@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T23:17:47.385Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_3f3a74bb",
+      "clusterId": "c_3f3a74bb",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "search_contacts",
+        "send_email"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "search_contacts",
+          "send_email"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "send_email",
+            "requiredReadTool": "search_contacts",
+            "correlatedArgPath": "contact_id",
+            "correlatedSourcePath": "$.contacts[*].contact_id"
+          },
+          {
+            "writeTool": "send_email",
+            "requiredReadTool": "search_contacts",
+            "correlatedArgPath": "email",
+            "correlatedSourcePath": "$.contacts[*].email"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "send_email",
+          "requiredArgPath": "contact_id",
+          "successPath": "$.status",
+          "successEquals": "sent"
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "search_contacts",
+            "requiredSuccessPaths": [
+              "$.contacts[*].contact_id",
+              "$.contacts[*].email"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "search_contacts": {
+          "canonicalToolKey": "search_contacts",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "send_email": {
+          "canonicalToolKey": "send_email",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

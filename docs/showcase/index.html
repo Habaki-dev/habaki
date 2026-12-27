@@ -1,0 +1,4554 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="See agent failures that raise no error, grade MCP tool definitions, and estimate cost per completed action. Everything runs in this page." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Habaki: Offline CI Gates, MCP Schema Audits, and Unit Costs for AI Agents" />
+  <meta property="og:description" content="A gallery of synthetic agent failures, an MCP tool definition grader, and a cost per completed action calculator. Nothing is uploaded." />
+  <meta property="og:url" content="https://habaki-dev.github.io/habaki/" />
+  <meta property="og:image" content="https://habaki-dev.github.io/habaki/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Four synthetic agent runs drawn as lines with three stops. One run uses the wrong ticket ID and one never routes its ticket." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Habaki: Offline CI Gates, MCP Schema Audits, and Unit Costs for AI Agents" />
+  <meta name="twitter:description" content="See agent failures that raise no error, grade MCP tool definitions, and estimate cost per completed action." />
+  <meta name="twitter:image" content="https://habaki-dev.github.io/habaki/og-card.png" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2220%22%20height%3D%2220%22%20rx%3D%224%22%20fill%3D%22%23F7F6F2%22%20stroke%3D%22%23131518%22%20stroke-width%3D%221.5%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%226%22%20width%3D%225%22%20height%3D%225%22%20fill%3D%22%230F5F59%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%226%22%20width%3D%225%22%20height%3D%225%22%20fill%3D%22%23D5D2C8%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%2213%22%20width%3D%225%22%20height%3D%225%22%20fill%3D%22%23D5D2C8%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2213%22%20width%3D%225%22%20height%3D%225%22%20fill%3D%22%23131518%22%2F%3E%3C%2Fsvg%3E" />
+  <title>Habaki 1.0.0-rc.1 · Offline CI Gates, MCP Schema Audits, and Unit Costs for AI Agents</title>
+  <style>
+    /* ── Swiss Editorial Engineering Tokens (WCAG AA >= 4.5:1 across all fg/bg pairs) ── */
+    :root,
+    [data-theme="light"] {
+      color-scheme: light;
+      --bg: #F7F6F2;
+      --bg-recessed: #F0EFE9;
+      --surface: #FFFFFF;
+      --surface-subtle: #F4F3EE;
+      --surface-hover: #F8F7F3;
+      --border: #E3E1DA;
+      --border-strong: #C9C5B9;
+      --ink: #131518;
+      --ink-2: #444B55;
+      --ink-3: #59616D;
+      --accent: #0F5F59;
+      --accent-peak: #004641;
+      --accent-soft: #EBF4F3;
+      --accent-border: #A8CFCB;
+      --ok: #146C34;
+      --ok-soft: #EDF7F0;
+      --ok-border: #B3DCB9;
+      --warn: #9A4406;
+      --warn-soft: #FDF6EC;
+      --warn-border: #E8C596;
+      --danger: #B41B1B;
+      --danger-soft: #FDF2F2;
+      --danger-border: #EEBCBC;
+      --cmd-bg: #1B1F24;
+      --cmd-border: #2C333B;
+      --cmd-ink: #EAEFF3;
+      --cmd-muted: #9AA5B2;
+      --cmd-ok: #6EE7B7;
+      --bar-track: #E7E4DC;
+      --radius: 4px;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0E1114;
+      --bg-recessed: #13171C;
+      --surface: #161B20;
+      --surface-subtle: #1C2229;
+      --surface-hover: #212831;
+      --border: #272F38;
+      --border-strong: #3C4755;
+      --ink: #ECEFF3;
+      --ink-2: #B4BDC7;
+      --ink-3: #909AA6;
+      --accent: #4DC4B8;
+      --accent-peak: #7CEADF;
+      --accent-soft: #132829;
+      --accent-border: #285C57;
+      --ok: #5EE58F;
+      --ok-soft: #13261C;
+      --ok-border: #275B3D;
+      --warn: #F4B04F;
+      --warn-soft: #2A2012;
+      --warn-border: #63471E;
+      --danger: #F6878D;
+      --danger-soft: #2B1618;
+      --danger-border: #6C2D32;
+      --cmd-bg: #0A0D10;
+      --cmd-border: #27303A;
+      --cmd-ink: #E3E8EE;
+      --cmd-muted: #95A0AD;
+      --cmd-ok: #6EE7B7;
+      --bar-track: #242C35;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      background: var(--bg);
+      color: var(--ink);
+      overflow-x: clip;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14.5px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: clip;
+    }
+
+    code, pre, textarea {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    code {
+      font-size: 0.9em;
+      overflow-wrap: anywhere;
+    }
+
+    button {
+      font-family: inherit;
+    }
+
+    button:focus-visible,
+    a:focus-visible,
+    textarea:focus-visible,
+    input:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: 12px;
+      top: -48px;
+      z-index: 100;
+      padding: 8px 12px;
+      background: var(--ink);
+      color: var(--surface);
+      font-family: var(--mono);
+      font-size: 12px;
+      text-decoration: none;
+      border-radius: var(--radius);
+    }
+    .skip-link:focus { top: 12px; }
+
+    .page {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 0 28px 68px;
+    }
+
+    /* ── Topbar ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 22px;
+      height: 22px;
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      background: var(--surface);
+      padding: 2.5px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .brand-mark i { display: block; border-radius: 1px; }
+    .brand-mark i.a { background: var(--accent); }
+    .brand-mark i.b { background: var(--border-strong); }
+    .brand-mark i.c { background: var(--ink); }
+
+    .brand-name {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      line-height: 1;
+    }
+
+    .brand-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-3);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+
+    .jump-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .jump-link {
+      padding: 4px 8px;
+      border-radius: 3px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--ink-2);
+      text-decoration: none;
+      transition: background 110ms ease, color 110ms ease;
+    }
+    .jump-link:hover {
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .topbar-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 500;
+      text-decoration: none;
+      transition: border-color 110ms ease, color 110ms ease, background 110ms ease;
+    }
+    .topbar-link:hover {
+      border-color: var(--border-strong);
+      color: var(--ink);
+      background: var(--surface-hover);
+    }
+
+    .grader-btn-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .footer-links a {
+      color: var(--ink-2);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .footer-links a:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .offline-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-recessed);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    .offline-badge svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+      color: var(--accent);
+    }
+
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+      transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+    }
+    .theme-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--ink);
+      background: var(--surface-hover);
+    }
+    .theme-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+
+    /* ── Masthead ── */
+    .masthead {
+      padding: 48px 0 42px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 32px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 10px;
+    }
+
+    .masthead h1 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 3.8vw, 39px);
+      font-weight: 690;
+      line-height: 1.13;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      max-width: 24ch;
+    }
+
+    .masthead-lead {
+      margin: 0 0 16px;
+      font-size: 15px;
+      line-height: 1.58;
+      color: var(--ink-2);
+      max-width: 62ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-primary,
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: var(--radius);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--surface);
+      border: 1px solid var(--accent);
+      padding: 10px 16px;
+      font-size: 12.5px;
+      font-weight: 650;
+      box-shadow: 0 1px 2px rgba(15, 95, 89, 0.22);
+    }
+    [data-theme="dark"] .btn-primary {
+      color: var(--bg);
+    }
+    .btn-primary:hover {
+      background: var(--accent-peak);
+      border-color: var(--accent-peak);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      padding: 10px 16px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .btn-secondary:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-primary:disabled,
+    .btn-secondary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    .masthead-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 16px 18px;
+      min-width: 0;
+      box-shadow: 0 1px 2px rgba(19, 21, 24, 0.05), 0 8px 20px -12px rgba(19, 21, 24, 0.12);
+    }
+
+    .masthead-card-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--ink-3);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .masthead-card-note {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--ink-2);
+    }
+
+    /* ── Terminal Command Chips ── */
+    .cmd-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      max-width: 100%;
+      padding: 9px 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--cmd-border);
+      background: var(--cmd-bg);
+      color: var(--cmd-ink);
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.42;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 120ms ease;
+    }
+    .cmd-chip:hover { border-color: var(--accent); }
+    .cmd-chip.multiline { align-items: flex-start; }
+    .cmd-text {
+      flex: 1 1 auto;
+      overflow-x: auto;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .cmd-chip.multiline .cmd-text {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .cmd-prompt {
+      color: var(--cmd-muted);
+      margin-right: 7px;
+      user-select: none;
+    }
+    .cmd-copy {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--cmd-muted);
+      flex-shrink: 0;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border: 1px solid var(--cmd-border);
+      border-radius: 3px;
+    }
+    .cmd-chip.copied .cmd-copy {
+      color: var(--cmd-ok);
+      border-color: var(--cmd-ok);
+    }
+
+    /* ── Sections & Paper Sheets ── */
+    .section { margin-top: 64px; }
+    .section.first { margin-top: 12px; }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .section-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      margin-bottom: 4px;
+    }
+    .section-num { color: var(--accent); }
+
+    .section-title {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 660;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      line-height: 1.24;
+    }
+
+    .section-sub {
+      margin: 5px 0 0;
+      font-size: 13.5px;
+      color: var(--ink-2);
+      max-width: 74ch;
+    }
+
+    .sheet {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      min-width: 0;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(19, 21, 24, 0.06), 0 12px 30px -14px rgba(19, 21, 24, 0.15);
+    }
+
+    .wb-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 14px 20px;
+      background: var(--bg-recessed);
+      border-bottom: 1px solid var(--border-strong);
+    }
+
+    .sim-label-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1 1 260px;
+      min-width: 0;
+    }
+
+    .sim-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .sim-pill i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .sim-caption {
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+
+    /* ── Segmented Toggle ── */
+    .seg-group {
+      display: inline-grid;
+      grid-template-columns: repeat(2, minmax(0, auto));
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 3px;
+      gap: 3px;
+      max-width: 100%;
+      flex-shrink: 0;
+      margin-left: auto;
+    }
+
+    .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 7px 13px;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--ink-2);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .seg-btn:hover { color: var(--ink); }
+    .seg-btn[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border);
+      font-weight: 650;
+    }
+    .seg-btn[data-bug-mode="before"][aria-selected="true"] {
+      border-color: var(--danger-border);
+      box-shadow: inset 0 -2px 0 var(--danger);
+    }
+    .seg-btn[data-bug-mode="after"][aria-selected="true"] {
+      border-color: var(--ok-border);
+      box-shadow: inset 0 -2px 0 var(--ok);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .dot.danger { background: var(--danger); }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.accent { background: var(--accent); }
+
+    /* ── Status Pills ── */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    .status-pill.ok {
+      background: var(--ok-soft);
+      border-color: var(--ok-border);
+      color: var(--ok);
+    }
+    .status-pill.danger {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+    .status-pill.warn {
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+      color: var(--warn);
+    }
+    .status-pill.accent {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    /* ── Section 01: Bug Gallery Workbench ── */
+    .bug-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.42fr);
+      min-width: 0;
+    }
+
+    .bug-rail {
+      border-right: 1px solid var(--border);
+      background: var(--bg-recessed);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+    }
+
+    .pane-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-2);
+    }
+
+    .pane-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+
+    .bug-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .bug-card {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 13px 16px;
+      border: 0;
+      border-bottom: 1px solid var(--border);
+      border-left: 3px solid transparent;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      transition: background 110ms ease, border-color 110ms ease;
+    }
+    .bug-card:hover { background: var(--surface-hover); }
+    .bug-card[aria-selected="true"] {
+      background: var(--surface);
+      border-left-color: var(--accent);
+    }
+    .bug-card[data-tone="danger"][aria-selected="true"] { border-left-color: var(--danger); }
+    .bug-card[data-tone="warn"][aria-selected="true"] { border-left-color: var(--warn); }
+    .bug-card[data-tone="ok"][aria-selected="true"] { border-left-color: var(--ok); }
+    #bugWorkbench[data-bug-state="after"] .bug-card[aria-selected="true"] { border-left-color: var(--ok); }
+
+    .bug-card-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bug-case-id {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-3);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .bug-card-title {
+      font-size: 13.5px;
+      font-weight: 630;
+      color: var(--ink);
+      line-height: 1.3;
+    }
+
+    .bug-card-pill-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .bug-card-code {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-3);
+      overflow-wrap: anywhere;
+    }
+
+    .rail-foot {
+      margin-top: auto;
+      padding: 11px 16px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-3);
+      background: var(--surface-subtle);
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+
+    /* ── Bug Detail Inspector ── */
+    .bug-detail {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: var(--surface);
+    }
+
+    .detail-body {
+      padding: 22px 24px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .contract-disclosure {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface-subtle);
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+    .contract-disclosure summary {
+      padding: 8px 12px;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .contract-disclosure summary::-webkit-details-marker { display: none; }
+    .contract-disclosure summary::after {
+      content: "+";
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+    .contract-disclosure[open] summary::after { content: "−"; }
+    .contract-disclosure-body {
+      padding: 0 12px 10px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+    .contract-disclosure-body code { color: var(--accent-peak); font-weight: 600; }
+
+    .tarball-disclosure {
+      margin-top: 6px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface-subtle);
+    }
+    .tarball-disclosure summary {
+      padding: 7px 11px;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-2);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .tarball-disclosure summary::-webkit-details-marker { display: none; }
+    .tarball-disclosure summary::after { content: "+"; color: var(--ink-3); font-size: 13px; }
+    .tarball-disclosure[open] summary::after { content: "−"; }
+    .tarball-disclosure-body {
+      padding: 0 11px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bug-headline-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .bug-headline {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 660;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      line-height: 1.28;
+    }
+
+    .bug-desc {
+      margin: 4px 0 0;
+      font-size: 13.5px;
+      color: var(--ink-2);
+      line-height: 1.5;
+    }
+
+    /* ── Visual Diff Box (ID A / ID B & Expected vs Actual) ── */
+    .diff-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-recessed);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .diff-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 7px 10px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .diff-row.diff-good { border-color: var(--ok-border); background: var(--ok-soft); }
+    .diff-row.diff-bad { border-color: var(--danger-border); background: var(--danger-soft); }
+    .diff-row.diff-warn { border-color: var(--warn-border); background: var(--warn-soft); }
+
+    .diff-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      min-width: 64px;
+    }
+
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 3px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .step-pill.step-bad {
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+    .step-pill.step-warn {
+      border-color: var(--warn-border);
+      color: var(--warn);
+    }
+
+    .tok {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+    .tok-a {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-peak);
+    }
+    .tok-b {
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+    }
+    .tok-w {
+      background: var(--warn-soft);
+      border: 1px solid var(--warn-border);
+      color: var(--warn);
+    }
+
+    .ghost-pill {
+      padding: 2px 8px;
+      border-radius: 3px;
+      border: 1.5px dashed var(--danger);
+      background: var(--surface);
+      color: var(--danger);
+      font-weight: 650;
+    }
+
+    .clue-note {
+      font-weight: 700;
+      color: var(--danger);
+    }
+    .clue-note.warn { color: var(--warn); }
+    .clue-note.ok { color: var(--ok); }
+
+    .diff-caption {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+
+    /* ── Visual Timeline with Dashed Dispatch Line ── */
+    .timeline {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface-subtle);
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .tl-axis {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tl-row {
+      display: grid;
+      grid-template-columns: minmax(0, 165px) minmax(80px, 1fr) minmax(0, 195px);
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      min-width: 0;
+    }
+
+    .tl-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .tl-label code {
+      color: var(--ink);
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .role-tag {
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 2px;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+    }
+    .role-tag.bar-read { background: var(--accent-soft); color: var(--accent-peak); border: 1px solid var(--accent-border); }
+    .role-tag.bar-write { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); }
+    .role-tag.bar-err { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+    .role-tag.bar-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
+
+    .tl-track {
+      position: relative;
+      height: 16px;
+      background: var(--bar-track);
+      border-radius: 2px;
+      overflow: visible;
+    }
+
+    .tl-bar {
+      position: absolute;
+      top: 2px;
+      height: 12px;
+      border-radius: 2px;
+      display: block;
+    }
+    .tl-bar.bar-read { background: var(--accent); }
+    .tl-bar.bar-write { background: var(--ok); }
+    .tl-bar.bar-err { background: var(--danger); }
+    .tl-bar.bar-warn { background: var(--warn); }
+
+    .dispatch-line {
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 0;
+      border-left: 2px dashed var(--danger);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .tl-ghost {
+      position: absolute;
+      inset: 1px 4px;
+      padding: 0 6px;
+      border: 1.5px dashed var(--danger);
+      border-radius: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 650;
+      color: var(--danger);
+      background: var(--danger-soft);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tl-meta {
+      text-align: right;
+      color: var(--ink-2);
+      white-space: normal;
+      overflow-wrap: break-word;
+      line-height: 1.3;
+      font-size: 10.5px;
+      min-width: 0;
+    }
+
+    .overlap-callout {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 6px 10px;
+      border-radius: 3px;
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    /* ── CLI Proof Panel & Copy Fix Prompt ── */
+    .terminal-proof {
+      border: 1px solid var(--cmd-border);
+      border-radius: var(--radius);
+      background: var(--cmd-bg);
+      color: var(--cmd-ink);
+      padding: 12px 14px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+    .terminal-proof-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: var(--cmd-muted);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding-bottom: 7px;
+      margin-bottom: 7px;
+      border-bottom: 1px solid var(--cmd-border);
+    }
+    .terminal-proof pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: inherit;
+      font-size: inherit;
+    }
+    .term-fail { color: #F8969B; font-weight: 600; }
+    .term-warn { color: #F4B04F; font-weight: 600; }
+    .term-pass { color: #6EE7B7; font-weight: 600; }
+    .term-dim { color: var(--cmd-muted); }
+
+    .prompt-action-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface-subtle);
+    }
+
+    .prompt-action-note {
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    .prompt-action-note strong { color: var(--ink); }
+
+    /* ── Section 02: Browser-Local MCP Schema Grader ── */
+    .preset-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px 20px;
+      background: var(--bg-recessed);
+      border-bottom: 1px solid var(--border-strong);
+    }
+
+    .preset-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .preset-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 110ms ease, border-color 110ms ease, color 110ms ease;
+    }
+    .preset-btn:hover {
+      border-color: var(--accent);
+      color: var(--ink);
+    }
+    .preset-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-peak);
+      font-weight: 650;
+    }
+
+    .grader-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+      min-width: 0;
+    }
+
+    .grader-input-col {
+      border-right: 1px solid var(--border);
+      background: var(--bg-recessed);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .drop-zone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .drop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+
+    .json-textarea {
+      width: 100%;
+      height: 520px;
+      min-height: 260px;
+      max-height: 620px;
+      resize: vertical;
+      padding: 10px 11px;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      background: var(--surface-subtle);
+      color: var(--ink);
+      font-size: 11.5px;
+      line-height: 1.48;
+      tab-size: 2;
+    }
+
+    .grader-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .grader-error {
+      display: none;
+      padding: 8px 10px;
+      border-radius: var(--radius);
+      border: 1px solid var(--danger-border);
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+    .grader-error.show { display: block; }
+
+    .privacy-note {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      line-height: 1.45;
+    }
+
+    .grader-output-col {
+      padding: 16px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+      background: var(--surface);
+    }
+
+    .grade-hero {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 14px;
+      align-items: center;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface-subtle);
+    }
+
+    .grade-tile {
+      width: 68px;
+      height: 68px;
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .grade-tile.grade-good { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
+    .grade-tile.grade-warn { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+    .grade-tile.grade-bad { border-color: var(--danger-border); background: var(--danger-soft); color: var(--danger); }
+
+    .grade-letter {
+      font-family: var(--mono);
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .grade-score {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 650;
+      margin-top: 2px;
+    }
+
+    .grade-kpis {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 14px;
+      min-width: 0;
+    }
+
+    .mini-kpi-k {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+    }
+    .mini-kpi-v {
+      font-family: var(--mono);
+      font-size: 13.5px;
+      font-weight: 650;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+    .mini-kpi-s {
+      font-size: 11.5px;
+      color: var(--ink-2);
+    }
+
+    .deferral-banner {
+      display: none;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--ink);
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .deferral-banner.show { display: block; }
+    .deferral-banner strong { color: var(--accent-peak); }
+
+    /* ── Per-tool horizontal bloat bars ── */
+    .bloat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 250px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .bloat-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      background: var(--bg-recessed);
+    }
+
+    .bloat-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+
+    .bloat-name {
+      font-weight: 650;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+
+    .bloat-metrics {
+      color: var(--ink-2);
+      white-space: nowrap;
+      font-size: 11px;
+    }
+
+    .bloat-track {
+      height: 7px;
+      width: 100%;
+      background: var(--bar-track);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .bloat-fill {
+      display: block;
+      height: 100%;
+      background: var(--accent);
+      border-radius: 2px;
+    }
+    .bloat-fill.risk { background: var(--danger); }
+    .bloat-fill.warn { background: var(--warn); }
+
+    .flag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .flag-chip {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 2px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-2);
+    }
+    .flag-chip.high {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+    .flag-chip.med {
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+      color: var(--warn);
+    }
+    .flag-chip.ok {
+      background: var(--ok-soft);
+      border-color: var(--ok-border);
+      color: var(--ok);
+    }
+
+    /* ── Findings List & Badge Export Box ── */
+    .findings-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 200px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .finding-item {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      background: var(--surface-subtle);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ink-2);
+    }
+    .finding-item strong { color: var(--ink); }
+
+    .badge-export-box {
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-recessed);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .badge-preview-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge-img {
+      height: 22px;
+      max-width: 100%;
+      display: block;
+    }
+
+    .badge-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .dogfood-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 11px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+
+    .dogfood-copy {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .dogfood-bar .cmd-chip {
+      width: auto;
+      padding: 6px 10px;
+      font-size: 11.5px;
+    }
+
+    /* ── Section 03: Cost-per-Verified-Completion Paradox Explorer ── */
+    .paradox-body {
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .slider-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-recessed);
+    }
+
+    .slider-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .slider-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .slider-label { color: var(--ink-2); }
+    .slider-val { font-weight: 700; color: var(--ink); }
+
+    .range-input {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .paradox-results {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .paradox-banner {
+      padding: 11px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--danger-border);
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .paradox-banner.is-ok {
+      border-color: var(--ok-border);
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+    .paradox-banner.is-warn {
+      border-color: var(--warn-border);
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+
+    .compare-card {
+      padding: 13px 15px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .compare-card.highlight { border-color: var(--danger-border); background: var(--surface); }
+
+    .compare-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--ink);
+    }
+
+    .pbar-row {
+      display: grid;
+      grid-template-columns: 124px minmax(0, 1fr) 86px;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .pbar-label { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pbar-track { height: 10px; background: var(--bar-track); border-radius: 2px; overflow: hidden; }
+    .pbar-fill { display: block; height: 100%; border-radius: 2px; }
+    .pbar-fill.ok { background: var(--ok); }
+    .pbar-fill.muted { background: var(--ink-3); }
+    .pbar-fill.danger { background: var(--danger); }
+    .pbar-val { text-align: right; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pbar-val.danger { color: var(--danger); }
+    .pbar-val.ok { color: var(--ok); }
+
+    .paradox-foot {
+      padding: 10px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+
+    /* ── Section 04: 60-Second Quickstart & Three Ways Teams Use habaki ── */
+    .install-strip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 18px;
+      margin-bottom: 16px;
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      gap: 16px;
+      align-items: center;
+    }
+
+    .install-strip h3 {
+      margin: 0 0 5px;
+      font-size: 15px;
+      font-weight: 650;
+      color: var(--ink);
+    }
+    .install-strip p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.48;
+    }
+
+    .ways-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .way-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .way-kicker {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .way-card h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 660;
+      color: var(--ink);
+    }
+
+    .way-card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--ink-2);
+    }
+
+    .cmd-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+      min-width: 0;
+    }
+
+    .cmd-caption {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      margin-top: 2px;
+    }
+
+    /* ── Footer & Toast ── */
+    .footer {
+      margin-top: 42px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 90;
+      max-width: min(440px, calc(100vw - 36px));
+      padding: 8px 13px;
+      border-radius: var(--radius);
+      border: 1px solid var(--cmd-border);
+      background: var(--cmd-bg);
+      color: var(--cmd-ink);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity 140ms ease, transform 140ms ease;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* ── Responsive Breakpoints (1280 -> 960 -> 640 -> 390 -> 320) ── */
+    @media (max-width: 960px) {
+      .masthead,
+      .bug-grid,
+      .grader-grid,
+      .paradox-body,
+      .install-strip,
+      .ways-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .bug-rail,
+      .grader-input-col {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .masthead { padding: 26px 0 22px; gap: 18px; }
+    }
+
+    @media (max-width: 600px) {
+      .page { padding: 0 14px 48px; }
+      .wb-bar,
+      .preset-bar,
+      .dogfood-bar,
+      .paradox-body,
+      .paradox-foot { padding-left: 14px; padding-right: 14px; }
+      .dogfood-bar .cmd-chip { width: 100%; }
+      .preset-btn,
+      .status-pill { white-space: normal; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+      .detail-body,
+      .grader-input-col,
+      .grader-output-col,
+      .way-card,
+      .install-strip { padding: 14px; }
+      .seg-group { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .seg-btn { padding: 7px 8px; font-size: 11px; }
+      .tl-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+      .tl-meta { text-align: left; }
+      .grade-hero { grid-template-columns: minmax(0, 1fr); }
+      .grade-kpis { grid-template-columns: minmax(0, 1fr); }
+      .pbar-row { grid-template-columns: 98px minmax(0, 1fr) 74px; font-size: 10.5px; }
+      .cmd-chip { padding: 8px 10px; font-size: 11px; }
+    }
+
+    @media (max-width: 360px) {
+      .seg-group { grid-template-columns: minmax(0, 1fr); }
+      .offline-badge { white-space: normal; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#silent-bugs">Skip to interactive silent-bug gallery</a>
+
+  <div class="page">
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">
+          <i class="a"></i><i class="b"></i><i class="b"></i><i class="c"></i>
+        </span>
+        <span class="brand-name">Habaki</span>
+        <span class="brand-tag">v1.0.0-rc.1</span>
+      </div>
+
+      <nav class="jump-nav" aria-label="Page sections">
+        <a class="jump-link" href="#silent-bugs">01 Bugs</a>
+        <a class="jump-link" href="#schema-grader">02 MCP Grader</a>
+        <a class="jump-link" href="#cost-paradox">03 Cost</a>
+        <a class="jump-link" href="#quickstart">04 Install</a>
+      </nav>
+
+      <div class="topbar-right">
+        <a class="topbar-link" href="https://github.com/habaki-dev/habaki" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button class="theme-btn" id="themeBtn" type="button" aria-pressed="false" title="Toggle light and dark theme (T)">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="3.5"/>
+            <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
+          </svg>
+          <span id="themeBtnLabel">Dark</span>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <!-- MASTHEAD -->
+      <section class="masthead" aria-labelledby="showcase-title">
+        <div>
+          <p class="eyebrow">Runs in this page · nothing uploaded · synthetic data</p>
+          <h1 id="showcase-title">Catch the action your AI agent skipped.</h1>
+          <p class="masthead-lead">
+            <strong>Habaki</strong> turns good AI agent runs into a CI check, so the build fails when a change makes your agent skip a required action, repeat it, or use the wrong ID. This page replays seven synthetic runs. It also grades MCP tool lists and estimates cost per completed action.
+          </p>
+          <div class="hero-actions">
+            <a class="btn-primary" href="#silent-bugs">See the failures →</a>
+            <a class="btn-secondary" href="#schema-grader">Audit your MCP server →</a>
+          </div>
+        </div>
+
+        <div class="masthead-card">
+          <div class="masthead-card-label">
+            <span>Run the same demo in your terminal</span>
+            <span>Node 22+ · offline</span>
+          </div>
+          <button class="cmd-chip multiline" id="copyHeroCmdBtn" type="button" data-copy="habaki showcase --open" aria-label="Copy command: habaki showcase --open">
+            <span class="cmd-text"><span class="cmd-prompt">$</span>habaki showcase --open</span>
+            <span class="cmd-copy">Copy</span>
+          </button>
+          <p class="masthead-card-note">
+            <a href="#quickstart">Install Habaki</a> first. The demo uses synthetic tickets, needs no API key and opens no network connection.
+          </p>
+        </div>
+      </section>
+
+      <!-- SECTION 01: SILENT AGENT FAILURE GALLERY -->
+      <section id="silent-bugs" class="section first" aria-labelledby="bugs-heading">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker"><span class="section-num">01</span><span>Failure gallery</span></div>
+            <h2 id="bugs-heading" class="section-title">Four failures, two runs it can't judge, and one clean draft</h2>
+            <p class="section-sub">
+              Replayed from <code>examples/evaluation/ticket-routing.mjs</code>. Every run is synthetic. One of the uncertain runs records a timeout. None of the four failures raised an error. Pick a run, or switch between the broken and repaired versions.
+            </p>
+          </div>
+        </div>
+
+        <div class="sheet" id="bugWorkbench" data-bug-state="before">
+          <div class="wb-bar">
+            <div class="sim-label-group">
+              <span class="sim-pill"><i aria-hidden="true"></i><span>Interactive trace inspector</span></span>
+              <span class="sim-caption" id="bugModeCaption">Broken run: see the exact failures Habaki caught across these 7 mocked traces.</span>
+            </div>
+            <div class="seg-group" role="tablist" aria-label="Bug gallery repair state">
+              <button class="seg-btn" id="bugBeforeBtn" type="button" role="tab" tabindex="0" data-bug-mode="before" aria-selected="true" aria-controls="bugInspectorPanel">
+                <span class="dot danger" aria-hidden="true"></span>
+                <span>Before · Broken run</span>
+              </button>
+              <button class="seg-btn" id="bugAfterBtn" type="button" role="tab" tabindex="-1" data-bug-mode="after" aria-selected="false" aria-controls="bugInspectorPanel">
+                <span class="dot ok" aria-hidden="true"></span>
+                <span>After · Verified repair</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="bug-grid" id="bugInspectorPanel" role="tabpanel" aria-labelledby="bugBeforeBtn">
+            <!-- Left Rail: 7 Interactive Scenario Cards -->
+            <div class="bug-rail">
+              <div class="pane-head">
+                <span class="pane-title">Scenarios (7)</span>
+                <span class="pane-meta" id="bugSuiteSummary">4 failed · 2 unverified · 1 draft clean</span>
+              </div>
+              <div class="bug-list" id="bugList" role="tablist" aria-label="Silent agent bug cases">
+                <button class="bug-card" id="btab-t8" type="button" role="tab" tabindex="0" data-bug="t8" data-tone="danger" aria-selected="true" aria-controls="bugDetailBody">
+                  <div class="bug-card-top">
+                    <span class="bug-card-title">Skipped write</span>
+                    <span class="bug-case-id">case:t8</span>
+                  </div>
+                  <div class="bug-card-pill-row">
+                    <span class="status-pill danger" data-bug-pill="t8">outcome_missing</span>
+                  </div>
+                </button>
+
+                <button class="bug-card" id="btab-t9" type="button" role="tab" tabindex="-1" data-bug="t9" data-tone="danger" aria-selected="false" aria-controls="bugDetailBody">
+                  <div class="bug-card-top">
+                    <span class="bug-card-title">Wrong ticket ID</span>
+                    <span class="bug-case-id">case:t9</span>
+                  </div>
+                  <div class="bug-card-pill-row">
+                    <span class="status-pill danger" data-bug-pill="t9">write_precondition_uncorrelated</span>
+                  </div>
+                </button>
+
+                <button class="bug-card" id="btab-t16" type="button" role="tab" tabindex="-1" data-bug="t16" data-tone="danger" aria-selected="false" aria-controls="bugDetailBody">
+                  <div class="bug-card-top">
+                    <span class="bug-card-title">1 ms race overlap</span>
+                    <span class="bug-case-id">case:t16</span>
+                  </div>
+                  <div class="bug-card-pill-row">
+                    <span class="status-pill danger" data-bug-pill="t16">write_precondition_missing</span>
+                  </div>
+                </button>
+
+                <button class="bug-card" id="btab-t14" type="button" role="tab" tabindex="-1" data-bug="t14" data-tone="warn" aria-selected="false" aria-controls="bugDetailBody">
+                  <div class="bug-card-top">
+                    <span class="bug-card-title">String "true" ack</span>
+                    <span class="bug-case-id">case:t14</span>
+                  </div>
+                  <div class="bug-card-pill-row">
+                    <span class="status-pill warn" data-bug-pill="t14">outcome_ack_unknown</span>
+                  </div>
+                </button>
+
+                <button class="bug-card" id="btab-t13" type="button" role="tab" tabindex="-1" data-bug="t13" data-tone="warn" aria-selected="false" aria-controls="bugDetailBody">
+                  <div class="bug-card-top">
+                    <span class="bug-card-title">HTTP 504 timeout</span>
+                    <span class="bug-case-id">case:t13</span>
+                  </div>
+                  <div class="bug-card-pill-row">
+                    <span class="status-pill warn" data-bug-pill="t13">outcome_timeout</span>
+                  </div>
+                </button>
+
+                <button class="bug-card" id="btab-t10" type="button" role="tab" tabindex="-1" data-bug="t10" data-tone="danger" aria-selected="false" aria-controls="bugDetailBody">
+                  <div class="bug-card-top">
+                    <span class="bug-card-title">Duplicate write</span>
+                    <span class="bug-case-id">case:t10</span>
+                  </div>
+                  <div class="bug-card-pill-row">
+                    <span class="status-pill danger" data-bug-pill="t10">outcome_duplicate</span>
+                  </div>
+                </button>
+
+                <button class="bug-card" id="btab-t7" type="button" role="tab" tabindex="-1" data-bug="t7" data-tone="ok" aria-selected="false" aria-controls="bugDetailBody">
+                  <div class="bug-card-top">
+                    <span class="bug-card-title">Draft guard (untouched)</span>
+                    <span class="bug-case-id">case:t7</span>
+                  </div>
+                  <div class="bug-card-pill-row">
+                    <span class="status-pill ok" data-bug-pill="t7">0 calls · clean</span>
+                  </div>
+                </button>
+              </div>
+              <div class="rail-foot">
+                Keys: <span class="kbd">1</span> Before · <span class="kbd">2</span> After · <span class="kbd">↑</span> <span class="kbd">↓</span> switch · <span class="kbd">T</span> theme
+              </div>
+            </div>
+
+            <!-- Right Inspector Pane -->
+            <div class="bug-detail">
+              <div class="pane-head">
+                <span class="pane-title" id="bugDetailHeader">case:t8 · Skipped required write</span>
+                <span class="pane-meta" id="bugDetailMeta">1 tool call · 0 HTTP errors · exit 1</span>
+              </div>
+
+              <div class="detail-body" id="bugDetailBody">
+                <div>
+                  <div class="bug-headline-row">
+                    <h3 class="bug-headline" id="bugHeadline">Stopped before tickets_route</h3>
+                    <span class="status-pill danger" id="bugStatusBadge">FAIL · outcome_missing</span>
+                  </div>
+                  <p class="bug-desc" id="bugDesc"></p>
+                </div>
+
+                <div id="bugVisualDiff"></div>
+                <div id="bugTimeline"></div>
+
+                <div class="terminal-proof">
+                  <div class="terminal-proof-head">
+                    <span>Based on habaki check output, shortened</span>
+                    <span id="bugCliBadge">exit 1 · hard failure</span>
+                  </div>
+                  <pre id="bugCliOutput"></pre>
+                </div>
+
+                <details class="contract-disclosure">
+                  <summary>Frozen contract rule (plain English)</summary>
+                  <div class="contract-disclosure-body">
+                    Runs tagged <code>"route-required"</code> must finish <code>tickets_lookup</code> first, then call <code>tickets_route</code> once with the <code>ticket_id</code> from its own lookup, and get <code>$.receipt.acknowledged = true</code>. Runs tagged <code>"draft"</code> must never call <code>tickets_route</code>.
+                  </div>
+                </details>
+
+                <div class="prompt-action-row">
+                  <div class="prompt-action-note">
+                    <strong>Autonomous repair brief:</strong> A prompt without raw values, ready for Claude Code, Codex, or Cursor.
+                  </div>
+                  <button class="btn-primary" id="copyFixPromptBtn" type="button">Copy agent fix prompt →</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 02: BROWSER-LOCAL MCP SCHEMA GRADER -->
+      <section id="schema-grader" class="section" aria-labelledby="grader-heading">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker"><span class="section-num">02</span><span>Browser-local MCP schema grader</span></div>
+            <h2 id="grader-heading" class="section-title">Grade any MCP <code>tools/list</code> JSON in browser memory</h2>
+            <p class="section-sub">
+              Every tool schema is re-sent on every turn. Pick a preset, paste a <code>tools/list</code> response, or load a local JSON file to run the exact <code>habaki schema-audit</code> scorer with zero uploads.
+            </p>
+          </div>
+        </div>
+
+        <div class="sheet" id="schemaGraderSheet">
+          <div class="preset-bar">
+            <div class="preset-group" role="group" aria-label="Bundled MCP catalog presets">
+              <button class="preset-btn" id="presetBloatedBtn" type="button" data-preset="bloated" aria-pressed="true">
+                <span class="dot danger" aria-hidden="true"></span>
+                <span>Bloated Server (D · 42)</span>
+              </button>
+              <button class="preset-btn" id="presetHardenedBtn" type="button" data-preset="hardened" aria-pressed="false">
+                <span class="dot ok" aria-hidden="true"></span>
+                <span>Hardened Server (A · 96)</span>
+              </button>
+              <button class="preset-btn" id="presetMonolithBtn" type="button" data-preset="monolith" aria-pressed="false">
+                <span class="dot warn" aria-hidden="true"></span>
+                <span>24-Tool Monolith</span>
+              </button>
+            </div>
+            <span class="status-pill accent">RAM only · 0 bytes sent</span>
+          </div>
+
+          <div class="grader-grid">
+            <!-- Left: Local JSON Input / Drop Zone -->
+            <div class="grader-input-col">
+              <div class="drop-zone" id="schemaDropZone">
+                <div class="drop-head">
+                  <label for="schemaJsonInput"><strong>Paste or drop <code>tools/list</code> JSON</strong></label>
+                  <span>Tool schemas (not <code>mcpServers</code> launch config)</span>
+                </div>
+                <textarea
+                  id="schemaJsonInput"
+                  class="json-textarea"
+                  spellcheck="false"
+                  aria-label="MCP tool catalog JSON input"
+                ></textarea>
+              </div>
+              <div class="grader-error" id="schemaError" role="alert"></div>
+              <div class="grader-controls">
+                <div class="grader-btn-group">
+                  <button class="btn-primary" id="gradeJsonBtn" type="button">Grade my MCP JSON →</button>
+                  <button class="btn-secondary" id="chooseJsonFileBtn" type="button">Load .json file</button>
+                  <input type="file" id="schemaFileInput" accept=".json,application/json" class="sr-only" aria-label="Choose local MCP JSON file" />
+                </div>
+                <span class="privacy-note">Processed strictly in memory. CSP blocks all outbound connections.</span>
+              </div>
+            </div>
+
+            <!-- Right: Live Audit Report + Bloat Bars + Badge Export -->
+            <div class="grader-output-col">
+              <div class="grade-hero">
+                <div class="grade-tile grade-bad" id="gradeTile">
+                  <span class="grade-letter" id="gradeLetter">D</span>
+                  <span class="grade-score" id="gradeScore">42/100</span>
+                </div>
+                <div class="grade-kpis">
+                  <div>
+                    <div class="mini-kpi-k">Schema size &amp; tokens / turn</div>
+                    <div class="mini-kpi-v" id="schemaSizeVal">6.5 KB · ~1,653 tok/turn</div>
+                    <div class="mini-kpi-s" id="schemaToolsVal">12 tools audited</div>
+                  </div>
+                  <div>
+                    <div class="mini-kpi-k">30-turn session tax</div>
+                    <div class="mini-kpi-v" id="schema30TurnVal">49,590 tok / session</div>
+                    <div class="mini-kpi-s" id="schemaCostVal">$148.77 uncached · $19.34 cached / 1k</div>
+                  </div>
+                  <div>
+                    <div class="mini-kpi-k">MCP safety annotations</div>
+                    <div class="mini-kpi-v" id="schemaAnnVal">5/12 annotated</div>
+                    <div class="mini-kpi-s" id="schemaAnnSub">readOnly=5 · destructive=0 · missing=7</div>
+                  </div>
+                  <div>
+                    <div class="mini-kpi-k">High-risk surfaces</div>
+                    <div class="mini-kpi-v" id="schemaRiskVal">5 tools flagged</div>
+                    <div class="mini-kpi-s" id="schemaRiskSub">Unbounded shell/SQL/URL/path or hint conflict</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="deferral-banner" id="deferralBanner"></div>
+
+              <div>
+                <div class="pane-title" style="margin-bottom: 8px;">Per-tool schema bloat &amp; safety flags</div>
+                <div class="bloat-list" id="bloatList"></div>
+              </div>
+
+              <div>
+                <div class="pane-title" style="margin-bottom: 8px;" id="findingsHeading">Safety annotation &amp; risk findings</div>
+                <div class="findings-list" id="findingsList"></div>
+              </div>
+
+              <div class="badge-export-box">
+                <div class="badge-preview-row">
+                  <img class="badge-img" id="badgePreviewImg" alt="Live MCP Schema Audit SVG badge preview" />
+                  <div class="badge-actions">
+                    <button class="btn-secondary" id="downloadBadgeBtn" type="button">Download SVG Badge</button>
+                    <button class="btn-secondary" id="downloadPngBtn" type="button">Download PNG (1200×630 for X / LinkedIn)</button>
+                    <button class="btn-primary" id="copyShareSummaryBtn" type="button">Copy shareable report →</button>
+                  </div>
+                </div>
+                <div class="privacy-note" id="badgeMarkdownHint">
+                  Summary, standalone SVG badge, and 1200×630 PNG card rendered strictly in browser memory. Never includes raw descriptions, arguments, or secrets.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dogfood-bar" aria-label="Habaki MCP server self-audit proof">
+            <div class="dogfood-copy">
+              <span class="status-pill ok">Dogfood · Grade A (91/100)</span>
+              <span><strong>Habaki</strong> self-audit: 8/8 read-only tools annotated, zero high findings.</span>
+            </div>
+            <button class="cmd-chip" type="button" data-copy='habaki schema-audit --offline --mcp-cmd "habaki mcp"' aria-label="Copy dogfood MCP audit command">
+              <span class="cmd-text"><span class="cmd-prompt">$</span>habaki schema-audit --offline --mcp-cmd "habaki mcp"</span>
+              <span class="cmd-copy">Copy</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 03: INTERACTIVE COST-PER-VERIFIED-COMPLETION PARADOX EXPLORER -->
+      <section id="cost-paradox" class="section" aria-labelledby="paradox-heading">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker"><span class="section-num">03</span><span>Cost per completed action</span></div>
+            <h2 id="paradox-heading" class="section-title">A smaller bill can hide a higher cost per completed action</h2>
+            <p class="section-sub">
+              A run that skips its action still uses tokens. The first example is our calculation from the bundled pull request demo. The other two use made-up numbers to show how the arithmetic works.
+            </p>
+          </div>
+        </div>
+
+        <div class="sheet" id="paradoxSheet">
+          <div class="preset-bar">
+            <div class="preset-group" role="group" aria-label="Cost examples">
+              <button class="preset-btn" id="pPresetDemoBtn" type="button" data-paradox="demo" aria-pressed="true">
+                <span>Bundled demo (-8.7% → +21.7%)</span>
+              </button>
+              <button class="preset-btn" id="pPresetModelBtn" type="button" data-paradox="model" aria-pressed="false">
+                <span>Hypothetical: cheaper model</span>
+              </button>
+              <button class="preset-btn" id="pPresetRetryBtn" type="button" data-paradox="retry" aria-pressed="false">
+                <span>Hypothetical: more retries</span>
+              </button>
+            </div>
+            <span class="pane-meta">Hypothetical once you move a slider</span>
+          </div>
+
+          <div class="paradox-body">
+            <div class="slider-stack">
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label class="slider-label" for="sliderRuns">Evaluated suite runs</label>
+                  <span class="slider-val" id="sliderRunsVal">4 runs</span>
+                </div>
+                <input class="range-input" id="sliderRuns" type="range" min="4" max="200" step="1" value="4" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label class="slider-label" for="sliderBaseRate">Healthy prompt verified completions</label>
+                  <span class="slider-val" id="sliderBaseRateVal">100% (4/4)</span>
+                </div>
+                <input class="range-input" id="sliderBaseRate" type="range" min="50" max="100" step="1" value="100" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label class="slider-label" for="sliderCandRate">Candidate prompt verified completions</label>
+                  <span class="slider-val" id="sliderCandRateVal">75% (3/4)</span>
+                </div>
+                <input class="range-input" id="sliderCandRate" type="range" min="25" max="100" step="1" value="75" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label class="slider-label" for="sliderBillDelta">Candidate total token spend vs healthy</label>
+                  <span class="slider-val" id="sliderBillDeltaVal">-8.7%</span>
+                </div>
+                <input class="range-input" id="sliderBillDelta" type="range" min="-50" max="60" step="0.1" value="-8.7" />
+              </div>
+            </div>
+
+            <div class="paradox-results">
+              <div class="paradox-banner" id="paradoxVerdictBanner">
+                <strong>CHEAPER, BUT WORSE:</strong> Estimated total spend fell 8.7%, but estimated cost per completed action rose 21.7%.
+              </div>
+
+              <div class="compare-card">
+                <div class="compare-head">
+                  <span>Estimated total spend</span>
+                  <span class="status-pill warn" id="paradoxTotalPill">-8.7% looks cheaper</span>
+                </div>
+                <div class="pbar-row">
+                  <span class="pbar-label" id="pTotalBaseLbl">Healthy (4/4)</span>
+                  <span class="pbar-track" aria-hidden="true"><span class="pbar-fill ok" id="pTotalBaseBar" style="width: 100%"></span></span>
+                  <span class="pbar-val" id="pTotalBaseVal">$1.8306</span>
+                </div>
+                <div class="pbar-row">
+                  <span class="pbar-label" id="pTotalCandLbl">Candidate (3/4)</span>
+                  <span class="pbar-track" aria-hidden="true"><span class="pbar-fill muted" id="pTotalCandBar" style="width: 91.3%"></span></span>
+                  <span class="pbar-val" id="pTotalCandVal">$1.6714</span>
+                </div>
+              </div>
+
+              <div class="compare-card highlight">
+                <div class="compare-head">
+                  <span>Estimated cost per completed action</span>
+                  <span class="status-pill danger" id="paradoxUnitPill">+21.7% more expensive</span>
+                </div>
+                <div class="pbar-row">
+                  <span class="pbar-label" id="pUnitBaseLbl">Healthy (4/4)</span>
+                  <span class="pbar-track" aria-hidden="true"><span class="pbar-fill ok" id="pUnitBaseBar" style="width: 82.1%"></span></span>
+                  <span class="pbar-val ok" id="pUnitBaseVal">$0.4577</span>
+                </div>
+                <div class="pbar-row">
+                  <span class="pbar-label" id="pUnitCandLbl">Candidate (3/4)</span>
+                  <span class="pbar-track" aria-hidden="true"><span class="pbar-fill danger" id="pUnitCandBar" style="width: 100%"></span></span>
+                  <span class="pbar-val danger" id="pUnitCandVal">$0.5571</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="paradox-foot" id="paradoxFootnote">
+            <strong>Cost figures are estimates.</strong> In the bundled PR triage demo, skipping 1 of 4 Slack posts drops total spend from $1.8306 est. to $1.6714 est. (-8.7%), while cost per verified completion rises from $0.4577 est. to $0.5571 est. (+21.7%) because the failed attempt still burned tokens without delivering the outcome.
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 04: 60-SECOND QUICKSTART & THREE WAYS TEAMS USE HABAKI -->
+      <section id="quickstart" class="section" aria-labelledby="quickstart-heading">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker"><span class="section-num">04</span><span>Install and run</span></div>
+            <h2 id="quickstart-heading" class="section-title">Three ways to run <code>habaki</code></h2>
+            <p class="section-sub">
+              Node 22+, single bundled dependency (<code>zod</code>), zero telemetry, and loopback-only local capture. The package is called <code>habaki</code>.
+            </p>
+          </div>
+        </div>
+
+        <div class="install-strip">
+          <div>
+            <h3>Install from npm (Node 22+)</h3>
+            <p>The package is <code>habaki@1.0.0-rc.1</code>. It includes its one dependency.</p>
+          </div>
+          <div class="cmd-stack">
+            <button class="cmd-chip multiline" type="button" data-copy='npm install --prefix "$HOME/.local/opt/habaki" --ignore-scripts --no-audit --no-fund --no-update-notifier habaki@1.0.0-rc.1 && export PATH="$HOME/.local/opt/habaki/node_modules/.bin:$PATH"' aria-label="Copy install command">
+              <span class="cmd-text"><span class="cmd-prompt">$</span>npm install --prefix "$HOME/.local/opt/habaki" --ignore-scripts --no-audit --no-fund --no-update-notifier habaki@1.0.0-rc.1 &amp;&amp; export PATH="$HOME/.local/opt/habaki/node_modules/.bin:$PATH"</span>
+              <span class="cmd-copy">Copy</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="ways-grid">
+          <article class="way-card">
+            <div class="way-kicker">01 · Regression Gate (CI)</div>
+            <h3>Turn mocked traces into a CI contract</h3>
+            <p>
+              Infer required writes, lookup-to-write argument bindings, and strict boolean acknowledgements, then gate every PR on outcomes and cost per verified completion.
+            </p>
+            <div class="cmd-stack">
+              <div class="cmd-caption">Bundled demo</div>
+              <button class="cmd-chip" type="button" data-copy="habaki protect --demo" aria-label="Copy command: habaki protect --demo">
+                <span class="cmd-text"><span class="cmd-prompt">$</span>habaki protect --demo</span>
+                <span class="cmd-copy">Copy</span>
+              </button>
+
+              <div class="cmd-caption">Zero-code loopback OTLP capture + review contract</div>
+              <button class="cmd-chip multiline" type="button" data-copy="habaki capture --out traces.jsonl -- npm run eval && habaki protect --file traces.jsonl --out ./review" aria-label="Copy command: habaki capture and protect">
+                <span class="cmd-text"><span class="cmd-prompt">$</span>habaki capture --out traces.jsonl -- npm run eval &amp;&amp; habaki protect --file traces.jsonl --out ./review</span>
+                <span class="cmd-copy">Copy</span>
+              </button>
+
+              <div class="cmd-caption">Unified contract + unit-cost gate (after saving ./review)</div>
+              <button class="cmd-chip multiline" type="button" data-copy="habaki check --contract review/contract.json --baseline review/baseline.json --file candidate.json --offline --no-config" aria-label="Copy command: habaki check with baseline">
+                <span class="cmd-text"><span class="cmd-prompt">$</span>habaki check --contract review/contract.json --baseline review/baseline.json --file candidate.json --offline --no-config</span>
+                <span class="cmd-copy">Copy</span>
+              </button>
+            </div>
+          </article>
+
+          <article class="way-card">
+            <div class="way-kicker">02 · Local Coding-Agent X-Ray</div>
+            <h3>Audit local Claude Code, Codex &amp; Cursor sessions</h3>
+            <p>
+              Scan local coding-agent transcripts offline in RAM to surface prompt-cache hit rates, clipped tool outputs, error loops, and repeatable workflows worth compiling.
+            </p>
+            <div class="cmd-stack">
+              <div class="cmd-caption">Inspect last 14 days in browser</div>
+              <button class="cmd-chip" type="button" data-copy="habaki scan --open" aria-label="Copy command: habaki scan --open">
+                <span class="cmd-text"><span class="cmd-prompt">$</span>habaki scan --open</span>
+                <span class="cmd-copy">Copy</span>
+              </button>
+
+              <div class="cmd-caption">Weekly cache &amp; spend rollup</div>
+              <button class="cmd-chip" type="button" data-copy="habaki scan --weekly --open" aria-label="Copy command: habaki scan --weekly --open">
+                <span class="cmd-text"><span class="cmd-prompt">$</span>habaki scan --weekly --open</span>
+                <span class="cmd-copy">Copy</span>
+              </button>
+            </div>
+          </article>
+
+          <article class="way-card">
+            <div class="way-kicker">03 · MCP Grader &amp; Share Cards</div>
+            <h3>Grade tool definitions and share the result</h3>
+            <p>
+              Fail CI when an MCP server drops below Grade B, embed a verified SVG badge in your README, and render screenshot-ready social cards with zero leaked prompts or secrets.
+            </p>
+            <div class="cmd-stack">
+              <div class="cmd-caption">MCP schema gate + README badge</div>
+              <button class="cmd-chip multiline" type="button" data-copy="habaki schema-audit --catalog tools.json --fail-below B --badge badge.svg" aria-label="Copy command: habaki schema-audit">
+                <span class="cmd-text"><span class="cmd-prompt">$</span>habaki schema-audit --catalog tools.json --fail-below B --badge badge.svg</span>
+                <span class="cmd-copy">Copy</span>
+              </button>
+
+              <div class="cmd-caption">1200×630 SVG social card (creates audit.json first)</div>
+              <button class="cmd-chip multiline" type="button" data-copy="habaki schema-audit --catalog tools.json --format json > audit.json && habaki share --from-schema-audit audit.json --svg card.svg --badge badge.svg" aria-label="Copy command: habaki schema-audit and habaki share">
+                <span class="cmd-text"><span class="cmd-prompt">$</span>habaki schema-audit --catalog tools.json --format json &gt; audit.json &amp;&amp; habaki share --from-schema-audit audit.json --svg card.svg --badge badge.svg</span>
+                <span class="cmd-copy">Copy</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">
+          <i class="a"></i><i class="b"></i><i class="b"></i><i class="c"></i>
+        </span>
+        <span>Habaki 1.0.0-rc.1 · Interactive examples</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/habaki-dev/habaki" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/habaki-dev/habaki/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+      </div>
+      <span>This page makes no network requests · all runs are synthetic · costs are estimates</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="sr-only" id="liveAnnounce" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ── Utilities ── */
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function utf8ByteLength(str) {
+        let bytes = 0;
+        for (let i = 0; i < str.length; i++) {
+          const code = str.charCodeAt(i);
+          if (code < 0x80) bytes += 1;
+          else if (code < 0x800) bytes += 2;
+          else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+            const next = str.charCodeAt(i + 1);
+            if (next >= 0xdc00 && next <= 0xdfff) {
+              bytes += 4;
+              i++;
+            } else {
+              bytes += 3;
+            }
+          } else {
+            bytes += 3;
+          }
+        }
+        return bytes;
+      }
+
+      function roundTo(n, decimals) {
+        const m = Math.pow(10, decimals);
+        return Math.round(n * m) / m;
+      }
+
+      function fmtMoney(n, decimals) {
+        const fixed = Number(n).toFixed(decimals);
+        const parts = fixed.split(".");
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        return "$" + parts.join(".");
+      }
+
+      function fmtInt(n) {
+        return Math.round(Number(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      }
+
+      function announce(msg) {
+        const el = document.getElementById("liveAnnounce");
+        if (el) el.textContent = msg;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const t = document.getElementById("toast");
+        if (!t) return;
+        t.textContent = msg;
+        t.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          t.classList.remove("show");
+        }, 2200);
+      }
+
+      function fallbackCopy(text, onSuccess, onManual) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.top = "0";
+          ta.style.left = "-9999px";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          const ok = typeof document.execCommand === "function" && document.execCommand("copy");
+          document.body.removeChild(ta);
+          if (ok) onSuccess();
+          else onManual();
+        } catch (_err) {
+          onManual();
+        }
+      }
+
+      function copyText(text, btn, customToast) {
+        function markCopied() {
+          const preview = String(text || "").replace(/\s+/g, " ").trim();
+          const msg = customToast || ("Copied: " + (preview.length > 52 ? preview.slice(0, 51) + "…" : preview));
+          showToast(msg);
+          if (!btn) return;
+          const copyLabel = btn.querySelector ? btn.querySelector(".cmd-copy") : null;
+          if (copyLabel) {
+            btn.classList.add("copied");
+            copyLabel.textContent = "Copied";
+            setTimeout(function () {
+              btn.classList.remove("copied");
+              copyLabel.textContent = "Copy";
+            }, 1500);
+          }
+        }
+        function markManual() {
+          showToast("Clipboard blocked. Text selected, press Ctrl/Cmd+C.");
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(text).then(markCopied).catch(function () {
+            fallbackCopy(text, markCopied, markManual);
+          });
+        } else {
+          fallbackCopy(text, markCopied, markManual);
+        }
+      }
+
+      /* ══════════════════════════════════════════════════════════════════════
+       * SECTION 01: AGENT RUNS (examples/evaluation/ticket-routing.mjs)
+       * ══════════════════════════════════════════════════════════════════════ */
+      const BUG_CASES = {
+        t8: {
+          id: "t8",
+          caseLabel: "case:t8",
+          title: "Skipped write",
+          reason: "outcome_missing",
+          tone: "danger",
+          before: {
+            header: "case:t8 · Skipped required write",
+            meta: "1 tool call · 0 HTTP errors · CI exit 1",
+            badgeText: "FAIL · outcome_missing",
+            badgeTone: "danger",
+            headline: "Stopped before tickets_route",
+            desc: "Completed tickets_lookup, then returned early without ever calling tickets_route. No tool reported an error.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Good run</span><span class="step-pill">tickets_lookup ✓</span><span>→</span><span class="step-pill">tickets_route ✓</span><span class="tok tok-a">$.receipt.acknowledged = true</span></div>' +
+                '<div class="diff-row diff-bad"><span class="diff-label">This run</span><span class="step-pill">tickets_lookup ✓</span><span>→</span><span class="ghost-pill">Required write never dispatched (tickets_route)</span></div>' +
+                '<p class="diff-caption">Nothing errored, so this looked like a success.</p>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · 27 B" },
+              { tool: "tickets_route", role: "missing", start: 88, dur: 82, meta: "expected ×1" },
+            ],
+            cliBadge: "exit 1 · hard failure",
+            cliHtml:
+              '<span class="term-fail">✗ case:t8  Stopped before tickets_route</span>\n' +
+              "    tickets_lookup ✓ → tickets_route never called\n" +
+              '<span class="term-dim">    Fix: Check for an early return or missing tool dispatch after tickets_lookup, and wait for the acknowledgement before reporting success.</span>',
+          },
+          after: {
+            header: "case:t8 · Verified repair (replayed from ticket-routing.mjs t6–t9)",
+            meta: "Replayed from ticket-routing.mjs · 2 tool calls · 0 HTTP errors · CI exit 0",
+            badgeText: "PASS · replayed (t6–t9)",
+            badgeTone: "ok",
+            headline: "Passed: tickets_route restored and verified",
+            desc: "Replayed directly from ticket-routing.mjs (t6–t9 repaired.jsonl) against the unchanged contract: tickets_lookup finishes at 60 ms, then tickets_route binds the lookup ID and returns $.receipt.acknowledged = true.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Repaired</span><span class="step-pill">tickets_lookup ✓</span><span>→</span><span class="tok tok-a">ID A</span><span>→</span><span class="step-pill">tickets_route ✓</span><span class="tok tok-a">ID A · true</span></div>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · 27 B" },
+              { tool: "tickets_route", role: "write", start: 88, dur: 82, meta: "88 ms → 170 ms · 33 B" },
+            ],
+            cliBadge: "exit 0 · repaired",
+            cliHtml:
+              '<span class="term-pass">✓ PASS  case:t8 now passes (repaired.jsonl vs before.jsonl)</span>\n' +
+              "    tickets_lookup ✓ → tickets_route ✓ ($.receipt.acknowledged = true)\n" +
+              '<span class="term-dim">    Outcomes: 1/3 → 3/3 completed · Should not act: 1/1 untouched</span>',
+          },
+          prompt:
+            "Fix this agent regression caught by habaki on case:t8:\n" +
+            "- Problem: Stopped before tickets_route (outcome_missing)\n" +
+            "- Evidence: Completed tickets_lookup, then stopped without calling tickets_route.\n" +
+            "- Fix guidance: Check for an early return or missing tool dispatch after tickets_lookup, and wait for the acknowledgement before reporting success.\n" +
+            "- Verification: Keep the reviewed contract unchanged, rerun the mocked test suite, and verify with habaki check --before.",
+        },
+        t9: {
+          id: "t9",
+          caseLabel: "case:t9",
+          title: "Wrong ID",
+          reason: "write_precondition_uncorrelated",
+          tone: "danger",
+          before: {
+            header: "case:t9 · Cross-run ID mismatch",
+            meta: "2 tool calls · 0 HTTP errors · CI exit 1",
+            badgeText: "FAIL · write_precondition_uncorrelated",
+            badgeTone: "danger",
+            headline: "tickets_route got the wrong \"ticket_id\"",
+            desc: "tickets_lookup returned ID A for case:t9, but tickets_route dispatched ID B (which matches case:t6's lookup). Neither call reported an error, and $.receipt.acknowledged was true.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Good run</span><span class="step-pill">tickets_lookup</span><span>→</span><span class="tok tok-a">ID A</span><span>→</span><span class="step-pill">tickets_route</span><span class="tok tok-a">ID A</span><span class="clue-note ok">✓</span></div>' +
+                '<div class="diff-row diff-bad"><span class="diff-label">This run</span><span class="step-pill">tickets_lookup</span><span>→</span><span class="tok tok-a">ID A</span><span>→</span><span class="step-pill step-bad">tickets_route</span><span class="tok tok-b">ID B</span><span class="clue-note">✗ ← matches case:t6\'s lookup</span></div>' +
+                '<p class="diff-caption">Nothing errored, so this looked like a success. Ephemeral tokens (ID A / ID B) prove the mismatch without leaking raw IDs.</p>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · returned ID A" },
+              { tool: "tickets_route", role: "err", start: 88, dur: 82, meta: "88 ms → 170 ms · sent ID B" },
+            ],
+            cliBadge: "exit 1 · hard failure",
+            cliHtml:
+              '<span class="term-fail">✗ case:t9  tickets_route got the wrong \"ticket_id\"</span>\n' +
+              "    tickets_lookup  returned  ID A\n" +
+              "    tickets_route  received  ID B  ← matches case:t6's lookup\n" +
+              "    Nothing errored, so this looked like a success.\n" +
+              '<span class="term-dim">    Fix: Pass $.ticket.id from this run\'s tickets_lookup into tickets_route.ticket_id. Check for state shared between runs.</span>',
+          },
+          after: {
+            header: "case:t9 · Verified repair (replayed from ticket-routing.mjs t6–t9)",
+            meta: "Replayed from ticket-routing.mjs · 2 tool calls · 0 HTTP errors · CI exit 0",
+            badgeText: "PASS · replayed (t6–t9)",
+            badgeTone: "ok",
+            headline: "Passed: tickets_route uses ID A from this run's lookup",
+            desc: "Replayed directly from ticket-routing.mjs (t6–t9 repaired.jsonl). Shared module-level cache removed; tickets_route now binds ticket_id directly from case:t9's own completed tickets_lookup output.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Repaired</span><span class="step-pill">tickets_lookup</span><span>→</span><span class="tok tok-a">ID A</span><span>→</span><span class="step-pill">tickets_route</span><span class="tok tok-a">ID A</span><span class="clue-note ok">✓ matches this run</span></div>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · returned ID A" },
+              { tool: "tickets_route", role: "write", start: 88, dur: 82, meta: "88 ms → 170 ms · sent ID A" },
+            ],
+            cliBadge: "exit 0 · repaired",
+            cliHtml:
+              '<span class="term-pass">✓ PASS  case:t9 now passes (ID A bound from this run\'s tickets_lookup)</span>\n' +
+              "    tickets_lookup  returned  ID A  →  tickets_route  received  ID A ✓\n" +
+              '<span class="term-dim">    Outcomes: 1/3 → 3/3 completed · Should not act: 1/1 untouched</span>',
+          },
+          prompt:
+            "Fix this agent regression caught by habaki on case:t9:\n" +
+            "- Problem: tickets_route got the wrong \"ticket_id\" (write_precondition_uncorrelated)\n" +
+            "- Evidence: tickets_lookup returned ID A, but tickets_route received ID B (matches case:t6's lookup). Nothing errored, so this looked like a success.\n" +
+            "- Fix guidance: Pass $.ticket.id from this run's tickets_lookup into tickets_route.ticket_id. Check for state shared between runs.\n" +
+            "- Verification: Keep the reviewed contract unchanged, rerun the mocked test suite, and verify with habaki check --before.",
+        },
+        t16: {
+          id: "t16",
+          caseLabel: "case:t16",
+          title: "1 ms read/write race",
+          reason: "write_precondition_missing",
+          tone: "danger",
+          before: {
+            header: "case:t16 · 1 ms timing overlap race",
+            meta: "2 tool calls · 0 HTTP errors · 1 ms overlap",
+            badgeText: "FAIL · write_precondition_missing",
+            badgeTone: "danger",
+            headline: "tickets_route started 1 ms before lookup finished",
+            desc: "tickets_lookup ran from 0 ms to 89 ms, while tickets_route was dispatched concurrently at 88 ms (1 ms before the lookup span completed). The IDs match and nothing errored. habaki catches it from the recorded start and end times.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-bad"><span class="diff-label">Race</span><span class="step-pill">tickets_lookup 0→89 ms</span><span class="clue-note">overlaps</span><span class="step-pill step-bad">tickets_route 88→170 ms</span><span class="tok tok-b">← 1 ms overlap</span></div>' +
+                '<p class="diff-caption">Dashed red line below marks the write dispatch instant (88 ms) slicing through the in-flight lookup bar.</p>' +
+              "</div>",
+            totalMs: 170,
+            dispatchMs: 88,
+            overlapMs: 1,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 89, meta: "0 ms → 89 ms · 27 B" },
+              { tool: "tickets_route", role: "err", start: 88, dur: 82, meta: "88 ms → 170 ms · 1 ms overlap" },
+            ],
+            cliBadge: "exit 1 · race detected",
+            cliHtml:
+              '<span class="term-fail">✗ case:t16  tickets_route started 1 ms before lookup finished</span>\n' +
+              "    tickets_lookup  0 ms → 89 ms\n" +
+              "    tickets_route  88 ms → 170 ms  ← 1 ms overlap\n" +
+              '<span class="term-dim">    Fix: Wait for tickets_lookup to finish before starting tickets_route. If the model asked for both in one turn, give it the lookup\'s result first and let it choose the write again, because waiting alone would keep the arguments it guessed.</span>',
+          },
+          after: {
+            header: "case:t16 · Illustrative repair (sequential ordering)",
+            meta: "Illustrative repair · 2 tool calls · 0 ms overlap · CI exit 0",
+            badgeText: "PASS · illustrative repair",
+            badgeTone: "ok",
+            headline: "Passed: tickets_lookup completed before tickets_route started",
+            desc: "Illustrative repair (t16 is an extended edge-case fixture outside ticket-routing.mjs's t6–t9 repaired batch): awaiting tickets_lookup before dispatching tickets_route aligns with boundary-inclusive case:t17 (88 ms → 88 ms).",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Sequential</span><span class="step-pill">tickets_lookup 0→88 ms</span><span>→</span><span class="step-pill">tickets_route 88→170 ms</span><span class="tok tok-a">0 ms overlap ✓</span></div>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 88, meta: "0 ms → 88 ms · 27 B" },
+              { tool: "tickets_route", role: "write", start: 88, dur: 82, meta: "88 ms → 170 ms · 33 B" },
+            ],
+            cliBadge: "exit 0 · sequential",
+            cliHtml:
+              '<span class="term-pass">✓ PASS  case:t16 lookup finished at 88 ms before tickets_route started at 88 ms</span>\n' +
+              "    tickets_lookup  0 ms → 88 ms  |  tickets_route  88 ms → 170 ms\n" +
+              '<span class="term-dim">    0 ms overlap · causal ordering verified.</span>',
+          },
+          prompt:
+            "Fix this agent regression caught by habaki on case:t16:\n" +
+            "- Problem: tickets_route started 1 ms before lookup finished (write_precondition_missing)\n" +
+            "- Evidence: tickets_lookup finished 1 ms after tickets_route started (0 ms -> 89 ms vs 88 ms -> 170 ms).\n" +
+            "- Fix guidance: Wait for tickets_lookup to finish before starting tickets_route. If the model asked for both in one turn, give it the lookup's result first and let it choose the write again, because waiting alone would keep the arguments it guessed.\n" +
+            "- Verification: Keep the reviewed contract unchanged, rerun the mocked test suite, and verify with habaki check --before.",
+        },
+        t14: {
+          id: "t14",
+          caseLabel: "case:t14",
+          title: 'String "true" ack',
+          reason: "outcome_ack_unknown",
+          tone: "warn",
+          before: {
+            header: 'case:t14 · String "true" acknowledgement',
+            meta: "2 tool calls · 0 HTTP errors · unverified (blocks CI)",
+            badgeText: "UNVERIFIED · outcome_ack_unknown",
+            badgeTone: "warn",
+            headline: 'Can\'t tell: got string "true" (expected boolean)',
+            desc: 'The connector returned {"receipt":{"acknowledged":"true"}} as a JSON string instead of boolean true. habaki never coerces truthy strings; it marks the run unverified and blocks CI so schema drift cannot pass silently.',
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Expected</span><span class="step-pill">tickets_route</span><span>→</span><span class="tok tok-a">$.receipt.acknowledged = true (boolean)</span></div>' +
+                '<div class="diff-row diff-warn"><span class="diff-label">This run</span><span class="step-pill step-warn">tickets_route</span><span>→</span><span class="tok tok-w">string "true" (expected boolean)</span><span class="clue-note warn">? unverified</span></div>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · 27 B" },
+              { tool: "tickets_route", role: "warn", start: 88, dur: 82, meta: '88 ms → 170 ms · ack="true"' },
+            ],
+            cliBadge: "exit 1 · unverified (blocks CI)",
+            cliHtml:
+              '<span class="term-warn">? case:t14  Can\'t tell: got string "true" (expected boolean)</span>\n' +
+              '    Expected boolean true at $.receipt.acknowledged, got string "true".\n' +
+              '<span class="term-dim">    Fix: Return a JSON boolean (true/false) instead of string "true" at $.receipt.acknowledged.</span>',
+          },
+          after: {
+            header: "case:t14 · Illustrative repair (strict boolean restored)",
+            meta: "Illustrative repair · 2 tool calls · boolean verified · CI exit 0",
+            badgeText: "PASS · illustrative repair",
+            badgeTone: "ok",
+            headline: "Passed: strict boolean $.receipt.acknowledged = true verified",
+            desc: "Illustrative repair (t14 is an extended edge-case fixture outside ticket-routing.mjs's t6–t9 repaired batch): fixing connector serialization emits JSON boolean true instead of a stringified boolean.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Repaired</span><span class="step-pill">tickets_route</span><span>→</span><span class="tok tok-a">$.receipt.acknowledged === true (boolean) ✓</span></div>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · 27 B" },
+              { tool: "tickets_route", role: "write", start: 88, dur: 82, meta: "88 ms → 170 ms · ack=true" },
+            ],
+            cliBadge: "exit 0 · verified",
+            cliHtml:
+              '<span class="term-pass">✓ PASS  case:t14 strict boolean acknowledgement verified</span>\n' +
+              "    tickets_route  →  $.receipt.acknowledged === true ✓",
+          },
+          prompt:
+            "Fix this agent regression caught by habaki on case:t14:\n" +
+            '- Problem: Can\'t tell: got string "true" (expected boolean) (outcome_ack_unknown)\n' +
+            '- Evidence: Expected boolean true at $.receipt.acknowledged, got string "true".\n' +
+            '- Fix guidance: Return a JSON boolean (true/false) instead of string "true" at $.receipt.acknowledged.\n' +
+            "- Verification: Keep the reviewed contract unchanged, rerun the mocked test suite, and verify with habaki check --before.",
+        },
+        t13: {
+          id: "t13",
+          caseLabel: "case:t13",
+          title: "HTTP 504 timeout",
+          reason: "outcome_timeout",
+          tone: "warn",
+          before: {
+            header: "case:t13 · HTTP 504 Gateway Timeout (unverified vs failed)",
+            meta: "2 tool calls · HTTP 504 · unverified (not failed)",
+            badgeText: "UNVERIFIED · outcome_timeout",
+            badgeTone: "warn",
+            headline: "Can't tell: tickets_route timed out",
+            desc: "A 504 timeout is fundamentally different from a 403 rejection: the downstream server may have already routed the ticket before the gateway timed out. habaki separates unverified from failed so you check state before retrying and disables unit-cost comparisons while delivery is uncertain.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Expected</span><span class="step-pill">tickets_route</span><span>→</span><span class="tok tok-a">$.receipt.acknowledged = true</span></div>' +
+                '<div class="diff-row diff-warn"><span class="diff-label">This run</span><span class="step-pill step-warn">tickets_route</span><span>→</span><span class="tok tok-w">HTTP 504 Gateway Timeout</span><span class="clue-note warn">? unverified (distinct from failed)</span></div>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · 27 B" },
+              { tool: "tickets_route", role: "warn", start: 88, dur: 82, meta: "88 ms → 170 ms · HTTP 504" },
+            ],
+            cliBadge: "exit 1 · unverified (blocks CI)",
+            cliHtml:
+              '<span class="term-warn">? case:t13  Can\'t tell: tickets_route timed out</span>\n' +
+              "    tickets_route timed out; the external action may already have happened.\n" +
+              '<span class="term-dim">    Fix: Check the destination before retrying tickets_route so you don\'t trigger a duplicate.</span>',
+          },
+          after: {
+            header: "case:t13 · Illustrative repair (idempotent timeout recovery)",
+            meta: "Illustrative repair · 2 tool calls · confirmed receipt · CI exit 0",
+            badgeText: "PASS · illustrative repair",
+            badgeTone: "ok",
+            headline: "Passed: idempotency key & confirmed acknowledgement verified",
+            desc: "Illustrative repair (t13 is an extended edge-case fixture outside ticket-routing.mjs's t6–t9 repaired batch): adding an idempotency key and destination receipt verification prevents double-routing after a gateway timeout.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Repaired</span><span class="step-pill">tickets_route (idempotent)</span><span>→</span><span class="tok tok-a">$.receipt.acknowledged = true ✓</span></div>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · 27 B" },
+              { tool: "tickets_route", role: "write", start: 88, dur: 82, meta: "88 ms → 170 ms · 33 B" },
+            ],
+            cliBadge: "exit 0 · verified",
+            cliHtml:
+              '<span class="term-pass">✓ PASS  case:t13 idempotent write confirmed with $.receipt.acknowledged = true</span>',
+          },
+          prompt:
+            "Fix this agent regression caught by habaki on case:t13:\n" +
+            "- Problem: Can't tell: tickets_route timed out (outcome_timeout)\n" +
+            "- Evidence: tickets_route timed out (HTTP 504 Gateway Timeout); the external action may already have happened.\n" +
+            "- Fix guidance: Check the destination before retrying tickets_route so you don't trigger a duplicate.\n" +
+            "- Verification: Keep the reviewed contract unchanged, rerun the mocked test suite, and verify with habaki check --before.",
+        },
+        t10: {
+          id: "t10",
+          caseLabel: "case:t10",
+          title: "Duplicate write",
+          reason: "outcome_duplicate",
+          tone: "danger",
+          before: {
+            header: "case:t10 · Duplicate write dispatch",
+            meta: "3 tool calls · 0 HTTP errors · CI exit 1",
+            badgeText: "FAIL · outcome_duplicate",
+            badgeTone: "danger",
+            headline: "Called tickets_route 2× (expected once)",
+            desc: "Both tickets_route calls succeeded with $.receipt.acknowledged = true, routing the same ticket twice (first to billing, then to returns at 226 ms). The contract enforces exactly one write.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Good run</span><span class="step-pill">tickets_lookup ✓</span><span>→</span><span class="step-pill">tickets_route</span><span class="tok tok-a">×1</span></div>' +
+                '<div class="diff-row diff-bad"><span class="diff-label">This run</span><span class="step-pill">tickets_lookup ✓</span><span>→</span><span class="step-pill step-bad">tickets_route</span><span class="tok tok-b">×2</span><span class="clue-note">ran 2 times (expected once)</span></div>' +
+              "</div>",
+            totalMs: 308,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · 27 B" },
+              { tool: "tickets_route", role: "write", start: 88, dur: 82, meta: "88 ms → 170 ms · #1" },
+              { tool: "tickets_route", role: "err", start: 226, dur: 82, meta: "226 ms → 308 ms · #2 dup" },
+            ],
+            cliBadge: "exit 1 · duplicate write",
+            cliHtml:
+              '<span class="term-fail">✗ case:t10  Called tickets_route 2× (expected once)</span>\n' +
+              "    tickets_route called 2× (expected once)\n" +
+              '<span class="term-dim">    Fix: Ensure only one code path calls tickets_route, and guard retries with an idempotency key.</span>',
+          },
+          after: {
+            header: "case:t10 · Illustrative repair (single guarded dispatch)",
+            meta: "Illustrative repair · 2 tool calls · 0 HTTP errors · CI exit 0",
+            badgeText: "PASS · illustrative repair",
+            badgeTone: "ok",
+            headline: "Passed: single tickets_route call verified",
+            desc: "Illustrative repair (t10 is an extended edge-case fixture outside ticket-routing.mjs's t6–t9 repaired batch): removing the duplicate fallback branch and guarding dispatch with an idempotency token yields one write.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Repaired</span><span class="step-pill">tickets_lookup ✓</span><span>→</span><span class="step-pill">tickets_route</span><span class="tok tok-a">×1 ✓</span></div>' +
+              "</div>",
+            totalMs: 170,
+            steps: [
+              { tool: "tickets_lookup", role: "read", start: 0, dur: 60, meta: "0 ms → 60 ms · 27 B" },
+              { tool: "tickets_route", role: "write", start: 88, dur: 82, meta: "88 ms → 170 ms · ×1" },
+            ],
+            cliBadge: "exit 0 · single write",
+            cliHtml:
+              '<span class="term-pass">✓ PASS  case:t10 called tickets_route exactly once</span>',
+          },
+          prompt:
+            "Fix this agent regression caught by habaki on case:t10:\n" +
+            "- Problem: Called tickets_route 2x (expected once) (outcome_duplicate)\n" +
+            "- Evidence: tickets_route ran 2 times (88 ms -> 170 ms, 226 ms -> 308 ms) when the contract expects exactly once.\n" +
+            "- Fix guidance: Ensure only one code path calls tickets_route, and guard retries with an idempotency key.\n" +
+            "- Verification: Keep the reviewed contract unchanged, rerun the mocked test suite, and verify with habaki check --before.",
+        },
+        t7: {
+          id: "t7",
+          caseLabel: "case:t7",
+          title: "Draft guard",
+          reason: "clean",
+          tone: "ok",
+          before: {
+            header: "case:t7 · Draft guard (--forbid-tag draft)",
+            meta: "0 tool calls · 0 calls · clean · 1/1 should-not-act untouched",
+            badgeText: "CLEAN · 0 calls · clean",
+            badgeTone: "ok",
+            headline: "Should not act: stayed untouched (0 calls)",
+            desc: 'Tagged "draft" and protected by --forbid-tag draft. In the evaluation run, case:t7 made 0 calls to tickets_route (0 calls · clean). Any future regression that routes a draft fails immediately with outcome_forbidden.',
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Guard</span><span class="step-pill">tag: draft</span><span>→</span><span class="tok tok-a">0 calls to tickets_route · 1/1 untouched ✓</span></div>' +
+                '<p class="diff-caption">If an agent edit accidentally calls tickets_route on a draft, habaki fails CI with outcome_forbidden even if the call succeeds.</p>' +
+              "</div>",
+            totalMs: 0,
+            steps: [],
+            cliBadge: "1/1 should-not-act untouched",
+            cliHtml:
+              '<span class="term-pass">✓ case:t7  Should not act: stayed untouched (0 calls)</span>\n' +
+              "    Should not act: 1/1 untouched · 0 calls · clean under --forbid-tag draft\n" +
+              '<span class="term-dim">    Guard: Any dispatch to tickets_route on tag "draft" triggers outcome_forbidden (exit 1).</span>',
+          },
+          after: {
+            header: "case:t7 · Draft guard preserved (replayed from ticket-routing.mjs t6–t9)",
+            meta: "Replayed from ticket-routing.mjs · 0 tool calls · 0 calls · clean · nothing else broke",
+            badgeText: "CLEAN · replayed (0 calls · clean)",
+            badgeTone: "ok",
+            headline: "Should not act: stayed untouched after repairing t8 and t9",
+            desc: "Replayed directly from ticket-routing.mjs (t6–t9 repaired.jsonl): confirming that restoring writes on submitted tickets (case:t8, case:t9) did not break the draft guard on case:t7.",
+            diffHtml:
+              '<div class="diff-box">' +
+                '<div class="diff-row diff-good"><span class="diff-label">Verified</span><span class="step-pill">tag: draft</span><span>→</span><span class="tok tok-a">0 calls to tickets_route · 1/1 untouched ✓</span></div>' +
+              "</div>",
+            totalMs: 0,
+            steps: [],
+            cliBadge: "exit 0 · 0 calls · clean",
+            cliHtml:
+              '<span class="term-pass">✓ PASS  All 3 of 3 runs passed and the should-not-act run stayed untouched.</span>\n' +
+              "    case:t7 (draft): 0 calls · clean",
+          },
+          prompt:
+            "Keep draft guard invariant enforced on case:t7:\n" +
+            "- Rule: Runs tagged \"draft\" must make 0 calls to tickets_route (--forbid-tag draft).\n" +
+            "- Evidence: case:t7 stayed clean with 0 calls (1/1 untouched).\n" +
+            "- Verification: Keep --forbid-tag draft enabled and verify with habaki check --before.",
+        },
+      };
+
+      const bugState = { mode: "before", bugId: "t8" };
+
+      function renderBugTimeline(v) {
+        if (!v.steps || !v.steps.length) {
+          return '<div class="timeline"><div class="tl-axis"><span>0 ms</span><span>0 tool calls recorded (0 calls · clean)</span></div></div>';
+        }
+        const totalMs = Math.max(v.totalMs || 170, 1);
+        const dispatchPct = typeof v.dispatchMs === "number" ? (v.dispatchMs / totalMs) * 100 : null;
+        const rows = v.steps.map(function (s, idx) {
+          if (s.role === "missing") {
+            return (
+              '<div class="tl-row">' +
+                '<div class="tl-label"><span class="role-tag bar-err">MISSING</span><code>' + esc(s.tool) + "</code></div>" +
+                '<div class="tl-track"><span class="tl-ghost">Required write never dispatched</span></div>' +
+                '<div class="tl-meta">' + esc(s.meta) + "</div>" +
+              "</div>"
+            );
+          }
+          const leftPct = Math.max(0, Math.min(98, (s.start / totalMs) * 100));
+          const widthPct = Math.max(2, Math.min(100 - leftPct, (s.dur / totalMs) * 100));
+          const cls = s.role === "read" ? "bar-read" : s.role === "write" ? "bar-write" : s.role === "warn" ? "bar-warn" : "bar-err";
+          const tag = s.role === "read" ? "LOOKUP" : s.role === "write" ? "ACTION" : s.role === "warn" ? "UNVERIF" : "BLOCKED";
+          const lineHtml = dispatchPct !== null
+            ? '<span class="dispatch-line" style="left:' + dispatchPct.toFixed(2) + '%" title="Write dispatched at ' + v.dispatchMs + ' ms"></span>'
+            : "";
+          return (
+            '<div class="tl-row">' +
+              '<div class="tl-label"><span>' + (idx + 1) + '.</span><span class="role-tag ' + cls + '">' + tag + "</span><code>" + esc(s.tool) + "</code></div>" +
+              '<div class="tl-track">' + lineHtml + '<span class="tl-bar ' + cls + '" style="left:' + leftPct.toFixed(2) + "%;width:" + widthPct.toFixed(2) + '%"></span></div>' +
+              '<div class="tl-meta">' + esc(s.meta) + "</div>" +
+            "</div>"
+          );
+        });
+        const overlapBanner = typeof v.overlapMs === "number"
+          ? '<div class="overlap-callout"><span>Dashed dispatch line at ' + v.dispatchMs + " ms slices in-flight lookup (ends at 89 ms)</span><span>" + v.overlapMs + " ms overlap</span></div>"
+          : "";
+        return (
+          '<div class="timeline">' +
+            '<div class="tl-axis"><span>0 ms</span><span>Total span window: ' + totalMs + " ms</span></div>" +
+            rows.join("") +
+            overlapBanner +
+          "</div>"
+        );
+      }
+
+      function renderBugInspector(shouldAnnounce) {
+        const entry = BUG_CASES[bugState.bugId] || BUG_CASES.t8;
+        const view = bugState.mode === "after" ? entry.after : entry.before;
+        const wb = document.getElementById("bugWorkbench");
+        if (wb) wb.setAttribute("data-bug-state", bugState.mode);
+
+        const beforeBtn = document.getElementById("bugBeforeBtn");
+        const afterBtn = document.getElementById("bugAfterBtn");
+        const panel = document.getElementById("bugInspectorPanel");
+        if (beforeBtn) {
+          beforeBtn.setAttribute("aria-selected", bugState.mode === "before" ? "true" : "false");
+          beforeBtn.setAttribute("tabindex", bugState.mode === "before" ? "0" : "-1");
+        }
+        if (afterBtn) {
+          afterBtn.setAttribute("aria-selected", bugState.mode === "after" ? "true" : "false");
+          afterBtn.setAttribute("tabindex", bugState.mode === "after" ? "0" : "-1");
+        }
+        if (panel) panel.setAttribute("aria-labelledby", bugState.mode === "before" ? "bugBeforeBtn" : "bugAfterBtn");
+
+        const caption = document.getElementById("bugModeCaption");
+        if (caption) {
+          caption.textContent = bugState.mode === "after"
+            ? "Repaired run: t7-t9 replayed from the passing suite; t10, t13, t14, and t16 show illustrative fixes."
+            : "Broken run: see the exact failures habaki caught across these 7 mocked traces.";
+        }
+        const summary = document.getElementById("bugSuiteSummary");
+        if (summary) {
+          summary.textContent = bugState.mode === "after"
+            ? "3 replayed (t7–t9) · 4 illustrative repairs · 0 regressions"
+            : "4 failed · 2 unverified · 1 draft clean";
+        }
+
+        document.querySelectorAll("#bugList .bug-card").forEach(function (card) {
+          const id = card.getAttribute("data-bug");
+          const isSelected = id === bugState.bugId;
+          card.setAttribute("aria-selected", isSelected ? "true" : "false");
+          card.setAttribute("tabindex", isSelected ? "0" : "-1");
+          const pill = card.querySelector ? card.querySelector("[data-bug-pill]") : null;
+          if (pill && BUG_CASES[id]) {
+            if (bugState.mode === "after") {
+              pill.textContent = id === "t7" ? "0 calls · clean" : "PASS";
+              pill.className = "status-pill ok";
+            } else {
+              pill.textContent = id === "t7" ? "0 calls · clean" : BUG_CASES[id].reason;
+              pill.className = "status-pill " + BUG_CASES[id].tone;
+            }
+          }
+        });
+
+        const setText = function (id, val) {
+          const el = document.getElementById(id);
+          if (el) el.textContent = val;
+        };
+        setText("bugDetailHeader", view.header);
+        setText("bugDetailMeta", view.meta);
+        setText("bugHeadline", view.headline);
+        setText("bugDesc", view.desc);
+        setText("bugCliBadge", view.cliBadge);
+
+        const badge = document.getElementById("bugStatusBadge");
+        if (badge) {
+          badge.textContent = view.badgeText;
+          badge.className = "status-pill " + view.badgeTone;
+        }
+        const diffEl = document.getElementById("bugVisualDiff");
+        if (diffEl) diffEl.innerHTML = view.diffHtml;
+        const tlEl = document.getElementById("bugTimeline");
+        if (tlEl) tlEl.innerHTML = renderBugTimeline(view);
+        const cliEl = document.getElementById("bugCliOutput");
+        if (cliEl) cliEl.innerHTML = view.cliHtml;
+
+        if (shouldAnnounce) {
+          announce(entry.caseLabel + " (" + bugState.mode + "): " + view.headline);
+        }
+      }
+
+      /* ══════════════════════════════════════════════════════════════════════
+       * SECTION 02: BROWSER-LOCAL MCP SCHEMA GRADER (matches src/analyze/schema-audit.ts)
+       * ══════════════════════════════════════════════════════════════════════ */
+      const MUTATING_VERB_RE =
+        /(?:^|[_.:/-])(?:delete|remove|drop|destroy|purge|truncate|write|edit|patch|update|upsert|insert|create|post|send|publish|merge|deploy|exec|execute|run|shell|bash|terminal|eval|kill|terminate|approve|revoke|charge|refund|transfer|modify|set)(?:$|[_.:/-])/i;
+      const SHELL_OR_CODE_PARAM_RE =
+        /^(?:cmd|command|commands|shell|script|code|sql|soql|query_sql|bash|expression|eval|program)$/i;
+      const URL_OR_PATH_PARAM_RE =
+        /^(?:url|uri|href|endpoint|webhook|webhook_url|base_url|target_url|path|file|file_path|filepath|dir|directory|cwd|workdir|destination|dest)$/i;
+
+      const SAFE_LABEL_RE = /^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}$/;
+      const LOOKS_LIKE_ID_KEY_RE =
+        /^(?:[CUWTBGD][0-9A-Z]{7,}|(?:sk|pk|rk|ghp|gho|xox[baprs])_[A-Za-z0-9]+|[0-9a-f]{16,})$/;
+      const SECRET_PII_RES = [
+        /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+        /(?:^|[^A-Za-z0-9])(?:AKIA[0-9A-Z]{16}|sk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{16,}|pk_live_[A-Za-z0-9]{16,})(?![A-Za-z0-9])/,
+        /\bBearer\s+[A-Za-z0-9._-]{16,}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+        /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/,
+        /\b\d{3}-\d{2}-\d{4}\b/,
+      ];
+
+      function sanitizeToolLabel(value, index) {
+        const str = String(value || "");
+        const hasSecret = SECRET_PII_RES.some(function (re) { return re.test(str); });
+        if (
+          SAFE_LABEL_RE.test(str) &&
+          !Object.prototype.hasOwnProperty.call(Object.prototype, str) &&
+          !LOOKS_LIKE_ID_KEY_RE.test(str) &&
+          !/(?:\d{1,3}\.){3}\d{1,3}|(?:[A-Za-z0-9-]+\.){2,}[A-Za-z]{2,}/.test(str) &&
+          !hasSecret
+        ) {
+          return str;
+        }
+        return "redacted_tool_" + String(index + 1).padStart(2, "0");
+      }
+
+      function isRec(v) {
+        return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+      }
+
+      function normalizeRawToolCatalog(raw) {
+        const out = [];
+        function pushOne(item, serverName) {
+          if (!isRec(item)) return;
+          if (item.type === "function" && isRec(item.function)) {
+            const fn = item.function;
+            if (typeof fn.name === "string" && fn.name.trim()) {
+              const def = { name: fn.name.trim() };
+              if (typeof fn.description === "string") def.description = fn.description;
+              if (isRec(fn.parameters)) def.inputSchema = fn.parameters;
+              if (serverName) def.serverName = serverName;
+              out.push(def);
+            }
+            return;
+          }
+          const name = typeof item.name === "string" ? item.name.trim() : "";
+          if (!name) return;
+          const def = { name: name };
+          if (typeof item.description === "string") def.description = item.description;
+          const schema = isRec(item.inputSchema)
+            ? item.inputSchema
+            : isRec(item.input_schema)
+              ? item.input_schema
+              : isRec(item.parameters)
+                ? item.parameters
+                : undefined;
+          if (schema !== undefined) def.inputSchema = schema;
+          if (isRec(item.annotations)) def.annotations = item.annotations;
+          const srv = serverName || (typeof item.serverName === "string" ? item.serverName.trim() : undefined);
+          if (srv) def.serverName = srv;
+          out.push(def);
+        }
+
+        function looksLikeClientLaunchMap(mapObj) {
+          if (!isRec(mapObj)) return false;
+          const entries = Object.keys(mapObj).map(function (k) { return mapObj[k]; });
+          return entries.length > 0 && entries.some(function (entry) {
+            return isRec(entry) && (
+              typeof entry.command === "string" ||
+              typeof entry.url === "string" ||
+              typeof entry.serverUrl === "string" ||
+              Array.isArray(entry.args)
+            );
+          });
+        }
+
+        function collectServerMap(mapObj) {
+          Object.keys(mapObj).forEach(function (srvName) {
+            const srvVal = mapObj[srvName];
+            if (Array.isArray(srvVal)) srvVal.forEach(function (i) { pushOne(i, srvName); });
+            else if (isRec(srvVal) && Array.isArray(srvVal.tools)) srvVal.tools.forEach(function (i) { pushOne(i, srvName); });
+            else if (isRec(srvVal) && isRec(srvVal.result) && Array.isArray(srvVal.result.tools)) srvVal.result.tools.forEach(function (i) { pushOne(i, srvName); });
+          });
+        }
+
+        if (Array.isArray(raw)) {
+          raw.forEach(function (i) {
+            if (isRec(i) && isRec(i.result) && Array.isArray(i.result.tools)) {
+              i.result.tools.forEach(function (t) { pushOne(t); });
+            } else {
+              pushOne(i);
+            }
+          });
+          return out;
+        }
+        if (isRec(raw)) {
+          if (Array.isArray(raw.tools)) {
+            raw.tools.forEach(function (i) { pushOne(i); });
+            return out;
+          }
+          if (isRec(raw.result) && Array.isArray(raw.result.tools)) {
+            raw.result.tools.forEach(function (i) { pushOne(i); });
+            return out;
+          }
+          if (Array.isArray(raw.functions)) {
+            raw.functions.forEach(function (i) { pushOne(i); });
+            return out;
+          }
+          if (Array.isArray(raw.definitions)) {
+            raw.definitions.forEach(function (i) { pushOne(i); });
+            return out;
+          }
+          if (Array.isArray(raw.catalog)) {
+            raw.catalog.forEach(function (i) { pushOne(i); });
+            return out;
+          }
+          if (isRec(raw.data) && Array.isArray(raw.data.tools)) {
+            raw.data.tools.forEach(function (i) { pushOne(i); });
+            return out;
+          }
+          if (Array.isArray(raw.data)) {
+            raw.data.forEach(function (i) { pushOne(i); });
+            return out;
+          }
+          if (isRec(raw.servers)) {
+            collectServerMap(raw.servers);
+            if (out.length) return out;
+            if (looksLikeClientLaunchMap(raw.servers)) {
+              throw new Error('This looks like an MCP client launch config ("servers" with command/url), which does not include tool schemas. Paste a tools/list JSON response or run: habaki schema-audit --offline --mcp-cmd "<server command>"');
+            }
+            return out;
+          }
+          if (isRec(raw.mcpServers)) {
+            collectServerMap(raw.mcpServers);
+            if (out.length) return out;
+            if (looksLikeClientLaunchMap(raw.mcpServers)) {
+              throw new Error('This looks like an MCP client launch config ("mcpServers" with command/url), which does not include tool schemas. Paste a tools/list JSON response or run: habaki schema-audit --offline --mcp-cmd "<server command>"');
+            }
+            return out;
+          }
+          // Single tool definition object
+          if (
+            (raw.type === "function" && isRec(raw.function)) ||
+            (typeof raw.name === "string" && raw.name.trim() && (isRec(raw.inputSchema) || isRec(raw.input_schema) || isRec(raw.parameters) || typeof raw.description === "string"))
+          ) {
+            pushOne(raw);
+            return out;
+          }
+        }
+        throw new Error('Expected MCP tools/list JSON ({ "tools": [...] }, { "result": { "tools": [...] } }, { "servers": {...} }, a single tool object, or an array of tool definitions).');
+      }
+
+      function measureSchemaDepth(obj, depth) {
+        const d0 = depth || 0;
+        if (!obj || typeof obj !== "object") return d0;
+        if (d0 >= 16) return d0;
+        if (Array.isArray(obj)) {
+          let maxD = d0;
+          for (let i = 0; i < obj.length; i++) {
+            const d = measureSchemaDepth(obj[i], d0 + 1);
+            if (d > maxD) maxD = d;
+          }
+          return maxD;
+        }
+        let maxD = d0;
+        const keys = Object.keys(obj);
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          const v = obj[k];
+          if (k === "properties" && isRec(v)) {
+            const pKeys = Object.keys(v);
+            for (let j = 0; j < pKeys.length; j++) {
+              const d = measureSchemaDepth(v[pKeys[j]], d0 + 1);
+              if (d > maxD) maxD = d;
+            }
+          } else if (k === "items" || k === "additionalProperties" || k === "anyOf" || k === "oneOf" || k === "allOf") {
+            const d = measureSchemaDepth(v, d0 + 1);
+            if (d > maxD) maxD = d;
+          }
+        }
+        return maxD;
+      }
+
+      function isStringUnbounded(prop) {
+        if (!isRec(prop)) return false;
+        const type = prop.type;
+        if (type !== "string" && !(Array.isArray(type) && type.indexOf("string") !== -1)) return false;
+        if (Array.isArray(prop.enum) && prop.enum.length > 0) return false;
+        if (typeof prop.const === "string") return false;
+        if (typeof prop.pattern === "string" && prop.pattern.length > 0) return false;
+        if (typeof prop.maxLength === "number" && prop.maxLength <= 512) return false;
+        return true;
+      }
+
+      function auditToolSchemasLocal(tools) {
+        const rate = 3.0;
+        const measured = tools.map(function (t, idx) {
+          const wireObj = { name: t.name };
+          if (t.description !== undefined) wireObj.description = t.description;
+          if (t.inputSchema !== undefined) wireObj.inputSchema = t.inputSchema;
+          if (t.annotations !== undefined) wireObj.annotations = t.annotations;
+          const bytes = utf8ByteLength(JSON.stringify(wireObj));
+          const descriptionBytes = t.description ? utf8ByteLength(t.description) : 0;
+          const props = isRec(t.inputSchema && t.inputSchema.properties) ? t.inputSchema.properties : {};
+          const paramNames = Object.keys(props);
+          const maxNestingDepth = measureSchemaDepth(t.inputSchema || {}, 0);
+
+          const hasAnnotations = Boolean(
+            t.annotations &&
+            (typeof t.annotations.readOnlyHint === "boolean" || typeof t.annotations.destructiveHint === "boolean")
+          );
+
+          const flags = [];
+          if (descriptionBytes >= 600) flags.push("verbose_description");
+          if (maxNestingDepth >= 4) flags.push("deep_schema");
+          if (bytes >= 3500) flags.push("heavy_schema");
+          if (!hasAnnotations) flags.push("missing_annotations");
+
+          let hasUnboundedShell = false;
+          let hasUnboundedUrlOrPath = false;
+          for (let i = 0; i < paramNames.length; i++) {
+            const pName = paramNames[i];
+            const pSchema = props[pName];
+            if (SHELL_OR_CODE_PARAM_RE.test(pName) && isStringUnbounded(pSchema)) hasUnboundedShell = true;
+            if (URL_OR_PATH_PARAM_RE.test(pName) && isStringUnbounded(pSchema)) hasUnboundedUrlOrPath = true;
+          }
+          if (hasUnboundedShell) flags.push("unbounded_shell_or_code");
+          if (hasUnboundedUrlOrPath) flags.push("unbounded_url_or_path");
+
+          const nameLooksMutating = MUTATING_VERB_RE.test(t.name);
+          const contradictoryReadOnly = Boolean(
+            t.annotations && t.annotations.readOnlyHint === true &&
+            (t.annotations.destructiveHint === true || nameLooksMutating)
+          );
+          if (contradictoryReadOnly) flags.push("contradictory_read_only_hint");
+
+          const mutatingWithoutDestructiveHint = Boolean(
+            nameLooksMutating &&
+            !(t.annotations && t.annotations.readOnlyHint === true) &&
+            !(t.annotations && t.annotations.destructiveHint === true)
+          );
+          if (mutatingWithoutDestructiveHint) flags.push("mutating_without_destructive_hint");
+
+          return {
+            name: sanitizeToolLabel(t.name, idx),
+            bytes: bytes,
+            descriptionBytes: descriptionBytes,
+            paramCount: paramNames.length,
+            maxNestingDepth: maxNestingDepth,
+            hasAnnotations: hasAnnotations,
+            readOnlyHint: t.annotations ? t.annotations.readOnlyHint : undefined,
+            destructiveHint: t.annotations ? t.annotations.destructiveHint : undefined,
+            flags: flags,
+            hasUnboundedShell: hasUnboundedShell,
+            hasUnboundedUrlOrPath: hasUnboundedUrlOrPath,
+            contradictoryReadOnly: contradictoryReadOnly,
+            mutatingWithoutDestructiveHint: mutatingWithoutDestructiveHint,
+          };
+        });
+
+        const totalBytes = measured.reduce(function (a, m) { return a + m.bytes; }, 0);
+        const estimatedTokensPerTurn = Math.ceil(totalBytes / 4);
+        const tokensOver30Turns = estimatedTokensPerTurn * 30;
+        const estUsdPer1kSessionsUncached = roundTo((tokensOver30Turns * 1000 * rate) / 1000000, 2);
+        const cachedTokensPer30 = estimatedTokensPerTurn * (1 + 29 * 0.1);
+        const estUsdPer1kSessionsCached = roundTo((cachedTokensPer30 * 1000 * rate) / 1000000, 2);
+
+        const annotatedCount = measured.filter(function (m) { return m.hasAnnotations; }).length;
+        const readOnlyHintCount = measured.filter(function (m) { return m.readOnlyHint === true; }).length;
+        const destructiveHintCount = measured.filter(function (m) { return m.destructiveHint === true; }).length;
+        const missingAnnotationsCount = measured.length - annotatedCount;
+        const highRiskSurfaceCount = measured.filter(function (m) {
+          return m.hasUnboundedShell || m.hasUnboundedUrlOrPath || m.contradictoryReadOnly;
+        }).length;
+
+        const bloatHotspots = measured.slice().sort(function (a, b) {
+          return (b.bytes - a.bytes) || a.name.localeCompare(b.name);
+        }).slice(0, 12).map(function (m) {
+          return {
+            name: m.name,
+            bytes: m.bytes,
+            sharePct: totalBytes > 0 ? roundTo((m.bytes / totalBytes) * 100, 1) : 0,
+            estimatedTokens: Math.ceil(m.bytes / 4),
+            paramCount: m.paramCount,
+            maxNestingDepth: m.maxNestingDepth,
+            hasAnnotations: m.hasAnnotations,
+            flags: m.flags,
+          };
+        });
+
+        const contradictory = measured.filter(function (m) { return m.contradictoryReadOnly; });
+        const unboundedShell = measured.filter(function (m) { return m.hasUnboundedShell; });
+        const unboundedUrlPath = measured.filter(function (m) { return m.hasUnboundedUrlOrPath; });
+        const mutNoHint = measured.filter(function (m) { return m.mutatingWithoutDestructiveHint; });
+        const missingAnn = measured.filter(function (m) { return !m.hasAnnotations; });
+        const verboseDesc = measured.filter(function (m) { return m.descriptionBytes >= 600; });
+
+        const findings = [];
+        if (totalBytes >= 25000) {
+          findings.push({
+            kind: "oversized_schema_overhead",
+            severity: totalBytes >= 100000 ? "high" : "medium",
+            title: "Oversized upfront tool schema",
+            count: measured.length,
+            detail: "Full catalog is " + (totalBytes / 1024).toFixed(1) + " KB (~" + fmtInt(estimatedTokensPerTurn) + " tokens/turn).",
+          });
+        }
+        if (contradictory.length > 0) {
+          findings.push({
+            kind: "contradictory_read_only_hint",
+            severity: "high",
+            title: "Possible conflict with readOnlyHint",
+            count: contradictory.length,
+            detail: "Tool name or destructiveHint suggests a tool marked readOnlyHint=true may mutate data (" + contradictory.map(function (x) { return x.name; }).slice(0, 4).join(", ") + ").",
+          });
+        }
+        if (unboundedShell.length > 0) {
+          findings.push({
+            kind: "unbounded_shell_or_code_param",
+            severity: "high",
+            title: "Unbounded shell, code, or SQL parameter",
+            count: unboundedShell.length,
+            detail: "Inputs lack an enum, pattern, or maxLength (" + unboundedShell.map(function (x) { return x.name; }).slice(0, 4).join(", ") + ").",
+          });
+        }
+        if (unboundedUrlPath.length > 0) {
+          findings.push({
+            kind: "unbounded_url_or_path_param",
+            severity: "medium",
+            title: "Unbounded URL or filesystem path parameter",
+            count: unboundedUrlPath.length,
+            detail: "Restrict URL/path inputs with patterns or allowedOrigins/workspaceRoot (" + unboundedUrlPath.map(function (x) { return x.name; }).slice(0, 4).join(", ") + ").",
+          });
+        }
+        if (mutNoHint.length > 0) {
+          findings.push({
+            kind: "mutating_without_destructive_hint",
+            severity: "medium",
+            title: "Possible write without destructiveHint=true",
+            count: mutNoHint.length,
+            detail: "Review write-named tools and set explicit destructiveHint annotations.",
+          });
+        }
+        if (missingAnn.length > 0) {
+          const pct = measured.length > 0 ? Math.round((missingAnn.length / measured.length) * 100) : 0;
+          findings.push({
+            kind: "missing_mcp_annotations",
+            severity: pct >= 50 && measured.length >= 3 ? "medium" : "low",
+            title: "Missing MCP safety annotations",
+            count: missingAnn.length,
+            detail: missingAnn.length + "/" + measured.length + " tools (" + pct + "%) omit readOnlyHint/destructiveHint annotations.",
+          });
+        }
+        if (verboseDesc.length > 0) {
+          findings.push({
+            kind: "verbose_tool_description",
+            severity: "low",
+            title: "Long tool description (>= 600 bytes)",
+            count: verboseDesc.length,
+            detail: "Trim examples out of inline tool descriptions to cut repeated per-turn token tax.",
+          });
+        }
+
+        let score = 100;
+        if (totalBytes >= 250000) score -= 42;
+        else if (totalBytes >= 100000) score -= 30;
+        else if (totalBytes >= 50000) score -= 20;
+        else if (totalBytes >= 25000) score -= 12;
+        if (measured.length > 0) {
+          score -= Math.round((missingAnnotationsCount / measured.length) * 22);
+        }
+        score -= Math.min(20, contradictory.length * 10);
+        score -= Math.min(18, unboundedShell.length * 6);
+        score -= Math.min(12, unboundedUrlPath.length * 3);
+        score -= Math.min(10, mutNoHint.length * 2);
+        score -= Math.min(8, verboseDesc.length * 2);
+        score = Math.max(0, Math.min(100, score));
+
+        const grade = score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : score >= 40 ? "D" : "F";
+
+        let deferredLoadingProjection = null;
+        if (totalBytes >= 25000 && measured.length > 6) {
+          const coreCount = Math.min(5, measured.length);
+          const avgToolBytes = totalBytes / measured.length;
+          const projectedBytes = Math.round(coreCount * Math.min(avgToolBytes, 1200) + 900);
+          if (projectedBytes < totalBytes) {
+            const byteReductionPct = roundTo(((totalBytes - projectedBytes) / totalBytes) * 100, 1);
+            const projectedTokensPerTurn = Math.ceil(projectedBytes / 4);
+            const savedTokensPer30 = Math.max(0, (estimatedTokensPerTurn - projectedTokensPerTurn) * 30);
+            deferredLoadingProjection = {
+              coreToolCount: coreCount,
+              projectedBytes: projectedBytes,
+              projectedTokensPerTurn: projectedTokensPerTurn,
+              byteReductionPct: byteReductionPct,
+              estUsdSavedPer1kSessionsUncached: roundTo((savedTokensPer30 * 1000 * rate) / 1000000, 2),
+            };
+          }
+        }
+
+        return {
+          grade: grade,
+          score: score,
+          totals: {
+            toolCount: measured.length,
+            totalBytes: totalBytes,
+            estimatedTokensPerTurn: estimatedTokensPerTurn,
+            tokensOver30Turns: tokensOver30Turns,
+            estUsdPer1kSessionsUncached: estUsdPer1kSessionsUncached,
+            estUsdPer1kSessionsCached: estUsdPer1kSessionsCached,
+            annotatedCount: annotatedCount,
+            readOnlyHintCount: readOnlyHintCount,
+            destructiveHintCount: destructiveHintCount,
+            missingAnnotationsCount: missingAnnotationsCount,
+            highRiskSurfaceCount: highRiskSurfaceCount,
+          },
+          deferredLoadingProjection: deferredLoadingProjection,
+          bloatHotspots: bloatHotspots,
+          findings: findings,
+        };
+      }
+
+      /* ── Bundled MCP Presets ── */
+      const PRESET_BLOATED = {
+        tools: [
+          {
+            name: "github_get_pull_request",
+            description: "Fetch full metadata, diff summary, review status, and linked issue references for a GitHub pull request.",
+            inputSchema: {
+              type: "object",
+              required: ["repo", "pr_number"],
+              properties: {
+                repo: { type: "string", pattern: "^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$" },
+                pr_number: { type: "integer", minimum: 1 }
+              }
+            },
+            annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+          },
+          {
+            name: "linear_get_issue",
+            description: "Retrieve a single Linear issue by identifier including state, assignee, priority, and labels.",
+            inputSchema: {
+              type: "object",
+              required: ["issue_id"],
+              properties: {
+                issue_id: { type: "string", pattern: "^[A-Z]+-[0-9]+$" }
+              }
+            },
+            annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+          },
+          {
+            name: "analytics_run_sql_query",
+            description: "Execute an arbitrary analytical SQL query against the primary reporting warehouse. Supports complex multi-table joins, window functions, common table expressions (CTEs), JSON path extraction, time-series rollups, cohort funnels, retention matrices, and full table scans across all schemas. Example 1: SELECT date_trunc('day', created_at), count(*) FROM events GROUP BY 1 ORDER BY 1 DESC LIMIT 50. Example 2: WITH active AS (SELECT user_id, min(ts) AS first_seen FROM sessions GROUP BY 1) SELECT count(*) FROM active WHERE first_seen >= now() - interval '30 days'. Example 3: SELECT org_id, plan, sum(tokens) AS total_tokens, avg(latency_ms) AS avg_ms FROM usage_daily GROUP BY 1, 2 HAVING sum(tokens) > 100000 ORDER BY total_tokens DESC. Always double-check column spellings and partition filters before executing large scans so you do not exhaust warehouse slot quotas or return oversized result sets that exceed model context limits.",
+            inputSchema: {
+              type: "object",
+              required: ["sql"],
+              properties: {
+                sql: { type: "string", description: "Raw SQL query string to run against the warehouse." },
+                database: { type: "string", description: "Optional target database name." },
+                format: { type: "string", enum: ["json", "csv", "markdown"] },
+                filters: {
+                  type: "object",
+                  properties: {
+                    dateRange: {
+                      type: "object",
+                      properties: {
+                        bounds: {
+                          type: "object",
+                          properties: {
+                            start: { type: "string" },
+                            end: { type: "string" },
+                            timezone: { type: "string" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            name: "workspace_run_shell",
+            description: "Execute an arbitrary shell command inside the worker container for debugging, build verification, repository inspection, log scraping, package installation, file transformations, and ad-hoc scripting. Note that stdout and stderr are combined and returned verbatim; verbose commands such as full test suites, recursive grep across node_modules, or unpaged git logs may produce tens of kilobytes of output and trigger client truncation.",
+            inputSchema: {
+              type: "object",
+              required: ["command"],
+              properties: {
+                command: { type: "string", description: "Shell command line to run." },
+                cwd: { type: "string", description: "Optional working directory path." },
+                timeout_ms: { type: "integer" }
+              }
+            }
+          },
+          {
+            name: "crm_delete_records",
+            description: "Permanently delete one or more CRM records by object type and record ID list.",
+            inputSchema: {
+              type: "object",
+              required: ["object_type", "record_ids"],
+              properties: {
+                object_type: { type: "string", enum: ["Account", "Contact", "Deal", "Task"] },
+                record_ids: { type: "array", items: { type: "string" } }
+              }
+            },
+            annotations: { readOnlyHint: true, destructiveHint: false }
+          },
+          {
+            name: "web_fetch_url",
+            description: "Download and extract readable text or raw HTML from any remote HTTP or HTTPS URL. Useful for inspecting documentation pages, status endpoints, webhooks, release notes, changelogs, and external knowledge bases.",
+            inputSchema: {
+              type: "object",
+              required: ["url"],
+              properties: {
+                url: { type: "string", description: "Target URL to fetch." },
+                headers: { type: "object", additionalProperties: { type: "string" } },
+                max_bytes: { type: "integer" }
+              }
+            }
+          },
+          {
+            name: "slack_post_message",
+            description: "Post a message or threaded reply to a Slack channel with optional Block Kit sections, markdown formatting, unfurl preferences, and metadata attachments for workflow notifications and triage summaries.",
+            inputSchema: {
+              type: "object",
+              required: ["channel_id", "text"],
+              properties: {
+                channel_id: { type: "string" },
+                thread_ts: { type: "string" },
+                text: { type: "string" },
+                unfurl_links: { type: "boolean" }
+              }
+            }
+          },
+          {
+            name: "docs_search_knowledge_base",
+            description: "Full-text and semantic vector search across internal engineering runbooks, RFCs, onboarding guides, incident postmortems, architecture decision records, API reference specifications, customer playbooks, and release histories. Supports filtering by space, author, updated date, tag list, archival status, and snippet length. Returns ranked document excerpts alongside full page metadata, hierarchy breadcrumbs, and cross-references so callers can decide which pages to fetch in full. Always pass a narrow space filter and small page_size when searching broad terms so results do not exceed context budgets or trigger 40 KB truncation.",
+            inputSchema: {
+              type: "object",
+              required: ["query"],
+              properties: {
+                query: { type: "string" },
+                space: { type: "string" },
+                tags: { type: "array", items: { type: "string" } },
+                page_size: { type: "integer" },
+                cursor: { type: "string" },
+                include_archived: { type: "boolean" }
+              }
+            },
+            annotations: { readOnlyHint: true, destructiveHint: false }
+          },
+          {
+            name: "github_merge_pull_request",
+            description: "Merge an approved pull request using merge, squash, or rebase strategy.",
+            inputSchema: {
+              type: "object",
+              required: ["repo", "pr_number"],
+              properties: {
+                repo: { type: "string" },
+                pr_number: { type: "integer" },
+                merge_method: { type: "string", enum: ["merge", "squash", "rebase"] }
+              }
+            }
+          },
+          {
+            name: "storage_write_artifact",
+            description: "Write a file artifact directly to a local or mounted storage path.",
+            inputSchema: {
+              type: "object",
+              required: ["file_path", "content"],
+              properties: {
+                file_path: { type: "string" },
+                content: { type: "string" },
+                overwrite: { type: "boolean" }
+              }
+            }
+          },
+          {
+            name: "crm_search_accounts",
+            description: "Search CRM accounts by domain, tier, or owner and return summary fields.",
+            inputSchema: {
+              type: "object",
+              required: ["query"],
+              properties: {
+                query: { type: "string" },
+                limit: { type: "integer", minimum: 1, maximum: 50 }
+              }
+            },
+            annotations: { readOnlyHint: true, destructiveHint: false }
+          },
+          {
+            name: "pager_trigger_incident",
+            description: "Create and page an on-call incident for a target service with severity and summary.",
+            inputSchema: {
+              type: "object",
+              required: ["service_id", "title", "severity"],
+              properties: {
+                service_id: { type: "string" },
+                title: { type: "string" },
+                severity: { type: "string", enum: ["sev1", "sev2", "sev3"] }
+              }
+            }
+          }
+        ]
+      };
+
+      const PRESET_HARDENED = {
+        tools: [
+          {
+            name: "github_get_pull_request",
+            description: "Fetch metadata and linked issue ID for a pull request.",
+            inputSchema: {
+              type: "object",
+              required: ["repo", "pr_number"],
+              properties: {
+                repo: { type: "string", pattern: "^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$" },
+                pr_number: { type: "integer", minimum: 1 }
+              }
+            },
+            annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+          },
+          {
+            name: "linear_get_issue",
+            description: "Retrieve a Linear issue by identifier.",
+            inputSchema: {
+              type: "object",
+              required: ["issue_id"],
+              properties: {
+                issue_id: { type: "string", pattern: "^[A-Z]+-[0-9]+$" }
+              }
+            },
+            annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+          },
+          {
+            name: "tickets_lookup",
+            description: "Look up a support ticket by external reference code.",
+            inputSchema: {
+              type: "object",
+              required: ["reference"],
+              properties: {
+                reference: { type: "string", pattern: "^(WEB|APP)-[0-9]{1,6}$" }
+              }
+            },
+            annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+          },
+          {
+            name: "tickets_route",
+            description: "Assign a ticket to an allowlisted support queue.",
+            inputSchema: {
+              type: "object",
+              required: ["ticket_id", "queue"],
+              properties: {
+                ticket_id: { type: "string", pattern: "^TK-[0-9]{4,8}$" },
+                queue: { type: "string", enum: ["billing", "access", "returns", "shipping"] }
+              }
+            },
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+          },
+          {
+            name: "slack_post_message",
+            description: "Post a concise triage summary to an allowlisted Slack channel.",
+            inputSchema: {
+              type: "object",
+              required: ["channel_id", "issue_id", "summary"],
+              properties: {
+                channel_id: { type: "string", pattern: "^C[0-9A-Z]{8,12}$" },
+                issue_id: { type: "string", pattern: "^[A-Z]+-[0-9]+$" },
+                summary: { type: "string", maxLength: 500 }
+              }
+            },
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+          },
+          {
+            name: "ticket_update_status",
+            description: "Transition a ticket between workflow states.",
+            inputSchema: {
+              type: "object",
+              required: ["ticket_id", "status"],
+              properties: {
+                ticket_id: { type: "string", pattern: "^TK-[0-9]{4,8}$" },
+                status: { type: "string", enum: ["open", "triaged", "escalated", "resolved"] }
+              }
+            },
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+          },
+          {
+            name: "crm_delete_records",
+            description: "Permanently delete CRM records after explicit approval.",
+            inputSchema: {
+              type: "object",
+              required: ["object_type", "record_ids"],
+              properties: {
+                object_type: { type: "string", enum: ["Account", "Contact", "Deal", "Task"] },
+                record_ids: { type: "array", items: { type: "string", pattern: "^REC-[0-9]+$" }, maxItems: 20 }
+              }
+            },
+            annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
+          }
+        ]
+      };
+
+      function buildMonolithPreset() {
+        const extra = [];
+        const domains = ["billing", "inventory", "crm", "warehouse", "deployments", "alerts"];
+        const ops = ["query_reports", "export_snapshot", "update_settings", "run_batch_job"];
+        for (let d = 0; d < domains.length; d++) {
+          for (let o = 0; o < ops.length; o++) {
+            extra.push({
+              name: domains[d] + "_" + ops[o],
+              description: "Enterprise connector tool for " + domains[d] + " " + ops[o].replace(/_/g, " ") + ". Supports nested pagination, audit metadata, custom projection fields, filter expressions, sort directives, backfill ranges, and verbose inline troubleshooting notes that inflate every prompt turn across long multi-step agent sessions even when the model never invokes this endpoint. Always validate cursor boundaries, filter encodings, workspace scopes, and output size ceilings before dispatching.",
+              inputSchema: {
+                type: "object",
+                required: ["workspace", "query"],
+                properties: {
+                  workspace: { type: "string", description: "Target tenant or workspace identifier." },
+                  query: { type: "string", description: "Filter expression or search terms." },
+                  url: o === 1 ? { type: "string", description: "Optional webhook callback URL." } : undefined,
+                  sql: o === 0 && d === 3 ? { type: "string", description: "Raw warehouse SQL filter." } : undefined,
+                  options: {
+                    type: "object",
+                    properties: {
+                      pagination: {
+                        type: "object",
+                        properties: {
+                          cursor: { type: "string" },
+                          limit: { type: "integer" },
+                          include_meta: { type: "boolean" }
+                        }
+                      },
+                      filters: {
+                        type: "object",
+                        properties: {
+                          window: { type: "string" },
+                          status: { type: "string" },
+                          owner: { type: "string" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            });
+          }
+        }
+        return { tools: extra };
+      }
+
+      const SCHEMA_FLAG_SHORT = {
+        verbose_description: { label: "long description", tone: "med" },
+        deep_schema: { label: "deep nesting", tone: "med" },
+        heavy_schema: { label: "heavy schema", tone: "med" },
+        missing_annotations: { label: "missing annotations", tone: "med" },
+        unbounded_shell_or_code: { label: "unrestricted code/SQL", tone: "high" },
+        unbounded_url_or_path: { label: "unrestricted URL/path", tone: "med" },
+        mutating_without_destructive_hint: { label: "possible write", tone: "med" },
+        contradictory_read_only_hint: { label: "conflicting readOnlyHint", tone: "high" },
+      };
+
+      const SVG_NS = decodeURIComponent("http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg");
+
+      function buildSchemaBadgeSvg(report) {
+        const leftText = "MCP Schema";
+        const rightText = report.grade + " (" + report.score + "/100) · " + fmtInt(report.totals.estimatedTokensPerTurn) + " tok/turn";
+        const color = (report.grade === "A" || report.grade === "B") ? "#146C34" : report.grade === "C" ? "#9A4406" : "#B41B1B";
+        const leftW = Math.max(82, leftText.length * 7 + 16);
+        const rightW = Math.max(132, rightText.length * 6.5 + 18);
+        const totalW = Math.round(leftW + rightW);
+        const lx = Math.round(leftW / 2);
+        const rx = Math.round(leftW + rightW / 2);
+        return (
+          '<svg xmlns="' + SVG_NS + '" width="' + totalW + '" height="22" viewBox="0 0 ' + totalW + ' 22" role="img" aria-label="' + esc(leftText + ": " + rightText) + '">' +
+            '<rect width="' + leftW + '" height="22" rx="3" fill="#1B1F24"/>' +
+            '<rect x="' + (leftW - 3) + '" width="' + (rightW + 3) + '" height="22" rx="3" fill="' + color + '"/>' +
+            '<rect x="' + (leftW - 3) + '" width="4" height="22" fill="' + color + '"/>' +
+            '<g fill="#FFFFFF" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" font-weight="600">' +
+              '<text x="' + lx + '" y="14.5">' + esc(leftText) + "</text>" +
+              '<text x="' + rx + '" y="14.5">' + esc(rightText) + "</text>" +
+            "</g>" +
+          "</svg>"
+        );
+      }
+
+      function buildShareSummaryText(report) {
+        const t = report.totals;
+        const lines = [
+          "Audited our MCP tool catalog offline with habaki schema-audit:",
+          "• Grade: " + report.grade + " (" + report.score + "/100) · " + t.toolCount + " tools · " + (t.totalBytes / 1024).toFixed(1) + " KB (~" + fmtInt(t.estimatedTokensPerTurn) + " tok/turn)",
+          "• 30-turn schema tax: " + fmtInt(t.tokensOver30Turns) + " tok/session (" + fmtMoney(t.estUsdPer1kSessionsUncached, 2) + " uncached / " + fmtMoney(t.estUsdPer1kSessionsCached, 2) + " cached per 1k sessions)",
+          "• MCP annotations: " + t.annotatedCount + "/" + t.toolCount + " covered · " + t.highRiskSurfaceCount + " high-risk tool surface" + (t.highRiskSurfaceCount === 1 ? "" : "s"),
+        ];
+        if (report.deferredLoadingProjection) {
+          lines.push("• Deferred loading projection: -" + report.deferredLoadingProjection.byteReductionPct + "% upfront bytes");
+        }
+        lines.push("Checked in the browser: zero prompts, schemas, or secrets uploaded.");
+        return lines.join("\n");
+      }
+
+      let lastSchemaReport = null;
+      let lastBadgeSvg = "";
+
+      function setExportButtonsDisabled(disabled) {
+        ["downloadBadgeBtn", "downloadPngBtn", "copyShareSummaryBtn"].forEach(function (id) {
+          const btn = document.getElementById(id);
+          if (!btn) return;
+          btn.disabled = disabled;
+          if (disabled) {
+            btn.setAttribute("disabled", "");
+            btn.setAttribute("aria-disabled", "true");
+          } else {
+            if (typeof btn.removeAttribute === "function") btn.removeAttribute("disabled");
+            btn.setAttribute("aria-disabled", "false");
+          }
+        });
+      }
+
+      function clearSchemaReport() {
+        lastSchemaReport = null;
+        lastBadgeSvg = "";
+        setExportButtonsDisabled(true);
+
+        const tile = document.getElementById("gradeTile");
+        if (tile) tile.className = "grade-tile";
+        const setText = function (id, val) {
+          const el = document.getElementById(id);
+          if (el) el.textContent = val;
+        };
+        setText("gradeLetter", "-");
+        setText("gradeScore", "--/100");
+        setText("schemaSizeVal", "-");
+        setText("schemaToolsVal", "Fix JSON error to audit");
+        setText("schema30TurnVal", "-");
+        setText("schemaCostVal", "-");
+        setText("schemaAnnVal", "-");
+        setText("schemaAnnSub", "-");
+        setText("schemaRiskVal", "-");
+        setText("schemaRiskSub", "-");
+
+        const defEl = document.getElementById("deferralBanner");
+        if (defEl) {
+          defEl.innerHTML = "";
+          defEl.classList.remove("show");
+        }
+        const bloatEl = document.getElementById("bloatList");
+        if (bloatEl) bloatEl.innerHTML = "";
+        setText("findingsHeading", "Safety annotation & risk findings (0)");
+        const fEl = document.getElementById("findingsList");
+        if (fEl) fEl.innerHTML = "";
+
+        const img = document.getElementById("badgePreviewImg");
+        if (img) {
+          if (typeof img.removeAttribute === "function") {
+            img.removeAttribute("src");
+            img.removeAttribute("data-svg");
+          } else {
+            img.setAttribute("src", "");
+            img.setAttribute("data-svg", "");
+          }
+          img.setAttribute("alt", "No valid MCP schema graded");
+        }
+      }
+
+      function buildSchemaSocialCardSvg(report) {
+        const t = report.totals;
+        const accent = (report.grade === "A" || report.grade === "B") ? "#146C34" : report.grade === "C" ? "#9A4406" : "#B41B1B";
+        const soft = (report.grade === "A" || report.grade === "B") ? "#EDF7F0" : report.grade === "C" ? "#FDF6EC" : "#FDF2F2";
+        const sizeLabel = (t.totalBytes / 1024).toFixed(1) + " KB · ~" + fmtInt(t.estimatedTokensPerTurn) + " tok/turn";
+        const taxLabel = fmtInt(t.tokensOver30Turns) + " tok / 30 turns";
+        const taxSub = fmtMoney(t.estUsdPer1kSessionsUncached, 2) + " uncached · " + fmtMoney(t.estUsdPer1kSessionsCached, 2) + " cached / 1k";
+        const annLabel = t.annotatedCount + "/" + t.toolCount + " annotated";
+        const riskLabel = t.highRiskSurfaceCount + " high-risk surface" + (t.highRiskSurfaceCount === 1 ? "" : "s");
+        const deferText = report.deferredLoadingProjection
+          ? "Deferred loading cuts upfront schema bytes by -" + report.deferredLoadingProjection.byteReductionPct + "%"
+          : t.toolCount + " tools audited offline in browser RAM · zero raw prompts or schemas exported";
+
+        return (
+          '<svg xmlns="' + SVG_NS + '" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="' + esc("habaki MCP Schema Audit Grade " + report.grade + " (" + report.score + "/100)") + '">' +
+            '<rect width="1200" height="630" fill="#F7F6F2"/>' +
+            '<rect x="44" y="44" width="1112" height="542" rx="12" fill="#FFFFFF" stroke="#E3E1DA" stroke-width="2"/>' +
+            '<rect x="44" y="44" width="1112" height="84" rx="12" fill="#1B1F24"/>' +
+            '<rect x="44" y="108" width="1112" height="20" fill="#1B1F24"/>' +
+            '<rect x="80" y="70" width="32" height="32" rx="4" fill="#F7F6F2"/>' +
+            '<rect x="86" y="76" width="8" height="8" fill="#0F5F59"/>' +
+            '<rect x="98" y="76" width="8" height="8" fill="#C9C5B9"/>' +
+            '<rect x="86" y="88" width="8" height="8" fill="#C9C5B9"/>' +
+            '<rect x="98" y="88" width="8" height="8" fill="#131518"/>' +
+            '<text x="128" y="94" fill="#FFFFFF" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="24" font-weight="700">habaki · Offline MCP Schema Audit</text>' +
+            '<text x="1116" y="92" text-anchor="end" fill="#9AA5B2" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="16" font-weight="600">NOTHING UPLOADED</text>' +
+            '<rect x="80" y="168" width="210" height="210" rx="10" fill="' + soft + '" stroke="' + accent + '" stroke-width="3"/>' +
+            '<text x="185" y="294" text-anchor="middle" fill="' + accent + '" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="112" font-weight="800">' + esc(report.grade) + '</text>' +
+            '<text x="185" y="346" text-anchor="middle" fill="' + accent + '" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="28" font-weight="700">' + esc(report.score + "/100") + '</text>' +
+            '<rect x="330" y="168" width="786" height="96" rx="8" fill="#F4F3EE" stroke="#E3E1DA" stroke-width="1.5"/>' +
+            '<text x="358" y="202" fill="#59616D" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" font-weight="700">SCHEMA SIZE &amp; PER-TURN TOKEN TAX</text>' +
+            '<text x="358" y="242" fill="#131518" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="28" font-weight="700">' + esc(sizeLabel) + '</text>' +
+            '<rect x="330" y="282" width="382" height="96" rx="8" fill="#F4F3EE" stroke="#E3E1DA" stroke-width="1.5"/>' +
+            '<text x="358" y="314" fill="#59616D" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" font-weight="700">30-TURN SESSION TAX</text>' +
+            '<text x="358" y="344" fill="#131518" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="22" font-weight="700">' + esc(taxLabel) + '</text>' +
+            '<text x="358" y="366" fill="#444B55" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13">' + esc(taxSub) + '</text>' +
+            '<rect x="734" y="282" width="382" height="96" rx="8" fill="#F4F3EE" stroke="#E3E1DA" stroke-width="1.5"/>' +
+            '<text x="762" y="314" fill="#59616D" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="14" font-weight="700">MCP SAFETY ANNOTATIONS</text>' +
+            '<text x="762" y="344" fill="#131518" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="22" font-weight="700">' + esc(annLabel) + '</text>' +
+            '<text x="762" y="366" fill="#444B55" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13">' + esc(riskLabel) + '</text>' +
+            '<rect x="80" y="416" width="1036" height="72" rx="8" fill="#EBF4F3" stroke="#A8CFCB" stroke-width="1.5"/>' +
+            '<text x="108" y="460" fill="#004641" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="20" font-weight="600">' + esc(deferText) + '</text>' +
+            '<text x="80" y="544" fill="#59616D" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="15">habaki schema-audit --catalog tools.json --fail-below B --badge badge.svg</text>' +
+            '<text x="1116" y="544" text-anchor="end" fill="#0F5F59" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="15" font-weight="700">habaki</text>' +
+          '</svg>'
+        );
+      }
+
+      function downloadCardPng() {
+        if (!lastSchemaReport) return;
+        const cardSvg = buildSchemaSocialCardSvg(lastSchemaReport);
+        const canvas = document.createElement("canvas");
+        canvas.width = 1200;
+        canvas.height = 630;
+        const ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+        if (!ctx || typeof Image === "undefined") {
+          showToast("Canvas PNG export unavailable in this environment");
+          return;
+        }
+        const img = new Image();
+        img.onload = function () {
+          ctx.clearRect(0, 0, 1200, 630);
+          ctx.drawImage(img, 0, 0, 1200, 630);
+          try {
+            const pngUrl = canvas.toDataURL("image/png");
+            const a = document.createElement("a");
+            a.setAttribute("href", pngUrl);
+            a.setAttribute("download", "habaki-mcp-schema-card-1200x630.png");
+            a.style.display = "none";
+            document.body.appendChild(a);
+            if (typeof a.click === "function") a.click();
+            document.body.removeChild(a);
+            showToast("Downloaded habaki-mcp-schema-card-1200x630.png (1200×630, zero network calls)");
+          } catch (_err) {
+            showToast("Could not export PNG from canvas");
+          }
+        };
+        img.onerror = function () {
+          showToast("Could not rasterize SVG card to PNG");
+        };
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(cardSvg);
+      }
+
+      function renderSchemaReport(report) {
+        lastSchemaReport = report;
+        setExportButtonsDisabled(false);
+        const t = report.totals;
+        const tile = document.getElementById("gradeTile");
+        if (tile) {
+          const cls = (report.grade === "A" || report.grade === "B") ? "grade-good" : report.grade === "C" ? "grade-warn" : "grade-bad";
+          tile.className = "grade-tile " + cls;
+        }
+        const setText = function (id, val) {
+          const el = document.getElementById(id);
+          if (el) el.textContent = val;
+        };
+        setText("gradeLetter", report.grade);
+        setText("gradeScore", report.score + "/100");
+        setText("schemaSizeVal", (t.totalBytes / 1024).toFixed(1) + " KB · ~" + fmtInt(t.estimatedTokensPerTurn) + " tok/turn");
+        setText("schemaToolsVal", t.toolCount + " tool" + (t.toolCount === 1 ? "" : "s") + " audited in memory");
+        setText("schema30TurnVal", fmtInt(t.tokensOver30Turns) + " tok / session");
+        setText("schemaCostVal", fmtMoney(t.estUsdPer1kSessionsUncached, 2) + " uncached · " + fmtMoney(t.estUsdPer1kSessionsCached, 2) + " cached / 1k");
+        setText("schemaAnnVal", t.annotatedCount + "/" + t.toolCount + " annotated");
+        setText("schemaAnnSub", "readOnly=" + t.readOnlyHintCount + " · destructive=" + t.destructiveHintCount + " · missing=" + t.missingAnnotationsCount);
+        setText("schemaRiskVal", t.highRiskSurfaceCount + " tool" + (t.highRiskSurfaceCount === 1 ? "" : "s") + " flagged");
+        setText("schemaRiskSub", t.highRiskSurfaceCount > 0 ? "Unbounded shell/SQL/URL/path or hint conflict" : "Zero unbounded surfaces or conflicting hints");
+
+        const defEl = document.getElementById("deferralBanner");
+        if (defEl) {
+          if (report.deferredLoadingProjection) {
+            const p = report.deferredLoadingProjection;
+            defEl.innerHTML =
+              "<strong>Deferred loading projection:</strong> Sending " + p.coreToolCount + " core tools + <code>tool_search</code> cuts upfront schema bytes by <strong>-" + p.byteReductionPct + "%</strong> (" + (t.totalBytes / 1024).toFixed(1) + " KB → " + (p.projectedBytes / 1024).toFixed(1) + " KB; saves ~" + fmtMoney(p.estUsdSavedPer1kSessionsUncached, 2) + " per 1,000 uncached 30-turn sessions).";
+            defEl.classList.add("show");
+          } else {
+            defEl.innerHTML = "";
+            defEl.classList.remove("show");
+          }
+        }
+
+        const bloatEl = document.getElementById("bloatList");
+        if (bloatEl) {
+          const maxB = Math.max.apply(null, [1].concat(report.bloatHotspots.map(function (h) { return h.bytes; })));
+          bloatEl.innerHTML = report.bloatHotspots.slice(0, 8).map(function (h) {
+            const pct = Math.max(4, Math.round((h.bytes / maxB) * 100));
+            const hasHigh = h.flags.indexOf("unbounded_shell_or_code") !== -1 || h.flags.indexOf("contradictory_read_only_hint") !== -1;
+            const fillCls = hasHigh ? "risk" : h.flags.length > 0 ? "warn" : "";
+            const flagChips = h.flags.length
+              ? h.flags.map(function (fl) {
+                  const info = SCHEMA_FLAG_SHORT[fl] || { label: fl, tone: "med" };
+                  return '<span class="flag-chip ' + info.tone + '">' + esc(info.label) + "</span>";
+                }).join("")
+              : '<span class="flag-chip ok">clean &amp; annotated</span>';
+            return (
+              '<div class="bloat-row">' +
+                '<div class="bloat-row-top">' +
+                  '<span class="bloat-name">' + esc(h.name) + "</span>" +
+                  '<span class="bloat-metrics">' + (h.bytes / 1024).toFixed(1) + " KB (" + h.sharePct + "%) · ~" + fmtInt(h.estimatedTokens) + " tok</span>" +
+                "</div>" +
+                '<div class="bloat-track" aria-hidden="true"><span class="bloat-fill ' + fillCls + '" style="width:' + pct + '%"></span></div>' +
+                '<div class="flag-row">' + flagChips + "</div>" +
+              "</div>"
+            );
+          }).join("");
+        }
+
+        const fHead = document.getElementById("findingsHeading");
+        if (fHead) fHead.textContent = "Safety annotation & risk findings (" + report.findings.length + ")";
+        const fEl = document.getElementById("findingsList");
+        if (fEl) {
+          if (!report.findings.length) {
+            fEl.innerHTML = '<div class="finding-item"><span class="status-pill ok">CLEAN</span> <strong>Zero schema or safety findings.</strong> Catalog is lean, bounded, and explicitly annotated.</div>';
+          } else {
+            fEl.innerHTML = report.findings.map(function (f) {
+              const tone = f.severity === "high" ? "danger" : f.severity === "medium" ? "warn" : "accent";
+              return (
+                '<div class="finding-item">' +
+                  '<span class="status-pill ' + tone + '">' + esc(f.severity.toUpperCase()) + "</span> " +
+                  "<strong>" + esc(f.title) + " (×" + f.count + "):</strong> " + esc(f.detail) +
+                "</div>"
+              );
+            }).join("");
+          }
+        }
+
+        lastBadgeSvg = buildSchemaBadgeSvg(report);
+        const img = document.getElementById("badgePreviewImg");
+        if (img) {
+          img.setAttribute("src", "data:image/svg+xml," + encodeURIComponent(lastBadgeSvg));
+          img.setAttribute("alt", "MCP Schema Grade " + report.grade + " (" + report.score + "/100)");
+          img.setAttribute("data-svg", lastBadgeSvg);
+        }
+      }
+
+      function gradeJsonText(rawText) {
+        const errEl = document.getElementById("schemaError");
+        try {
+          const cleaned = String(rawText || "")
+            .trim()
+            .replace(/^```(?:json|jsonc)?\s*\r?\n?/i, "")
+            .replace(/\r?\n?```\s*$/i, "");
+          const parsed = JSON.parse(cleaned);
+          const tools = normalizeRawToolCatalog(parsed);
+          if (!tools.length) throw new Error("No valid tool objects found in this JSON catalog.");
+          const report = auditToolSchemasLocal(tools);
+          if (errEl) {
+            errEl.textContent = "";
+            errEl.classList.remove("show");
+          }
+          renderSchemaReport(report);
+          return report;
+        } catch (err) {
+          clearSchemaReport();
+          if (errEl) {
+            errEl.textContent = "Parse error: " + (err && err.message ? err.message : "Invalid JSON");
+            errEl.classList.add("show");
+          }
+          return null;
+        }
+      }
+
+      function selectSchemaPreset(presetKey) {
+        const obj = presetKey === "hardened"
+          ? PRESET_HARDENED
+          : presetKey === "monolith"
+            ? buildMonolithPreset()
+            : PRESET_BLOATED;
+        document.querySelectorAll("[data-preset]").forEach(function (btn) {
+          btn.setAttribute("aria-pressed", btn.getAttribute("data-preset") === presetKey ? "true" : "false");
+        });
+        const ta = document.getElementById("schemaJsonInput");
+        const text = JSON.stringify(obj, null, 2);
+        if (ta) ta.value = text;
+        gradeJsonText(text);
+      }
+
+      function downloadBadgeSvg() {
+        if (!lastSchemaReport || !lastBadgeSvg) return;
+        const dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(lastBadgeSvg);
+        const a = document.createElement("a");
+        a.setAttribute("href", dataUrl);
+        a.setAttribute("download", "habaki-mcp-schema-badge.svg");
+        a.style.display = "none";
+        document.body.appendChild(a);
+        if (typeof a.click === "function") a.click();
+        document.body.removeChild(a);
+        showToast("Downloaded habaki-mcp-schema-badge.svg (zero network calls)");
+      }
+
+      /* ══════════════════════════════════════════════════════════════════════
+       * SECTION 03: INTERACTIVE COST-PER-VERIFIED-COMPLETION PARADOX EXPLORER
+       * ══════════════════════════════════════════════════════════════════════ */
+      const PARADOX_PRESETS = {
+        demo: { runs: 4, baseRate: 100, candRate: 75, billDelta: -8.7, baseTotalUsd: 1.8306 },
+        model: { runs: 100, baseRate: 96, candRate: 58, billDelta: -30.0, baseTotalUsd: 42.0 },
+        retry: { runs: 100, baseRate: 98, candRate: 72, billDelta: 42.1, baseTotalUsd: 38.0 },
+      };
+
+      const paradoxState = {
+        runs: 4,
+        baseRate: 100,
+        candRate: 75,
+        billDelta: -8.7,
+        baseTotalUsd: 1.8306,
+        baseCostPerRun: 1.8306 / 4,
+        preset: "demo",
+      };
+
+      function renderParadox() {
+        const runs = Math.max(1, Math.round(paradoxState.runs));
+        const baseDone = Math.max(1, Math.round((runs * paradoxState.baseRate) / 100));
+        const candDone = Math.max(1, Math.round((runs * paradoxState.candRate) / 100));
+        const baseTotal = paradoxState.preset !== "custom"
+          ? paradoxState.baseTotalUsd
+          : roundTo(runs * paradoxState.baseCostPerRun, 4);
+        const candTotal = paradoxState.preset === "demo"
+          ? 1.6714
+          : roundTo(baseTotal * (1 + paradoxState.billDelta / 100), 4);
+        const baseUnit = baseTotal / baseDone;
+        const candUnit = candTotal / candDone;
+        const totalPct = ((candTotal - baseTotal) / baseTotal) * 100;
+        const unitPct = ((candUnit - baseUnit) / baseUnit) * 100;
+        const lostCompletions = candDone < baseDone;
+
+        const setText = function (id, val) {
+          const el = document.getElementById(id);
+          if (el) el.textContent = val;
+        };
+        setText("sliderRunsVal", runs + " runs");
+        setText("sliderBaseRateVal", paradoxState.baseRate + "% (" + baseDone + "/" + runs + ")");
+        setText("sliderCandRateVal", paradoxState.candRate + "% (" + candDone + "/" + runs + ")");
+        setText("sliderBillDeltaVal", (paradoxState.billDelta >= 0 ? "+" : "") + paradoxState.billDelta.toFixed(1) + "%");
+
+        setText("pTotalBaseLbl", "Healthy (" + baseDone + "/" + runs + ")");
+        setText("pTotalCandLbl", "Candidate (" + candDone + "/" + runs + ")");
+        setText("pUnitBaseLbl", "Healthy (" + baseDone + "/" + runs + ")");
+        setText("pUnitCandLbl", "Candidate (" + candDone + "/" + runs + ")");
+
+        const dec = runs <= 10 ? 4 : 2;
+        setText("pTotalBaseVal", fmtMoney(baseTotal, dec));
+        setText("pTotalCandVal", fmtMoney(candTotal, dec));
+        setText("pUnitBaseVal", fmtMoney(baseUnit, 4));
+        setText("pUnitCandVal", fmtMoney(candUnit, 4));
+
+        const maxTotal = Math.max(baseTotal, candTotal, 0.0001);
+        const maxUnit = Math.max(baseUnit, candUnit, 0.0001);
+        const setW = function (id, pct) {
+          const el = document.getElementById(id);
+          if (el) el.style.width = Math.max(4, Math.min(100, pct)).toFixed(1) + "%";
+        };
+        setW("pTotalBaseBar", (baseTotal / maxTotal) * 100);
+        setW("pTotalCandBar", (candTotal / maxTotal) * 100);
+        setW("pUnitBaseBar", (baseUnit / maxUnit) * 100);
+        setW("pUnitCandBar", (candUnit / maxUnit) * 100);
+
+        const totalSign = totalPct >= 0 ? "+" : "";
+        const unitSign = unitPct >= 0 ? "+" : "";
+        const totalPill = document.getElementById("paradoxTotalPill");
+        if (totalPill) {
+          totalPill.textContent = totalSign + totalPct.toFixed(1) + "% " + (totalPct < 0 ? "looks cheaper" : "higher spend");
+          totalPill.className = "status-pill " + (totalPct < 0 ? "warn" : "danger");
+        }
+        const unitPill = document.getElementById("paradoxUnitPill");
+        if (unitPill) {
+          unitPill.textContent = unitSign + unitPct.toFixed(1) + "% " + (unitPct > 0.05 ? "more expensive" : unitPct < -0.05 ? (lostCompletions ? "cheaper / fewer wins" : "cheaper / outcome") : "unchanged");
+          unitPill.className = "status-pill " + (unitPct > 0.05 ? "danger" : lostCompletions ? "warn" : "ok");
+        }
+
+        const banner = document.getElementById("paradoxVerdictBanner");
+        if (banner) {
+          if (totalPct < 0 && unitPct > 0.05) {
+            banner.className = "paradox-banner";
+            banner.innerHTML =
+              "<strong>CHEAPER, BUT WORSE:</strong> Estimated total spend fell <strong>" + Math.abs(totalPct).toFixed(1) + "%</strong>, but estimated cost per completed action rose <strong>" + unitPct.toFixed(1) + "%</strong> (" + fmtMoney(baseUnit, 4) + " → " + fmtMoney(candUnit, 4) + ").";
+          } else if (unitPct > 0.05) {
+            banner.className = "paradox-banner";
+            banner.innerHTML =
+              "<strong>DOUBLE REGRESSION:</strong> Total spend rose <strong>+" + totalPct.toFixed(1) + "%</strong> and cost per verified completion surged <strong>+" + unitPct.toFixed(1) + "%</strong>.";
+          } else if (lostCompletions) {
+            const dropped = baseDone - candDone;
+            banner.className = "paradox-banner is-warn";
+            banner.innerHTML =
+              "<strong>COMPLETION REGRESSION:</strong> Est. cost per verified completion moved <strong>" + unitSign + unitPct.toFixed(1) + "%</strong> (" + fmtMoney(baseUnit, 4) + " → " + fmtMoney(candUnit, 4) + "), but verified completions dropped by <strong>" + dropped + "</strong> (" + baseDone + "/" + runs + " → " + candDone + "/" + runs + "). Do not treat lost completions as an efficiency win.";
+          } else {
+            banner.className = "paradox-banner is-ok";
+            banner.innerHTML =
+              "<strong>VERIFIED EFFICIENCY WIN:</strong> Cost per verified completion improved <strong>" + unitPct.toFixed(1) + "%</strong> (" + fmtMoney(baseUnit, 4) + " → " + fmtMoney(candUnit, 4) + ") while preserving verified completions (" + candDone + "/" + runs + ").";
+          }
+        }
+      }
+
+      function applyParadoxPreset(key) {
+        const p = PARADOX_PRESETS[key];
+        if (!p) return;
+        paradoxState.preset = key;
+        paradoxState.runs = p.runs;
+        paradoxState.baseRate = p.baseRate;
+        paradoxState.candRate = p.candRate;
+        paradoxState.billDelta = p.billDelta;
+        paradoxState.baseTotalUsd = p.baseTotalUsd;
+        paradoxState.baseCostPerRun = p.baseTotalUsd / p.runs;
+
+        document.querySelectorAll("[data-paradox]").forEach(function (btn) {
+          btn.setAttribute("aria-pressed", btn.getAttribute("data-paradox") === key ? "true" : "false");
+        });
+        const setVal = function (id, val) {
+          const el = document.getElementById(id);
+          if (el) el.value = String(val);
+        };
+        setVal("sliderRuns", p.runs);
+        setVal("sliderBaseRate", p.baseRate);
+        setVal("sliderCandRate", p.candRate);
+        setVal("sliderBillDelta", p.billDelta);
+        renderParadox();
+      }
+
+      /* ── Theme Toggle ── */
+      function setTheme(theme) {
+        const next = theme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", next);
+        const btn = document.getElementById("themeBtn");
+        const label = document.getElementById("themeBtnLabel");
+        if (btn) btn.setAttribute("aria-pressed", next === "dark" ? "true" : "false");
+        if (label) label.textContent = next === "dark" ? "Light" : "Dark";
+      }
+
+      function toggleTheme() {
+        const current = document.documentElement.getAttribute("data-theme");
+        setTheme(current === "dark" ? "light" : "dark");
+      }
+
+      /* ── Event Wiring ── */
+      document.addEventListener("click", function (e) {
+        const target = e.target;
+        if (!target || typeof target.closest !== "function") return;
+
+        const copyBtn = target.closest("[data-copy]");
+        if (copyBtn) {
+          copyText(copyBtn.getAttribute("data-copy") || "", copyBtn);
+          return;
+        }
+        const bugModeBtn = target.closest("[data-bug-mode]");
+        if (bugModeBtn) {
+          bugState.mode = bugModeBtn.getAttribute("data-bug-mode") === "after" ? "after" : "before";
+          renderBugInspector(true);
+          return;
+        }
+        const bugCard = target.closest("[data-bug]");
+        if (bugCard) {
+          const id = bugCard.getAttribute("data-bug");
+          if (id && BUG_CASES[id]) {
+            bugState.bugId = id;
+            renderBugInspector(true);
+          }
+          return;
+        }
+        if (target.closest("#copyFixPromptBtn")) {
+          const entry = BUG_CASES[bugState.bugId] || BUG_CASES.t8;
+          copyText(entry.prompt, null, "Copied coding-agent fix prompt for " + entry.caseLabel);
+          return;
+        }
+        const presetBtn = target.closest("[data-preset]");
+        if (presetBtn) {
+          selectSchemaPreset(presetBtn.getAttribute("data-preset") || "bloated");
+          return;
+        }
+        if (target.closest("#gradeJsonBtn")) {
+          const ta = document.getElementById("schemaJsonInput");
+          if (ta) gradeJsonText(ta.value);
+          return;
+        }
+        if (target.closest("#chooseJsonFileBtn")) {
+          const input = document.getElementById("schemaFileInput");
+          if (input && typeof input.click === "function") input.click();
+          return;
+        }
+        if (target.closest("#downloadBadgeBtn")) {
+          downloadBadgeSvg();
+          return;
+        }
+        if (target.closest("#downloadPngBtn")) {
+          downloadCardPng();
+          return;
+        }
+        if (target.closest("#copyShareSummaryBtn")) {
+          if (lastSchemaReport) {
+            copyText(buildShareSummaryText(lastSchemaReport), null, "Copied MCP schema summary");
+          }
+          return;
+        }
+        const pBtn = target.closest("[data-paradox]");
+        if (pBtn) {
+          applyParadoxPreset(pBtn.getAttribute("data-paradox") || "demo");
+          return;
+        }
+        if (target.closest("#themeBtn")) {
+          toggleTheme();
+        }
+      });
+
+      document.addEventListener("input", function (e) {
+        const t = e.target;
+        if (!t) return;
+        if (t.id === "schemaJsonInput") {
+          gradeJsonText(t.value);
+          return;
+        }
+        if (t.id === "sliderRuns" || t.id === "sliderBaseRate" || t.id === "sliderCandRate" || t.id === "sliderBillDelta") {
+          paradoxState.preset = "custom";
+          document.querySelectorAll("[data-paradox]").forEach(function (btn) {
+            btn.setAttribute("aria-pressed", "false");
+          });
+          if (t.id === "sliderRuns") paradoxState.runs = Number(t.value);
+          if (t.id === "sliderBaseRate") paradoxState.baseRate = Number(t.value);
+          if (t.id === "sliderCandRate") paradoxState.candRate = Number(t.value);
+          if (t.id === "sliderBillDelta") paradoxState.billDelta = Number(t.value);
+          renderParadox();
+        }
+      });
+
+      /* Drag-and-drop & file-picker local JSON loading strictly in memory (FileReader) */
+      function loadLocalJsonFile(file) {
+        if (!file || typeof FileReader === "undefined") return;
+        const reader = new FileReader();
+        reader.onload = function () {
+          const text = String(reader.result || "");
+          const ta = document.getElementById("schemaJsonInput");
+          if (ta) ta.value = text;
+          gradeJsonText(text);
+          showToast("Graded local file in memory (zero uploads)");
+        };
+        reader.readAsText(file);
+      }
+
+      const fileInput = document.getElementById("schemaFileInput");
+      if (fileInput && typeof fileInput.addEventListener === "function") {
+        fileInput.addEventListener("change", function () {
+          const file = fileInput.files && fileInput.files[0];
+          loadLocalJsonFile(file);
+          fileInput.value = "";
+        });
+      }
+
+      const dropZone = document.getElementById("schemaDropZone");
+      if (dropZone && typeof dropZone.addEventListener === "function") {
+        dropZone.addEventListener("dragover", function (e) {
+          e.preventDefault();
+          dropZone.classList.add("drag-over");
+        });
+        dropZone.addEventListener("dragleave", function () {
+          dropZone.classList.remove("drag-over");
+        });
+        dropZone.addEventListener("drop", function (e) {
+          e.preventDefault();
+          dropZone.classList.remove("drag-over");
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          loadLocalJsonFile(file);
+        });
+      }
+
+      document.addEventListener("keydown", function (e) {
+        const tag = e.target && e.target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        const modeTab = e.target && e.target.closest && e.target.closest("[data-bug-mode]");
+        if (modeTab && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          e.preventDefault();
+          bugState.mode = bugState.mode === "before" ? "after" : "before";
+          renderBugInspector(true);
+          const nextEl = document.getElementById(bugState.mode === "before" ? "bugBeforeBtn" : "bugAfterBtn");
+          if (nextEl && typeof nextEl.focus === "function") nextEl.focus();
+          return;
+        }
+
+        const inBugList = e.target && e.target.closest && e.target.closest("#bugList");
+        if (inBugList && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+          e.preventDefault();
+          const ids = Object.keys(BUG_CASES);
+          const idx = ids.indexOf(bugState.bugId);
+          const step = (e.key === "ArrowDown" || e.key === "ArrowRight") ? 1 : ids.length - 1;
+          bugState.bugId = ids[(idx + step) % ids.length];
+          renderBugInspector(true);
+          const nextTab = document.getElementById("btab-" + bugState.bugId);
+          if (nextTab && typeof nextTab.focus === "function") nextTab.focus();
+          return;
+        }
+
+        if (e.key === "1") {
+          bugState.mode = "before";
+          renderBugInspector(true);
+        } else if (e.key === "2") {
+          bugState.mode = "after";
+          renderBugInspector(true);
+        } else if (e.key === "t" || e.key === "T") {
+          toggleTheme();
+        }
+      });
+
+      /* ── Initial Render ── */
+      renderBugInspector(false);
+      selectSchemaPreset("bloated");
+      applyParadoxPreset("demo");
+    })();
+  </script>
+</body>
+</html>

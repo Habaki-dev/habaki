@@ -1,0 +1,300 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-22T22:24:19.455Z",
+  "source": "file",
+  "summary": {
+    "tracesScanned": 7,
+    "tracesClosed": 7,
+    "tracesSkippedInFlight": 0,
+    "telemetryMode": "full_io",
+    "clustersFound": 1,
+    "unclusteredTraces": 0,
+    "textOnlyTraces": 1,
+    "quarantinedTraces": 0,
+    "truncationCount": 0,
+    "dailyActivity": [
+      {
+        "date": "2026-01-01",
+        "traceCount": 7,
+        "toolCallCount": 12,
+        "errorCount": 0,
+        "estimatedUsd": null
+      }
+    ],
+    "efficiency": {
+      "eligible": 6,
+      "succeeded": 6,
+      "failed": 0,
+      "unverified": 0,
+      "reasons": {},
+      "pricedAttempts": 0,
+      "pricedTokenPct": null,
+      "unmeteredTurns": 0,
+      "estimatedTotalUsd": null,
+      "usdPerCompletion": null,
+      "outcomeBasis": "d493ba1c7131e0212ead969670f6c809c24047e32a2f2e4e2e44f69b9bb24916",
+      "labeledAttempts": 6,
+      "distinctCases": 6,
+      "caseCounts": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          6,
+          1
+        ],
+        [
+          7,
+          1
+        ]
+      ],
+      "caseInputFingerprints": [
+        "05552a70262affa3029e9a89773426dd1cdf6745817467f00965e1adc4546c27",
+        "100a3f4638527c0ea2276e058989db48b78221a7a1f2bad98dcc98bdf43304c7",
+        "93078b377491b7271275e16ea4d0a331e13e524ace10b5f9d7d19006d7290de9",
+        "aac85f9d63bd1f761bec266970e8b2b8481123d0198b84c84fee4b2702b3a75c",
+        "c5b51a5f698ac3c524d5ffc4fd38bad21885056ef1d63d93f424abc1f2cd2a00",
+        "f6d8c1e4c7bb61bf395336cff48323e0e856c43a006e4ead942463f867a0fb1e",
+        "f80f4d6eb109318f16e0c66cd85c7b4a7071e6266512154847a4a98e99c89ba6"
+      ],
+      "excludedCaseCounts": [
+        [
+          5,
+          1
+        ]
+      ],
+      "forbiddenChecked": 1,
+      "forbiddenViolated": 0
+    }
+  },
+  "toolsObserved": [
+    {
+      "canonicalToolKey": "tickets_lookup",
+      "callCount": 6,
+      "errorCount": 0,
+      "totalBytes": 565,
+      "p50Bytes": 92,
+      "p95Bytes": 101,
+      "p50Ms": 5,
+      "p95Ms": 6,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    },
+    {
+      "canonicalToolKey": "tickets_route",
+      "callCount": 6,
+      "errorCount": 0,
+      "totalBytes": 126,
+      "p50Bytes": 21,
+      "p95Bytes": 21,
+      "p50Ms": 5,
+      "p95Ms": 6,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    }
+  ],
+  "bloatHotspots": [
+    {
+      "canonicalToolKey": "tickets_lookup",
+      "callSharePct": 50,
+      "byteSharePct": 81.8,
+      "p95Bytes": 101,
+      "truncatedCalls": 0
+    },
+    {
+      "canonicalToolKey": "tickets_route",
+      "callSharePct": 50,
+      "byteSharePct": 18.2,
+      "p95Bytes": 21,
+      "truncatedCalls": 0
+    }
+  ],
+  "toolReliabilityHotspots": [],
+  "empiricalSecurityFindings": [],
+  "clusters": [
+    {
+      "clusterId": "c_24d983aa",
+      "clusterKind": "compilable_workflow",
+      "canonicalSkeleton": [
+        "tickets_lookup",
+        "tickets_route"
+      ],
+      "agentScopeId": "root",
+      "traceCount": 6,
+      "nonQuarantinedCount": 6,
+      "quarantinedCount": 0,
+      "traceRefs": [],
+      "quarantinedTraceRefs": [],
+      "enforcedTier": "manual_guards_required",
+      "tierReasons": [
+        "2 unverified_or_mutating_slot(s)"
+      ],
+      "workflow": [
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_1_reference",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_1",
+          "targetArgPath": "reference"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_1",
+          "toolKey": "tickets_lookup",
+          "supportCount": 6,
+          "clusterSize": 6
+        },
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_2_queue",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_2",
+          "targetArgPath": "queue"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_2",
+          "toolKey": "tickets_route",
+          "supportCount": 6,
+          "clusterSize": 6
+        }
+      ],
+      "slots": [
+        {
+          "slotId": "slot_1",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_1",
+            "toolKey": "tickets_lookup",
+            "supportCount": 6,
+            "clusterSize": 6
+          },
+          "canonicalToolKey": "tickets_lookup",
+          "supportCount": 6,
+          "clusterSize": 6,
+          "isOptional": false,
+          "p50Ms": 5,
+          "p95Ms": 6,
+          "p50Bytes": 92,
+          "p95Bytes": 101,
+          "timingCoverage": {
+            "span": 6,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "reference",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 6
+              }
+            }
+          ],
+          "dependsOnSlotIds": []
+        },
+        {
+          "slotId": "slot_2",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_2",
+            "toolKey": "tickets_route",
+            "supportCount": 6,
+            "clusterSize": 6
+          },
+          "canonicalToolKey": "tickets_route",
+          "supportCount": 6,
+          "clusterSize": 6,
+          "isOptional": false,
+          "p50Ms": 5,
+          "p95Ms": 6,
+          "p50Bytes": 21,
+          "p95Bytes": 21,
+          "timingCoverage": {
+            "span": 6,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "queue",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 6
+              }
+            },
+            {
+              "argPath": "ticket_id",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 6,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.ticket.id"
+            }
+          ],
+          "dependsOnSlotIds": [
+            "slot_1"
+          ]
+        }
+      ],
+      "latency": {
+        "medianTraceMs": 25,
+        "toolCriticalPathMs": 10,
+        "llmTurnOverheadMs": 15,
+        "projectedToolCriticalPathMs": 10,
+        "projectedLatencyDropPct": 60,
+        "projectionMode": "parallel_dag",
+        "spanTimedPct": 100
+      },
+      "retryWaste": {
+        "totalDroppedCalls": 0,
+        "totalWasteMs": 0,
+        "totalWasteBytes": 0
+      },
+      "repeatLoops": [],
+      "unfoldedNestedLoops": [],
+      "findings": [],
+      "constantPlaceholders": []
+    }
+  ]
+}

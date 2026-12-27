@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T23:17:47.158Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_4c25d1aa",
+      "clusterId": "c_4c25d1aa",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "invoices_lookup",
+        "request_approval",
+        "pay_invoice"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "invoices_lookup",
+          "pay_invoice",
+          "request_approval"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "request_approval",
+            "requiredReadTool": "invoices_lookup",
+            "correlatedArgPath": "invoice_id",
+            "correlatedSourcePath": "$.invoice.id"
+          },
+          {
+            "writeTool": "pay_invoice",
+            "requiredReadTool": "request_approval",
+            "correlatedArgPath": "approval_id",
+            "correlatedSourcePath": "$.approval_id"
+          },
+          {
+            "writeTool": "pay_invoice",
+            "requiredReadTool": "invoices_lookup",
+            "correlatedArgPath": "invoice_id",
+            "correlatedSourcePath": "$.invoice.id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "pay_invoice",
+          "requiredArgPath": "approval_id",
+          "successPath": "$.status",
+          "successEquals": "paid"
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "invoices_lookup",
+            "requiredSuccessPaths": [
+              "$.invoice.id"
+            ],
+            "emptyArrayTolerant": true
+          },
+          {
+            "canonicalToolKey": "request_approval",
+            "requiredSuccessPaths": [
+              "$.approval_id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "invoices_lookup": {
+          "canonicalToolKey": "invoices_lookup",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "request_approval": {
+          "canonicalToolKey": "request_approval",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "pay_invoice": {
+          "canonicalToolKey": "pay_invoice",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

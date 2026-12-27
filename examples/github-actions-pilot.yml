@@ -1,0 +1,185 @@
+# Copy to .github/workflows/habaki-pilot.yml.
+#
+# Prerequisites on the base branch:
+#   1. Reviewed files from `habaki protect --approve`: review/contract.json, review/baseline.json and
+#      review/ci.sh. Never commit private policies, live tokens or production exports.
+#   2. The habaki package file and its checksum, both committed:
+#        mkdir -p vendor
+#        npm pack habaki@1.0.0-rc.1 --pack-destination vendor
+#        cd vendor
+#        shasum -a 256 habaki-1.0.0-rc.1.tgz > habaki-1.0.0-rc.1.tgz.sha256
+#      Compare the checksum with the one published with the release before you commit it. You can set
+#      HABAKI_TARBALL_SHA256 below instead of committing the .sha256 file.
+#   3. An executable ./run-evals in your repository (chmod +x). It is called as
+#      `./run-evals --mock --out PATH`, runs the whole mocked suite with stable case:tN tags and
+#      synthetic inputs, and writes a trace file to PATH. This job puts the pinned habaki on PATH, so
+#      the script can be as short as:
+#        #!/usr/bin/env bash
+#        set -euo pipefail
+#        exec habaki capture --out "$3" --require-traces -- npm run evals
+#   4. If your evals need packages, fill in the "Install your agent" step below.
+#
+# PR code can change this workflow, write to both checkouts or fabricate traces.
+# Review the harness and workflow separately. Never supply secrets or live data.
+name: habaki pilot
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    # To block merges, set this to false and require the pilot check on the branch.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # Install your agent: uncomment what your evals need. habaki itself needs only Node.
+      # - run: npm ci --ignore-scripts
+      #   working-directory: candidate
+      # - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      #   with:
+      #     python-version: "3.13"
+      # - run: python -m pip install -r requirements.txt
+      #   working-directory: candidate
+
+      - name: Run fresh mock evaluations against the base review
+        shell: bash
+        env:
+          HABAKI_VERSION: "1.0.0-rc.1"
+          # HABAKI_TARBALL_SHA256: ""  # Required unless vendor/habaki-$HABAKI_VERSION.tgz.sha256 exists on base.
+          # HABAKI_MAX_TOTAL_USD: "5"  # Fail the diff on excess or unknown spend.
+        run: |
+          set -euo pipefail
+          error_log="$GITHUB_WORKSPACE/.habaki/pilot-eval-error.log"
+          rm -f -- "$error_log"
+          hint="Check the reviewed files, bundled habaki version, and SHA-256 checksum on the base branch."
+          tmp=$(mktemp -d "$RUNNER_TEMP/habaki.XXXXXX")
+          failed=0
+
+          append_log() {
+            if [[ -s "$2" ]]; then
+              printf -- '--- %s ---\n' "$1"
+              cat -- "$2"
+              printf '\n'
+            fi
+          }
+
+          save_diagnostics() {
+            local rc=$1
+            if (( failed )); then
+              exit "$rc"
+            fi
+            failed=1
+            trap - ERR
+            mkdir -p -- "$(dirname "$error_log")" 2>/dev/null || true
+            chmod 700 "$(dirname "$error_log")" 2>/dev/null || true
+            rm -f -- "$error_log" 2>/dev/null || true
+            (
+              umask 077
+              {
+                printf 'habaki pilot diagnostic log (exit %s)\n' "$rc"
+                printf 'hint: %s\n' "$hint"
+                append_log "pilot diagnostics" "$tmp/diagnostics.log"
+                append_log "eval stderr" "$tmp/eval-stderr.log"
+                append_log "install log" "$tmp/install.log"
+                append_log "partial summary" "$tmp/summary.md"
+              } >"$error_log"
+            ) 2>/dev/null || true
+            chmod 600 "$error_log" 2>/dev/null || true
+            echo "habaki pilot unavailable. $hint Diagnostics saved locally to .habaki/pilot-eval-error.log." >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          }
+
+          cleanup() {
+            rm -rf -- "$tmp"
+          }
+          trap 'save_diagnostics $?' ERR
+          trap cleanup EXIT
+          exec 2>"$tmp/diagnostics.log"
+
+          review="$GITHUB_WORKSPACE/base/review"
+          tarball="$GITHUB_WORKSPACE/base/vendor/habaki-$HABAKI_VERSION.tgz"
+          sha_file="${tarball}.sha256"
+          test -s "$review/ci.sh"
+          test -s "$review/contract.json"
+          test -f "$tarball"
+
+          hint="Tarball SHA-256 verification failed. Set HABAKI_TARBALL_SHA256 or commit a matching .sha256 file on the base branch."
+          env_sha=$(printf '%s' "${HABAKI_TARBALL_SHA256:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+          file_sha=""
+          if [[ -s "$sha_file" ]]; then
+            file_sha=$(awk 'NF { sub(/\r$/, "", $1); print $1; exit }' "$sha_file" | tr '[:upper:]' '[:lower:]')
+          fi
+          if [[ -z "$env_sha" && -z "$file_sha" ]]; then
+            echo "Missing SHA-256 checksum for ${tarball##*/}" >&2
+            save_diagnostics 1
+          fi
+          if [[ -n "$env_sha" && ! "$env_sha" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Invalid HABAKI_TARBALL_SHA256 format (expected 64 hex characters)" >&2
+            save_diagnostics 1
+          fi
+          if [[ -n "$file_sha" && ! "$file_sha" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Invalid SHA-256 format in ${sha_file##*/} (expected 64 hex characters)" >&2
+            save_diagnostics 1
+          fi
+          if [[ -n "$env_sha" && -n "$file_sha" && "$env_sha" != "$file_sha" ]]; then
+            echo "Conflicting SHA-256 checksums between HABAKI_TARBALL_SHA256 and ${sha_file##*/}" >&2
+            save_diagnostics 1
+          fi
+          expected_sha="${env_sha:-$file_sha}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual_sha=$(sha256sum "$tarball" | awk '{ print $1 }')
+          else
+            actual_sha=$(shasum -a 256 "$tarball" | awk '{ print $1 }')
+          fi
+          actual_sha=$(printf '%s' "$actual_sha" | tr '[:upper:]' '[:lower:]')
+          if [[ "$actual_sha" != "$expected_sha" ]]; then
+            echo "SHA-256 mismatch for ${tarball##*/}: expected $expected_sha, got $actual_sha" >&2
+            save_diagnostics 1
+          fi
+
+          hint="Check the reviewed files and bundled habaki version on the base branch."
+          npm install --offline --ignore-scripts --no-audit --no-fund --prefix "$tmp" "$tarball" >"$tmp/install.log"
+          bin="$tmp/node_modules/.bin"
+          test "$("$bin/habaki" --version)" = "$HABAKI_VERSION"
+
+          mkdir "$tmp/home"
+          cd "$GITHUB_WORKSPACE/candidate"
+          status=0
+          env -i CI=true HOME="$tmp/home" TMPDIR="$tmp" PATH="$bin:$PATH" \
+            HABAKI_REVIEW_DIR="$review" HABAKI_MAX_TOTAL_USD="${HABAKI_MAX_TOTAL_USD:-}" \
+            bash "$review/ci.sh" >"$tmp/summary.md" 2>"$tmp/eval-stderr.log" || status=$?
+
+          if ! grep -q '^# Workflow check' "$tmp/summary.md"; then
+            fail_code=$status
+            if (( fail_code == 0 )); then
+              fail_code=1
+            fi
+            hint="Mock evaluation failed (exit ${fail_code}). Check the mock export, runner, and reviewed contract locally."
+            save_diagnostics "$fail_code"
+          fi
+
+          # Keep the aggregate Markdown even when check or diff failed.
+          cat "$tmp/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          hint="Check the reviewed baseline and optional budget locally."
+          grep -q '^## `habaki diff`' "$tmp/summary.md"
+          if [[ -n "${HABAKI_MAX_TOTAL_USD:-}" ]]; then
+            hint="Budget check missing. Update the reviewed ci.sh to pass --max-total-usd."
+            grep -q '^- Total budget ' "$tmp/summary.md"
+          fi
+          exit "$status"

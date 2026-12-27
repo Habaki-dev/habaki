@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T23:17:45.826Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_4385692b",
+      "clusterId": "c_4385692b",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "orders_lookup",
+        "charge_card",
+        "send_receipt"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "charge_card",
+          "orders_lookup",
+          "send_receipt"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "charge_card",
+            "requiredReadTool": "orders_lookup",
+            "correlatedArgPath": "card_id",
+            "correlatedSourcePath": "$.card_id"
+          },
+          {
+            "writeTool": "send_receipt",
+            "requiredReadTool": "charge_card",
+            "correlatedArgPath": "charge_id",
+            "correlatedSourcePath": "$.charge_id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "send_receipt",
+          "requiredArgPath": "charge_id",
+          "successPath": "$.ok",
+          "successEquals": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "charge_card",
+            "requiredSuccessPaths": [
+              "$.charge_id"
+            ],
+            "emptyArrayTolerant": true
+          },
+          {
+            "canonicalToolKey": "orders_lookup",
+            "requiredSuccessPaths": [
+              "$.card_id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "orders_lookup": {
+          "canonicalToolKey": "orders_lookup",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "charge_card": {
+          "canonicalToolKey": "charge_card",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "send_receipt": {
+          "canonicalToolKey": "send_receipt",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

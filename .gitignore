@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.habaki/
+coverage/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+.venv/
+# Private files from before the rename. rename:keep-start
+.distr/
+# rename:keep-end
+.wrangler/

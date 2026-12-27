@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T23:18:16.082Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_6c8a2260",
+      "clusterId": "c_6c8a2260",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "builds_find",
+        "deploy_status",
+        "announce_release"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "announce_release",
+          "builds_find",
+          "deploy_status"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "deploy_status",
+            "requiredReadTool": "builds_find",
+            "correlatedArgPath": "deploy_id",
+            "correlatedSourcePath": "$.deploy_id"
+          },
+          {
+            "writeTool": "announce_release",
+            "requiredReadTool": "builds_find",
+            "correlatedArgPath": "deploy_id",
+            "correlatedSourcePath": "$.deploy_id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "announce_release",
+          "requiredArgPath": "deploy_id",
+          "successPath": "$.ok",
+          "successEquals": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "builds_find",
+            "requiredSuccessPaths": [
+              "$.deploy_id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "builds_find": {
+          "canonicalToolKey": "builds_find",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "deploy_status": {
+          "canonicalToolKey": "deploy_status",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "announce_release": {
+          "canonicalToolKey": "announce_release",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

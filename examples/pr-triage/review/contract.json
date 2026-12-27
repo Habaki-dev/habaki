@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T03:21:53.160Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_402287b0",
+      "clusterId": "c_402287b0",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "get_pull_request",
+        "request_review"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "tagsAny": [
+          "review-required"
+        ]
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "get_pull_request",
+          "request_review"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "request_review",
+            "requiredReadTool": "get_pull_request",
+            "correlatedArgPath": "pull_id",
+            "correlatedSourcePath": "$.pull.node_id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "request_review",
+          "requiredArgPath": "pull_id",
+          "successPath": "$.ok",
+          "successEquals": true,
+          "forbidTagsAny": [
+            "no-review"
+          ]
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "get_pull_request",
+            "requiredSuccessPaths": [
+              "$.pull.node_id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "get_pull_request": {
+          "canonicalToolKey": "get_pull_request",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "request_review": {
+          "canonicalToolKey": "request_review",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

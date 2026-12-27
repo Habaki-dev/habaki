@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T13:25:16.959Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_11b0efd3",
+      "clusterId": "c_11b0efd3",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "lookup_order",
+        "refund_order"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "lookup_order",
+          "refund_order"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "refund_order",
+            "requiredReadTool": "lookup_order",
+            "correlatedArgPath": "order_id",
+            "correlatedSourcePath": "$.order_id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "refund_order",
+          "requiredArgPath": "order_id",
+          "successPath": "$.ok",
+          "successEquals": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "lookup_order",
+            "requiredSuccessPaths": [
+              "$.order_id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "lookup_order": {
+          "canonicalToolKey": "lookup_order",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "refund_order": {
+          "canonicalToolKey": "refund_order",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}
