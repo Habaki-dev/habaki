@@ -481,7 +481,7 @@ function renderRuleSection(
         ${readTool ? `<div class="flow-node flow-read">
           <span class="flow-role">1 · Lookup first</span>
           <code>${esc(readTool)}</code>
-          <span class="flow-sub">${precond?.sameRequest ? `asked for the same "${esc(outcome.requiredArgPath)}"` : `returns ${esc(precond?.correlatedSourcePath ?? "record")}`}</span>
+          <span class="flow-sub">${precond?.sameRequest ? `asked for the same "${esc(outcome.requiredArgPath)}"` : `${precond?.inText ? "has the ID in the text at" : "returns"} ${esc(precond?.correlatedSourcePath ?? "record")}`}</span>
         </div>
         <span class="flow-arrow" aria-hidden="true">→</span>` : ""}
         <div class="flow-node flow-write">

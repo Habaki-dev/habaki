@@ -44,6 +44,14 @@ function clean(record) {
     const metadata = Object.fromEntries(Object.entries(record.extra?.metadata ?? {}).filter(([key]) => !/^LANGSMITH_|^revision_id$/.test(key)));
     return { ...record, extra: { ...record.extra, metadata, runtime: { sdk, sdk_version, library, langchain_version, langchain_core_version } } };
   }
+  // Phoenix: a page of spans, or one span.
+  if (record.data || record.context) {
+    for (const span of record.data ?? [record]) {
+      for (const event of span.events ?? []) if (event.attributes) delete event.attributes["exception.stacktrace"];
+      if (span.status_message) span.status_message = span.status_message.split("\n")[0];
+    }
+    return record;
+  }
   for (const resource of record.resourceSpans) {
     resource.resource = { attributes: (resource.resource?.attributes ?? []).filter(({ key }) => key.startsWith("telemetry.sdk.")) };
     for (const span of resource.scopeSpans.flatMap((scope) => scope.spans)) {
@@ -68,7 +76,7 @@ for (const [name, setup] of Object.entries(setups)) {
   for (const mode of ["good", "candidate", "error"]) {
     const out = path.join(work, `${name}.${mode}.jsonl`);
     const command = node ? ["node", path.join(env, script), mode, ...args]
-      : [path.join(env, "bin/python"), path.join(here, script), mode, ...(setup.writesRuns ? [out] : args)];
+      : [path.join(env, "bin/python"), path.join(here, script), mode, ...(setup.writesRuns ? [out, ...args] : args)];
     const [file, ...rest] = setup.writesRuns ? command : [process.execPath, cli, "capture", "--quiet", "--force", "--out", out, "--", ...command];
     try {
       execFileSync(file, rest, { stdio: "pipe", env: { ...process.env, CREWAI_DISABLE_TELEMETRY: "true", PYTHONDONTWRITEBYTECODE: "1" } });

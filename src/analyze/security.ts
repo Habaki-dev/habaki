@@ -246,7 +246,7 @@ function extractCandidateUrls(step: NormalizedStep, commands: FoundCommand[], re
     NETWORK_TOOL_RE.test(step.canonicalToolKey.toLowerCase());
 
   const read = (value: unknown, depth: number): void => {
-    for (const leaf of flattenObjectLeaves(value, [], 6)) {
+    for (const leaf of flattenObjectLeaves(value)) {
       const leafKey = (leaf.pathSegments.findLast(segment => !segment.startsWith("[")) ?? "").toLowerCase();
       if (typeof leaf.value === "number" && leafKey !== "address" && HOST_ARG_KEYS.has(leafKey)) {
         const bare = bareMetadataUrl(String(leaf.value), true);

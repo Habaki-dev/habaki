@@ -137,7 +137,7 @@ function extractConsumerArgLeaves(step: NormalizedStep, shape: KeyShape, privacy
     return out;
   }
   if (!step.input) return out;
-  const leaves = flattenObjectLeaves(step.input, [], 6);
+  const leaves = flattenObjectLeaves(step.input);
   for (const leaf of leaves) {
     if (leaf.pathSegments.length === 0) continue;
     const argPath = privacy.sanitizeObservedPath(leaf.pathSegments, shape, declaredFields(step)).replace(/^\$\.?/, "");
@@ -226,7 +226,7 @@ function findProducerMatches(
     const recorded = privacy.sanitizeObservedPath(segments.slice(wrapperDepth), shape);
     return privacy.sanitizeJsonPath(wrapper) + recorded.slice(1);
   };
-  const leaves = flattenObjectLeaves(producerOutput, [], 6);
+  const leaves = flattenObjectLeaves(producerOutput);
   for (const leaf of leaves) {
     if (!matchScalarValue(leaf.value, targetVal)) continue;
     const prodKey = leaf.pathSegments.length > 0 ? leafKeyName(leaf.pathSegments[leaf.pathSegments.length - 1]!) : "";

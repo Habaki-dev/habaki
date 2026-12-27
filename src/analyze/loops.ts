@@ -202,7 +202,7 @@ function findMatchingOutputPath(output: unknown, targetVal: unknown, privacy: Sc
   if (targetVal === undefined || targetVal === null) return null;
   const targetStr = String(targetVal);
   if (targetStr.length === 0) return null;
-  const leaves = flattenObjectLeaves(output, [], 6);
+  const leaves = flattenObjectLeaves(output);
   for (const leaf of leaves) {
     if (leaf.value !== undefined && leaf.value !== null && String(leaf.value) === targetStr) {
       return { path: privacy.sanitizeJsonPath(leaf.pathSegments), segments: leaf.pathSegments };

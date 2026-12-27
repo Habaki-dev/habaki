@@ -110,7 +110,7 @@ const TRIAL_KEY_RE = /^(?:is)?dryrun$|^(?:validate|preview|simulate|check|test)o
 export const isTrialField = (path: string): boolean => TRIAL_KEY_RE.test(plainKey(path.split(".").at(-1) ?? ""));
 export const isOn = (value: unknown): boolean => value === true || value === 1 || value === "true";
 /** Arguments with which the agent asked the tool to change nothing, such as `dry_run: true`. */
-export const trialArguments = (step: Pick<NormalizedStep, "input">): string[] => [...new Set(flattenObjectLeaves(step.input, [], 6)
+export const trialArguments = (step: Pick<NormalizedStep, "input">): string[] => [...new Set(flattenObjectLeaves(step.input)
   .filter(({ pathSegments, value }) => isOn(value) && isTrialField(pathSegments.at(-1) ?? ""))
   .map(({ pathSegments }) => pathSegments.at(-1)!))];
 

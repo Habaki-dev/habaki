@@ -103,7 +103,7 @@ When Habaki chose between tools, the preview says so under "Action & reply", wit
 
 | In every good run, the action's field | The rule |
 | --- | --- |
-| Equals a field that a lookup returned | Checks it, whether it's an ID, an amount, a date or a status |
+| Equals a field that a lookup returned | Checks it, whether it's an ID, an amount, a date or a status. A word that is in a list [only by chance](#a-word-that-is-in-a-list-by-chance) is left out |
 | Equals a field of the run's input, and no lookup returned it | Checks it if it's an ID or a single word, such as a service or a date. An amount may be less than the input says, but [not more](#amounts-from-the-input). Another number or a sentence is named under "Not checked", because a correct run may send another quantity or word a subject differently |
 | Equals both | Checks both |
 | Was copied in most runs, but not in all | Doesn't check it. The preview says that it may differ |
@@ -114,7 +114,25 @@ When Habaki chose between tools, the preview says so under "Action & reply", wit
 
 A number that is only somewhere in a list, or a value that one of the held-back runs contradicts, is left out as well. The preview names it if every run that Habaki learned from had copied it.
 
+If the action sends an ID that nothing in the run shows, and only a word such as a category matches a lookup, `protect` refuses. A rule about the word would look like a check of the ID, and it isn't one. Pass `--required-arg` with the word's argument if that is the check you want.
+
 An ID in a field of the input makes the rule stricter, never weaker. In a sentence, Habaki can't use it.
+
+### A word that is in a list by chance
+
+An agent lists the open tasks and then files a new one under a category. Most categories are already on that list, so the new one was there in every good run. A later run files a task under a new category, which is right, and it would fail.
+
+Habaki counts how often the value from one good run is also in the list of another, and works out how likely it is that all good runs matched by chance. If that is 1 in 100 or more, the match shows little. The rule leaves the field out, and the preview names it under "Not checked". For 5 good runs that is the case when the values are in about 40% of the other lists, and for 13 runs when they are in about 70%. So more good runs can bring the check back.
+
+This has a price: a wrong category in that field passes too. We chose it because a rule that fails correct runs gets switched off, and because the preview says what is missing. If the value has to be on the list, name the field with `--required-arg`. The rule is then about that field.
+
+The rule still checks the field if any of these is true:
+
+- It isn't a word that sorts things. Numbers, amounts, dates, times, codes such as `GBP` or `LON`, and fields for a person, an account or a place, such as `assignee` or `warehouse`, stay checked.
+- It's an ID, or a name that is copied like one, such as an email address.
+- The lookup returned one value and not a list of several.
+- The list is the same in every good run and has each value once, so it says which values exist.
+- The value comes [from the same item](#when-several-values-come-from-a-list) as the ID.
 
 ### A value that is always the same
 
@@ -130,6 +148,24 @@ habaki protect --file good.jsonl --out review --fixed-arg status
 The rule then holds the value, and a run that sends another one fails with `outcome_argument_changed`. For several fields, write `--fixed-arg status,environment`. The value is saved in `contract.json`, so Habaki takes only `true`, `false`, a short number or one short word. It refuses a field that can be private, such as `cvv`, `pin`, `age` or `salary`, and a value that looks like an ID. The preview names those fields too, without the flag. Keep your own test for them. If the value should follow the input, such as the environment that the user asked for, don't use the flag. Add good runs with another environment, and Habaki compares it with the input.
 
 If the tool sends the value back, Habaki also compares the reply with what the agent sent. `"enabled": true` answered with `"enabled": false` is [can't tell](./reference/contract.md#when-the-reply-shows-another-value), also when `"ok": true` is beside it. This needs no flag.
+
+### When one tool does several jobs
+
+A tool such as `save_note` may create a note with `"action": "create"` and change one with `"action": "update"`. The two jobs often send different fields. A rule learned from runs that create then fails a correct run that updates, because the update leaves out the ID that the rule checks. Learning from both kinds at once is refused.
+
+Make one rule for each job. Have your test tag every run with its job, such as `kind:create` or `kind:update`, and make each rule from the runs of one kind:
+
+<!-- not run: needs your own runs with these tags -->
+```bash
+habaki protect --file create.json --selector-tag kind:create --out reviews/create
+habaki protect --file update.json --selector-tag kind:update --out reviews/update
+```
+
+[Check them together](#several-workflows). A run with neither tag is outside both rules, so make sure that every run has one. The tag says which job was right. Habaki can't tell by itself. If the agent updates in a run tagged `kind:create`, the run fails when the update leaves out the ID. To catch it in any case, add `--fixed-arg action` to both commands.
+
+This doesn't help if one run does both jobs. A rule covers one action per run, so a run that creates and also updates calls the tool twice and fails.
+
+If an argument such as `action` or `mode` was the same in all good runs, the preview points this out.
 
 ### Values written another way
 
@@ -158,6 +194,24 @@ If the agent rewrites a value on purpose, convert it in the tool's own code afte
 Some lookups don't repeat what they were asked for: `get_ticket({"ticket_id": "TK-1"})` replies with only a subject and a queue. There is no ID in the reply to compare. Habaki then goes by the request. If the ID is a field of the run's input, the action has to send that ID, and a lookup that finished before the action has to have been asked for it. The preview says so under "Look up first" and "ID match".
 
 This catches an action on another ticket than the input names, a lookup of another ticket, an action without the lookup, and a lookup that found nothing: an empty reply, `{"found": false}` or "Ticket not found". If the recording has no reply, Habaki can't tell. The same goes if the lookup was asked for the ID in another form, such as `tk-1`. It doesn't show that the lookup returned the record it was asked for. If you can, have the lookup return the ID. If the ID is only in a sentence of the input, `protect` refuses the runs and says that the reply leaves it out.
+
+### When the ID is inside a text
+
+Some lookups reply with a text and not with fields, such as one line for each message, or JSON inside a tag:
+
+```text
+msg_a81: Printer on fire
+msg_b82: Invoice for March
+```
+
+If the action sends `msg_a81`, and nothing returned that ID in a field of its own, Habaki looks for it in the text. The preview then says `matched "message_id" to the text of earlier find_messages`, and the rule has [`inText`](reference/contract.md#writepreconditions).
+
+- The value has to look like an ID: at least 4 characters, with a digit and without spaces. A date doesn't count. A plain number counts only if the name of its argument says that it is an ID, such as `ticket_id`.
+- It has to stand in the text as a whole. `msg_a8` isn't found in `msg_a81`, `msg_a8-2`, `msg_a8/2` or `msg_a8…`.
+- If the agent opened a record with a tool that was given the ID, and the reply is a text with the ID, the action has to be on that record.
+- An ID that is there only in another form, such as in capitals, is "can't tell", which fails the check.
+- A reply that is empty, says that nothing was found, or starts with an error doesn't count. If the lookup was given the ID, neither does a reply that says beside the ID that it failed, such as `HTTP 404 for msg_a81` or `msg_a81 could not be found`. Habaki knows common English wording only.
+- Any ID in the text passes, also one of another kind. A plain number passes wherever it stands in the text, also in a price or a phone number. The preview says so under "Not checked". Return the ID in a field of its own to get the stricter check.
 
 ### When one step makes what the next one uses
 
@@ -479,6 +533,10 @@ Read them before you commit them. They contain tool names, field names and the t
 `--max-total-usd 5` also fails the check if the runs cost more than $5 by Habaki's estimate, or if the cost can't be worked out.
 
 ## Several workflows
+
+Runs of one job may need another number of lookups each time, or other ones. That is still one job if the tools that act are the same in every run. If Habaki can't tell from a name whether a tool acts, name the action with `--require-outcome`. Every good run has to call it exactly once.
+
+The rule is only about that action. If some good runs also took another step, such as asking for approval, the preview says how many did. Habaki can't tell whether the others left it out by mistake.
 
 Save each rule in its own folder, such as `reviews/refunds/` and `reviews/routing/`, and check them together:
 

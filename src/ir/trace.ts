@@ -132,6 +132,8 @@ export interface NormalizedTrace {
   usageByModel?: ModelUsage[];
   /** Supports plain prompt string (path "$") or structured JSON object. */
   rootInput: unknown;
+  /** The tracing setup says that it kept only the start of the input. */
+  inputTruncated?: true;
   /**
    * RAM-only. The main agent's model calls in order: the system prompt and user messages that each one added, and its
    * answer. Only filled in for protect and check, which ask where an ID came from. `cut` means the input was clipped.

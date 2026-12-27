@@ -1,5 +1,5 @@
 /** Deeper values are reported whole, so their keys never reach a path. */
-export const MAX_PATH_DEPTH = 6;
+export const MAX_PATH_DEPTH = 12;
 /** Array items read per value, the same limit used when paths are listed. */
 export const MAX_ARRAY_ITEMS = 200;
 

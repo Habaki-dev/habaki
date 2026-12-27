@@ -10,7 +10,7 @@ This page lists what was run, not what should work in theory. If your setup isn'
 
 ## How each setup was tested
 
-Tested on 22 December 2026, with Node.js 22.24.0 and Python 3.13.
+Tested on 22 December 2026, and the Phoenix rows on 27 December 2026, with Node.js 22.24.0 and Python 3.13.
 
 Each row is a small refund agent built with the real framework at the version shown. It looks up an order, then refunds the charge ID that came back. The model is a script and the orders are made up, so no model provider or account was involved. **The traces are synthetic data.**
 
@@ -76,11 +76,15 @@ A rule covers the main agent's own calls. If a subagent repeats the protected ac
 | --- | --- | --- |
 | OpenTelemetry (OTLP over HTTP), through `habaki capture` | Every row above, except LangSmith run records | Works |
 | LangSmith run records (`run_type`), as `client.list_runs()` returns them | A LangGraph agent traced by the real LangSmith client. A stub server on the same machine stood in for LangSmith | Works. `langgraph-langsmith-runs`. **An export from a real LangSmith account hasn't been tried** |
+| Arize Phoenix's REST API (arize-phoenix 23.3.0), pages of `/v1/projects/<name>/spans` | The agent with OpenInference's `@tracer.tool`, sent to a real Phoenix server on the same machine | Works, also from `/spans/otlpv1`. `phoenix-rest`, `phoenix-otlp` |
+| Spans from Phoenix's Python client (arize-phoenix-client 5.1.1), as `get_spans()` returns them | A LangGraph agent, sent to the same kind of server | Works. `phoenix-client-langgraph` |
+| Files from Phoenix's `px` command (@arizeai/phoenix-cli 1.27.0) and its download button | The agent with `@tracer.tool`, tried by hand on 27 December 2026 with the good runs only | `protect` learned the rule from `px trace list` and from "Traces" downloads. **"Spans" downloads don't work**, because they hold only the selected spans |
 | Langfuse observations as JSON | Hand-written files in Langfuse's documented shape | Works on those files. **An export from a real Langfuse server hasn't been tried** |
 | Habaki's own recorder, `createTraceRecorder` | Habaki's test suite | Works |
 
 ## Not tried
 
+- Phoenix Cloud, a Phoenix server with sign-in, and Phoenix's data frame, Parquet and CSV exports.
 - LangSmith's JavaScript SDK, and OpenInference's exporter for the Vercel AI SDK.
 - Agent frameworks in Go, Java, .NET and other languages. Any program that sends the OpenTelemetry attributes for generative AI should be readable, but no such framework has been run.
 - Mastra, AutoGen, Google ADK, Semantic Kernel, Haystack and other frameworks not in the tables.

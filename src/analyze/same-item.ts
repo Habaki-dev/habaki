@@ -4,6 +4,7 @@ import { extractStepArgValue, isGoodRead } from "./check.js";
 import { parseSanitizedJsonPath, sharedLists } from "./json-path.js";
 import { compareValues } from "./notation.js";
 import { isRedacted } from "./redact.js";
+import { standsInText } from "./same-value.js";
 
 /**
  * A search returns several contacts, and the action copies an ID and an email address. Each value can be in the list
@@ -27,13 +28,13 @@ function placesOf(root: unknown, path: string): Place[] {
   return places.filter(({ value }) => value !== undefined);
 }
 
-type ItemRule = Pick<WritePreconditionRule, "correlatedSourcePath" | "sameItem">;
+type ItemRule = Pick<WritePreconditionRule, "correlatedArgPath" | "correlatedSourcePath" | "sameItem" | "inText">;
 
 /**
  * The values that a rule may match: all at its path or, with `sameItem`, those in an item that holds the other values
  * too. Empty when no item holds them. An item whose ID can't be read may be the one, so it then counts as `null`.
  */
-export function valuesInItem(write: NormalizedStep, read: NormalizedStep, { correlatedSourcePath: path, sameItem }: ItemRule): unknown[] {
+export function valuesInItem(write: NormalizedStep, read: NormalizedStep, { correlatedArgPath, correlatedSourcePath: path, sameItem, inText }: ItemRule): unknown[] {
   let places = placesOf(read.output, path!);
   for (const { argPath, sourcePath } of sameItem ?? []) {
     const sent = extractStepArgValue(write, argPath);
@@ -47,7 +48,8 @@ export function valuesInItem(write: NormalizedStep, read: NormalizedStep, { corr
     places = kind === undefined ? [] : places.filter(({ at }) => items.has(JSON.stringify(at.slice(0, depth))))
       .map(place => kind === "hidden" ? { ...place, value: null } : place);
   }
-  return places.map(({ value }) => value);
+  const sent = inText ? extractStepArgValue(write, correlatedArgPath!) : undefined;
+  return places.map(({ value }) => inText && standsInText(value, sent) ? sent : value);
 }
 
 /** Whether some item of the reply holds every one of these values. */

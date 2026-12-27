@@ -340,7 +340,7 @@ export function buildContractFileFromReport(
   const options = config && tools ? { ...opts, config: { ...config, tools } } : opts;
   const contracts = targetClusters.map((cluster) => buildWorkflowContract(cluster, report, options));
   return BehavioralContractFileSchema.parse({
-    schemaVersion: !opts.outcome ? 1 : opts.extraWritePreconditions?.some(rule => rule.sameRequest) ? 3 : 2,
+    schemaVersion: !opts.outcome ? 1 : opts.extraWritePreconditions?.some(rule => rule.sameRequest || rule.inText) ? 3 : 2,
     generatedAt: new Date().toISOString(),
     contracts,
   });

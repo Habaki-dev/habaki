@@ -94,6 +94,12 @@ Two runs share a trace ID, a `case:` tag or an input. `--diagnose` calls this `t
 
 Your tracing setup leaves out tool data. Turn content capture on and record again. In PydanticAI that is `InstrumentationSettings(include_content=True)`.
 
+### `cut long texts`
+
+Your tracing setup records only the start of long texts. The ID may be in the part that is missing, or two different inputs may look the same. Raise the limit in the tracing setup, or have it record the full text, and record the runs again. The runs you have can't be repaired.
+
+If the setup doesn't mark what it cut, Habaki goes by the length: at least three different texts that stop at the same round length, or one that also ends in dots. That is a guess, so the message says "seems to".
+
 ### `needs flags`
 
 Your workflow fits, but Habaki found more than one possible rule, or runs that didn't act. Copy the command it prints, and check that each flag it added is true for your workflow.
@@ -103,7 +109,29 @@ Your workflow fits, but Habaki found more than one possible rule, or runs that d
 Some of your good runs did nothing, or looked something up and then stopped. Habaki can't tell a run that was right to stop from one that skipped the action by mistake, so it doesn't guess. Run `protect` without `--diagnose` in a terminal to see which runs they are. If the message says that a tool replied with an error, look at that run first, because the agent may have stopped for that reason. Then:
 
 - **They were right.** Keep them. Have your test tag every case with what should happen, and pass the tags with `--selector-tag` and `--forbid-tag`. [When the agent must not act](tutorials/must-not-act.md) shows how.
+- **They are already recorded.** You can [add the tags to a file from Phoenix](traces/openinference.md#sort-runs-that-are-already-recorded).
+- **They are single tool calls.** They may be [pieces of one run](#a-run-is-stored-in-pieces).
 - **One should have acted.** That is the bug Habaki is for. Fix the agent and record the runs again.
+
+### A run is stored in pieces
+
+One run of the agent shows up as many, and most of them are a single tool call. `protect` then says that some runs `are single tool calls with nothing around them`. `check` reports each piece as a run that stopped early.
+
+This happens when a call loses its link to the run, for example in a thread. Each call then becomes a trace of its own. Habaki doesn't put the pieces together, because nothing certain says which ones belong to one run.
+
+1. **Fix the recording.** Open one span around the whole run. In Python, hand its context to each thread: `pool.submit(copy_context().run, orders_lookup, order)`, with `copy_context` from `contextvars`. Then record the run again.
+2. **Leave the pieces out of your good runs.** With Phoenix, [save only the runs that have the agent's span](traces/openinference.md#only-one-agents-runs), or give the pieces no tag and use `--selector-tag`.
+3. **Don't leave them out of a check.** A second refund could be in one of them, and a check of the other runs would pass. Check the whole file. If you use tags, learn the rule with `--forbid-excluded`, which fails any untagged run that does the action.
+
+### `The action runs more than once`
+
+If your agent did the work once and the file has it twice, two parts of your tracing setup record the same call. A framework's plugin and your own wrapper around the tool may both do that. Turn one of them off, or take its records out of the file before you give it to Habaki.
+
+Habaki doesn't guess here. Two records side by side, with other names or inputs, look the same as two real calls. If it dropped one, it could hide a second refund.
+
+### `different jobs`
+
+The runs act with different tools, or with a tool whose name doesn't say whether it acts. If all of them take the same action once, name it with `--require-outcome`. Otherwise make [one rule for each job](./protect-design.md#several-workflows).
 
 ### `A tool's name looks private`
 

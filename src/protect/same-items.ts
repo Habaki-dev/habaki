@@ -1,13 +1,13 @@
-import { extractStepArgValue, isGoodRead, isIdField } from "../analyze/check.js";
+import { evaluateSanitizedJsonPath, extractStepArgValue, isGoodRead, isIdField } from "../analyze/check.js";
 import { sharedLists } from "../analyze/json-path.js";
 import { flattenObjectLeaves } from "../analyze/loops.js";
-import { isSameValue } from "../analyze/notation.js";
+import { isCurrency, isSameValue } from "../analyze/notation.js";
 import { ScanPrivacySession } from "../analyze/redact.js";
 import { isInOneItem } from "../analyze/same-item.js";
 import { readsByName } from "../ingest/tool-names.js";
 import type { WorkflowContract, WritePreconditionRule } from "../ir/contract.js";
 import type { NormalizedStep, NormalizedTrace } from "../ir/trace.js";
-import { argumentPaths, isCorrelatableScalar, normalizeWildcardPath } from "./review.js";
+import { argumentPaths, isCorrelatableScalar, isParty, isPlainWord, normalizeWildcardPath } from "./review.js";
 
 /*
  * Learns which values of a call come from one item of a list. If the ID and the email address were from the same contact
@@ -17,7 +17,7 @@ import { argumentPaths, isCorrelatableScalar, normalizeWildcardPath } from "./re
 
 type SameItem = NonNullable<WritePreconditionRule["sameItem"]>;
 type ListRule = WritePreconditionRule & { correlatedArgPath: string; correlatedSourcePath: string };
-const isListRule = (rule: WritePreconditionRule): rule is ListRule => !!rule.correlatedArgPath && !!rule.correlatedSourcePath?.includes("[*]");
+const isListRule = (rule: WritePreconditionRule): rule is ListRule => !!rule.correlatedArgPath && !!rule.correlatedSourcePath?.includes("[*]") && !rule.inText;
 
 /** One call that copies from a list, with the lookups of one tool that finished before it. */
 export interface Copy { write: NormalizedStep; reads: NormalizedStep[] }
@@ -41,7 +41,7 @@ export function listPathsOf(copies: Copy[], argPath: string): string[] {
   for (const { write, reads } of copies) {
     const sent = extractStepArgValue(write, argPath);
     if (!isCorrelatableScalar(sent)) return [];
-    const paths = new Set(reads.flatMap(read => flattenObjectLeaves(read.output, [], 6))
+    const paths = new Set(reads.flatMap(read => flattenObjectLeaves(read.output))
       .filter(({ value, pathSegments }) => isSameValue(value, sent, [argPath, pathSegments.join(".")]))
       .flatMap(({ pathSegments }) => normalizeWildcardPath(pathSegments, privacy) ?? []).filter(path => path.includes("[*]")));
     shared = shared ? shared.filter(path => paths.has(path)) : [...paths];
@@ -102,4 +102,35 @@ function tie(copies: Copy[], rules: ListRule[], opened: SameItem, firstPath: str
 export function isBesideArgument({ writeTool, requiredReadTool, correlatedArgPath, correlatedSourcePath }: WritePreconditionRule, argPath: string, runs: NormalizedTrace[]): boolean {
   const copies = copiesOf(runs, writeTool, requiredReadTool);
   return listPathsOf(copies, argPath).some(sourcePath => sharedLists(correlatedSourcePath!, sourcePath) > 0 && areTogether(copies, correlatedArgPath!, correlatedSourcePath!, [{ argPath, sourcePath }]));
+}
+
+/** With a smaller chance than this, the good runs didn't all match by accident. */
+const CHANCE = 0.01;
+/** Who or where something goes to, which has to be right even if it is written as a word. */
+const PLACE_RE = /(?:^|[._])(?:address|bank|bin|city|cluster|country|currency|database|depot|destination|device|driver|env|environment|from|host|instance|location|machine|node|person|place|receiver|region|room|server|service|shop|site|source|store|supplier|table|target|to|vendor|warehouse|zone)(?:_?(?:code|name))?$/i;
+/** A word that sorts things, such as "billing" or "in_progress". A code in capitals, such as LON or GBP, names one thing. */
+const isCategory = (argPath: string, value: unknown): boolean => {
+  const path = argPath.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
+  return isPlainWord(value) && !isParty(argPath) && !PLACE_RE.test(path) && !isCurrency(value) && !/^\p{Lu}{2,5}$/u.test(String(value).trim()) &&
+    !/(?:^|_)(?:from|to)_/i.test(path.split(".").at(-1)!);
+};
+
+/**
+ * Whether a match with a list shows nothing. A list of open tasks often holds every category there is, so the category
+ * of a new task is in it by chance, and a new category that is right would fail the check. habaki asks how often the
+ * value of one good run is in the list of another, and how likely all of them were in their own list if that was chance.
+ * A list with one value is as good as a field, and a list that is the same in every run, with each value once, says
+ * which values exist. Only words such as "billing" are left out: a wrong price, time or account has to fail.
+ */
+export function mayBeChance(copies: Copy[], argPath: string, sourcePath: string): boolean {
+  const field = [argPath, sourcePath];
+  const sent = copies.map(({ write }) => extractStepArgValue(write, argPath));
+  if (copies.length < 2 || !sent.every(value => isCategory(argPath, value))) return false;
+  const lists = copies.map(({ reads }) => evaluateSanitizedJsonPath(reads.at(-1)?.output, sourcePath).values.filter(isCorrelatableScalar));
+  const distinct = lists.map(list => new Set(list.map(String)).size);
+  if (distinct.every(count => count === 1)) return false;
+  const listsAll = lists.every((list, i) => list.length === distinct[i]) && new Set(lists.map(list => JSON.stringify(list.map(String).sort()))).size === 1;
+  if (listsAll) return false;
+  const others = sent.flatMap((value, i) => lists.filter((_, j) => j !== i).map(list => list.some(held => isSameValue(held, value, field))));
+  return (others.filter(Boolean).length / others.length) ** copies.length >= CHANCE;
 }

@@ -1,3 +1,4 @@
+import { isPhoenixExport } from "../ingest/phoenix.js";
 import { CONTACT, hasContact } from "../next-steps.js";
 import { ScanPrivacySession } from "../analyze/redact.js";
 import type { HabakiConfig } from "../config.js";
@@ -13,7 +14,7 @@ type CheckId = "export" | "samples" | "workflow" | "correlation" | "write";
 type CheckStatus = "pass" | "needs_flags" | "fail" | "not_checked";
 type Verdict = "eligible" | "needs_flags" | "unsupported";
 type Reason = ReviewCode | "invalid_export";
-type ExportFormat = "recorder" | "langfuse" | "otlp" | "openinference" | "langsmith" | "normalized" | "agent_transcript" | "mixed" | "empty";
+type ExportFormat = "recorder" | "langfuse" | "otlp" | "openinference" | "phoenix" | "langsmith" | "normalized" | "agent_transcript" | "mixed" | "empty";
 /** Where the change belongs. Only `flags` and `config` can work on the same export. */
 type Fix = "flags" | "config" | "export" | "workflow";
 
@@ -38,7 +39,7 @@ interface Shared { choices: Choices; hasConfig: boolean; hasHoldout: boolean }
 interface LoadedExport { traces: NormalizedTrace[]; format: ExportFormat }
 
 const FORMAT_LABELS: Record<ExportFormat, string> = {
-  recorder: "habaki recorder", langfuse: "Langfuse", otlp: "OTLP", openinference: "OpenInference", langsmith: "LangSmith",
+  recorder: "habaki recorder", langfuse: "Langfuse", otlp: "OTLP", openinference: "OpenInference", phoenix: "Phoenix", langsmith: "LangSmith",
   normalized: "Normalized traces", agent_transcript: "Agent transcript", mixed: "Mixed formats", empty: "No records",
 };
 
@@ -81,7 +82,7 @@ const CAUSES: Record<Exclude<Reason, "verification_failed">, [check: CheckId, fi
   evidence_missing: ["export", "export", "the inputs or replies of tool calls are missing or cut off", "Turn on full content capture in your tracing setup, then export again."],
   no_tool_calls: ["workflow", "workflow", "the runs have no tool calls", "Choose an agent that changes something with a tool. If this one does, export its tool calls too."],
   noop_cases: ["workflow", "export", "some runs never call a tool", "Keep them if they were right to do nothing. Have your test tag every run with what should happen, record the runs again, then pass --selector-tag and --forbid-tag."],
-  mixed_workflows: ["workflow", "export", "the runs do more than one job", "Put the runs of each job in a file of their own, and learn a rule for each."],
+  mixed_workflows: ["workflow", "export", "the runs do more than one job", "Put the runs of each job in a file of their own, and learn a rule for each. If all of them take the same action once, name it with --require-outcome."],
   inconsistent_workflow: ["workflow", "export", "the runs share no action", "Export runs of one job, in which the same tool acts once in every run."],
   subagent_only: ["workflow", "workflow", "the calls to protect happen inside a subagent", "Record runs that start that agent directly. habaki doesn't check calls inside a subagent."],
   divergent_cases: ["workflow", "export", "some runs failed, or do something else than the rest", "Take out the runs that failed, and keep to one job. Good runs that rightly didn't act can stay if your test tags them. See docs/tutorials/must-not-act.md."],
@@ -96,6 +97,7 @@ const CAUSES: Record<Exclude<Reason, "verification_failed">, [check: CheckId, fi
   root_input_only: ["correlation", "workflow", "nothing that the action sends comes from a lookup", "Choose an action that uses something a lookup returns, such as an ID, or have the lookup asked for the ID that the action uses."],
   list_selection: ["correlation", "workflow", "the ID isn't in the same field of the lookup's list in every run", "Have the lookup return the ID under the same field name in every run, for example items[].id. Then record the runs again."],
   constant_argument: ["correlation", "export", "all runs act on the same record", "Record good runs on at least 2 different records."],
+  id_not_matched: ["correlation", "workflow", "the action's ID can't be matched, only a word such as a category", "Have a lookup return the ID under the same field name in every run, for example ticket_id. Then record the runs again."],
   no_correlation: ["correlation", "workflow", "nothing that the action sends comes from a lookup", "Choose an action that sends something a lookup returned, such as an ID."],
   unclear_notation: ["correlation", "export", "a value is written in another form than in the lookup's reply", "Have the agent send the value as the lookup returned it, in every run, or convert it in the tool's own code after the call is recorded. Then record the runs again."],
   dynamic_field: ["correlation", "export", "the field that holds the ID has a name that can't be saved", "Have the tool return the ID under a fixed field name, such as id. Rename a tool whose name looks private with toolAliases in a --config file."],
@@ -162,6 +164,7 @@ export function detectExportFormat(text: string): ExportFormat {
       return spans.some(s => Array.isArray(s.attributes) &&
         s.attributes.some((a: any) => String(a?.key).startsWith("openinference."))) ? "openinference" : "otlp";
     }
+    if (isPhoenixExport(o)) return "phoenix";
     if (typeof o.run_type === "string") return "langsmith";
     if (Array.isArray(o.steps)) return "normalized";
     // The recorder writes Langfuse's fields, but only it builds a run's first ID from the trace ID.
@@ -175,7 +178,7 @@ export function detectExportFormat(text: string): ExportFormat {
     let items: unknown[];
     try {
       const parsed = JSON.parse(trimmed || "[]");
-      items = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : [parsed];
+      items = Array.isArray(parsed) ? parsed : isPhoenixExport(parsed) ? [parsed] : Array.isArray(parsed?.data) ? parsed.data : [parsed];
     } catch {
       items = trimmed.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
     }
