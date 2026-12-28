@@ -303,6 +303,7 @@ Options:
   --mcp-cmd <command>          Spawn a stdio MCP server and call initialize + tools/list only
   --mcp-url <https://...>      Read the tool list from an MCP server over HTTPS
   --mcp-arg <arg>              Append an argument to --mcp-cmd (repeatable)
+  --save-tools <path>          Save the server's tools/list reply, for drill. Needs --mcp-cmd or --mcp-url
   --allow-insecure-http        Allow an http:// --mcp-url on a host other than localhost
   --offline                    Disable --mcp-url. A command started by --mcp-cmd can still use the network.
   --input-rate-per-1m <usd>    Input token rate per 1M tokens for cost projection (default: 3.00)
@@ -1837,6 +1838,7 @@ async function handleSchemaAudit(args: string[]): Promise<number> {
       "mcp-cmd": { type: "string" },
       "mcp-arg": { type: "string", multiple: true },
       "mcp-url": { type: "string" },
+      "save-tools": { type: "string" },
       "allow-insecure-http": { type: "boolean", default: false },
       offline: { type: "boolean", default: false },
       "input-rate-per-1m": { type: "string" },
@@ -1861,6 +1863,14 @@ async function handleSchemaAudit(args: string[]): Promise<number> {
       "Specify exactly one source for schema-audit: --catalog <tools.json>, --mcp-cmd <command>, or --mcp-url <https://...>.",
     );
   }
+  const saveTools = values["save-tools"];
+  if (saveTools !== undefined && (catalogPath || !saveTools.trim())) {
+    throw new Error("--save-tools needs a path, and --mcp-cmd or --mcp-url to get the tools from.");
+  }
+  const onTools = saveTools === undefined ? undefined : async (tools: object[]) => {
+    await writePrivateFile(saveTools, `${JSON.stringify({ tools }, null, 2)}\n`);
+    console.error(`Saved the list of ${plural(tools.length, "tool")} to ${saveTools}`);
+  };
   const theme = checkShareOptions(values);
   if (values.offline && values["mcp-url"]) {
     throw new Error("Cannot combine --offline with --mcp-url.");
@@ -1892,11 +1902,12 @@ async function handleSchemaAudit(args: string[]): Promise<number> {
     const parsed = parseMcpCommandLine(values["mcp-cmd"]);
     const cmd = parsed.cmd;
     const cmdArgs = [...parsed.args, ...(values["mcp-arg"] ?? [])];
-    report = await auditLiveMcpStdio(cmd, cmdArgs, { referenceInputRatePer1M: rate });
+    report = await auditLiveMcpStdio(cmd, cmdArgs, { referenceInputRatePer1M: rate, onTools });
   } else {
     report = await auditLiveMcpHttp(values["mcp-url"]!, {
       allowInsecureHttp: values["allow-insecure-http"],
       referenceInputRatePer1M: rate,
+      onTools,
     });
   }
 

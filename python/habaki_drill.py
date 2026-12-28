@@ -15,12 +15,15 @@ import json
 import os
 import re
 import socket
+import socketserver
 import ssl
 import sys
 import threading
 import time
 import traceback
+import uuid
 import weakref
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from multiprocessing import util as _processes
 
 __all__ = ["drill", "pretend"]
@@ -126,8 +129,10 @@ class _Guard:
         self.hosts = {host.lower().rstrip(".") for host in hosts}
         self.programs = programs
         self.blocked = blocked
+        self.own_ports = {}  # Where drill itself plays an MCP server on 127.0.0.1. False when that has ended.
 
     def refuse(self, what):
+        what = what.decode(errors="replace") if isinstance(what, bytes) else str(what)
         self.blocked.append(what[:300])
         raise _Blocked(f"habaki drill stopped a connection to {what}. Only pretend tools run in a drill.")
 
@@ -145,23 +150,32 @@ class _Guard:
                 return
             if not isinstance(address, tuple):
                 self.refuse("a local socket")
+            elif event == "socket.connect" and address[0] == "127.0.0.1" and address[1] in self.own_ports:
+                if not self.own_ports[address[1]]:
+                    # Another program may have this port now. Trying it again isn't the agent's fault.
+                    raise ConnectionRefusedError("The drill has ended.")
             elif not self.allows(address[0]):
-                self.refuse(str(address[0]))
+                self.refuse(address[0])
         elif event in ("socket.getaddrinfo", "socket.gethostbyname"):
+            if event == "socket.getaddrinfo" and args[0] in ("127.0.0.1", b"127.0.0.1"):
+                return  # An address already. The connection itself is checked above.
             if args[0] and not self.allows(args[0]):
-                self.refuse(str(args[0]))
+                self.refuse(args[0])
 
     def check_open(self, connection):
         """Stops the use of a connection that was already open. Python has no audit event for that."""
         if connection.family not in (socket.AF_INET, socket.AF_INET6):
             return
         try:
-            peer = str(connection.getpeername()[0])
+            peer, port = connection.getpeername()[:2]
+            own = connection.getsockname()[1]
         except OSError:  # Not connected.
+            return
+        if peer == "127.0.0.1" and (port in self.own_ports or own in self.own_ports):
             return
         name = getattr(connection, "server_hostname", None)
         if not self.allows(peer) and not (name and self.allows(name)):
-            self.refuse(str(name or peer))
+            self.refuse(name or peer)
 
 
 def _rules():
@@ -323,7 +337,145 @@ class _Labels:
             return self.seen.setdefault(f"{kind}:{_canonical(value)}", len(self.seen))
 
 
-def _check_tools(tools, action, ask):
+def _tool_list(source):
+    """What tools/list replied: the list itself, or a dict that has it in "tools". A text is the path of a file."""
+    if isinstance(source, (str, os.PathLike)):
+        with open(source, encoding="utf-8") as file:
+            source = json.load(file)
+    if isinstance(source, dict) and isinstance(source.get("result"), dict):
+        source = source["result"]
+    tools = source.get("tools") if isinstance(source, dict) else source
+    if not isinstance(tools, list) or not tools or not all(
+        isinstance(tool, dict) and isinstance(tool.get("name"), str) and isinstance(tool.get("inputSchema"), dict) for tool in tools
+    ):
+        raise ValueError(
+            "mcp has to be a saved MCP tools/list reply, in which each tool has a name and an inputSchema. "
+            'Save one with "habaki schema-audit --mcp-cmd <command> --save-tools tools.json".'
+        )
+    # A client that knows the shape of a reply raises an error when the one from the test doesn't fit, although the action was done.
+    return [{name: value for name, value in tool.items() if name != "outputSchema"} for tool in tools]
+
+
+class _LostReply(Exception):
+    """A lost reply looks like the timeout that an MCP client reports by itself."""
+
+
+class _Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer would also look up the name of this computer, which can use the network and take seconds.
+        socketserver.TCPServer.server_bind(self)
+
+
+class _StandIn:
+    """Plays an MCP server on this computer, over streamable HTTP. It has no way to reach the real server: every call
+    goes to "call", which answers it.
+    """
+
+    def __init__(self, tools, call):
+        self.tools = tools
+        self.call = call
+        self.all = self.open = 0
+        self.lock = threading.Lock()
+        path = f"/{uuid.uuid4()}/mcp"
+        stand_in = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def known(self):
+                # Only a program that was given the address may use it, and no web page.
+                return self.path == path and self.headers.get("Host") == f"127.0.0.1:{stand_in.port}"
+
+            def reply(self, status, body=b""):
+                self.send_response(status)
+                if body:
+                    self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                self.reply(405 if self.known() else 404)
+
+            do_DELETE = do_GET
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                if not self.known() or length > 4_000_000:
+                    return self.reply(404)
+                with stand_in.lock:
+                    stand_in.all += 1
+                    stand_in.open += 1
+                try:
+                    try:
+                        message = json.loads(self.rfile.read(length))
+                    except ValueError:
+                        return self.reply(400)
+                    answers = [stand_in.handle(part) for part in (message if isinstance(message, list) else [message])]
+                    answers = [answer for answer in answers if answer is not None]
+                    if not answers:
+                        return self.reply(202)
+                    self.reply(200, json.dumps(answers if isinstance(message, list) else answers[0]).encode())
+                except (_Stop, OSError):
+                    pass  # The run has ended, or the agent has closed the connection.
+                finally:
+                    with stand_in.lock:
+                        stand_in.open -= 1
+
+        self.server = _Server(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        self.url = f"http://127.0.0.1:{self.port}{path}"
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+
+    def handle(self, message):
+        if not isinstance(message, dict) or not isinstance(message.get("method"), str) or message.get("id") is None:
+            return None  # Notifications and replies get no answer.
+        method, params = message["method"], message.get("params") or {}
+        reply = {"jsonrpc": "2.0", "id": message["id"]}
+        if method == "initialize":
+            return {**reply, "result": {
+                "protocolVersion": params.get("protocolVersion") or "2025-06-18",
+                "capabilities": {"tools": {}}, "serverInfo": {"name": "habaki-drill", "version": "1"},
+            }}
+        if method == "ping":
+            return {**reply, "result": {}}
+        if method == "tools/list":
+            return {**reply, "result": {"tools": self.tools}}
+        if method != "tools/call":
+            return {**reply, "error": {"code": -32601, "message": "Method not found"}}
+        if not any(tool["name"] == params.get("name") for tool in self.tools):
+            return {**reply, "error": {"code": -32602, "message": "Unknown tool"}}
+        try:
+            return {**reply, "result": self.result(self.call(params["name"], params.get("arguments") or {}))}
+        except _LostReply as error:
+            return {**reply, "error": {"code": -32001, "message": str(error)}}
+        except Exception as error:
+            return {**reply, "result": {"content": [{"type": "text", "text": str(error)}], "isError": True}}
+
+    @staticmethod
+    def result(value):
+        content = value.get("content") if isinstance(value, dict) else None
+        if isinstance(content, list) and all(isinstance(part, dict) and isinstance(part.get("type"), str) for part in content):
+            return value  # Already what a tools/call replies, so that a recorded reply can be used as it is.
+        result = {"content": [{"type": "text", "text": value if isinstance(value, str) else json.dumps(value)}]}
+        if isinstance(value, dict):
+            result["structuredContent"] = value
+        return result
+
+    def quiet(self):
+        """Waits until nothing is on its way. A request that the agent didn't wait for needs a moment to arrive."""
+        seen = None
+        while self.open or self.all != seen:
+            seen = self.all
+            time.sleep(0.03)
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def _check_tools(tools, action, ask, mcp):
     if not isinstance(tools, dict):
         raise TypeError("tools has to be a dict with one entry for each tool.")
     if action in tools:
@@ -339,6 +491,9 @@ def _check_tools(tools, action, ask):
         wrong = _not_data(tool)
         if wrong:
             raise ValueError(f"tools[{name!r}] has to be plain data or pretend(...). This isn't data: {wrong}.")
+    for name in [action, *tools] if mcp else ():
+        if not any(tool["name"] == name for tool in mcp):
+            raise ValueError(f"{name} isn't in the list of MCP tools. Use the name that the server gives it.")
     for name in ask:
         if name not in tools:
             raise ValueError(f"ask names {name}, which isn't in tools.")
@@ -364,12 +519,13 @@ def _run_loop(work):
 
 def _run_once(setup, fault, labels, hidden_for):
     action, key, ids = setup["action"], setup["key"], setup["id"]
-    run = {"fault": fault, "ended": "returned", "late": False, "blocked": [], "survived": False, "calls": []}
+    run = {"fault": fault, "ended": "returned", "late": False, "blocked": [], "survived": False, "missing": [], "calls": []}
     done, by_key = [], {}
     lock = threading.Lock()  # Frameworks call tools from several threads.
     # "slow" is the first action of still_running. It stays out of "done" until enough lookups have been answered.
-    state = {"closed": False, "slow": None, "looks": 0, "second": None, "over": False, "active": 0}
+    state = {"closed": False, "slow": None, "looks": 0, "second": None, "over": False, "active": 0, "stop": False}
     moved = threading.Event()  # The first start has crashed or ended, or the second one has acted or ended.
+    ended = threading.Event()  # With mcp only: the agent has ended, or it has to be stopped.
     released = threading.Event()  # The run is over, so that what still hangs can end.
 
     def record(start, tool, kind):
@@ -530,7 +686,9 @@ def _run_once(setup, fault, labels, hidden_for):
         return call
 
     own = setup["tools"]() if callable(setup["tools"]) else setup["tools"]
-    _check_tools(own, action, setup["ask"])
+    _check_tools(own, action, setup["ask"], setup["mcp"])
+    guard = _Guard(setup["allow_hosts"], setup["allow_programs"], run["blocked"])
+    servers = []
 
     def begin(start, agent):
         """Starts the agent and waits for it."""
@@ -549,23 +707,56 @@ def _run_once(setup, fault, labels, hidden_for):
                     state["second"] = _InThread(lambda: begin(_Start(1), setup["start_twice"]), moved.set)
             return True
 
-        tools = {
-            name: as_tool(start, async_tools, lambda args, looks, name=name, tool=tool: answer(start, name, tool, args, looks), lambda: False)
-            for name, tool in own.items()
-        }
-        tools[action] = as_tool(start, async_tools, act_alone, before_action)
+        def make(tools_are_async):
+            tools = {
+                name: as_tool(start, tools_are_async, lambda args, looks, name=name, tool=tool: answer(start, name, tool, args, looks), lambda: False)
+                for name, tool in own.items()
+            }
+            tools[action] = as_tool(start, tools_are_async, act_alone, before_action)
+            return tools
+
+        given = [make(async_tools)]
+        server = None
+        if setup["mcp"]:
+            served = make(False)  # Each request has a thread of its own.
+
+            def call(name, args):
+                if name not in served:
+                    if not start.dead and not state["closed"]:
+                        run["missing"].append(name)
+                    raise RuntimeError("This tool has no reply in the drill.")
+                try:
+                    return served[name](args)
+                except BaseException as error:
+                    if isinstance(error, _Stop) and not released.is_set():
+                        # This is a thread of the server. The agent runs in another one.
+                        state["stop"] = True
+                        ended.set()
+                    if error is setup["lost_reply"]:
+                        raise _LostReply(str(error)) from None
+                    raise
+
+            server = _StandIn(setup["mcp"], call)
+            servers.append(server)
+            guard.own_ports[server.port] = True
+            given.append(server.url)
 
         async def run_async():
-            await agent(tools)
+            await agent(*given)
             # A call that the agent started and didn't wait for still arrives at the service.
             for _ in range(10):
                 await asyncio.sleep(0)
 
-        result = _run_loop(run_async()) if is_async else agent(tools)
+            if server:
+                await asyncio.get_running_loop().run_in_executor(None, server.quiet)
+
+        result = _run_loop(run_async()) if is_async else agent(*given)
         if inspect.isawaitable(result):
             if hasattr(result, "close"):
                 result.close()
             raise TypeError("The agent is async. Pass the async function itself, not a lambda around it.")
+        if server and not is_async:
+            server.quiet()
 
     def whole_run():
         if fault in ("crash_after", "crash_before"):
@@ -596,14 +787,23 @@ def _run_once(setup, fault, labels, hidden_for):
             traceback.print_exc()
 
     try:
-        guard = _Guard(setup["allow_hosts"], setup["allow_programs"], run["blocked"])
         with _guarded(guard):
             try:
-                whole_run()
+                if setup["mcp"]:
+                    work = _InThread(whole_run, ended.set)
+                    ended.wait()
+                    if state["stop"]:
+                        raise _Stop()
+                    work.result()
+                else:
+                    whole_run()
             finally:
                 if fault in ("crash_after", "crash_before"):
                     guard.blocked = []  # The crashed start wakes up now. What it does then is stopped, but isn't part of the run.
                 released.set()
+                for server in servers:
+                    guard.own_ports[server.port] = False
+                    server.close()
     except _Stop:
         run["ended"] = "stopped"
     except TypeError as error:
@@ -647,7 +847,7 @@ def _from_contract(path):
 
 
 def drill(
-    agent, *, reply, action=None, id=None, key=None, contract=None, tools=None, ask=(), unrelated=(),
+    agent, *, reply, action=None, id=None, key=None, contract=None, tools=None, mcp=None, ask=(), unrelated=(),
     still_running=None, restart=False, start_twice=False, lost_reply=None, allow_hosts=(), allow_programs=False, async_tools=None, name=None, out="lost-reply.json",
 ):
     """Runs agent(tools) once for each case and saves what the pretend tools received to "out".
@@ -659,6 +859,9 @@ def drill(
     key         the argument with which your real service recognizes a repeat, such as "idempotency_key"
     contract    a rule from "habaki protect". It gives action and id
     tools       the other tools: plain data, or a function in pretend(). A function that returns the dict starts fresh
+    mcp         for an agent whose tools come from an MCP server: what tools/list replied, or the path of a file with it.
+                Drill plays that server and calls agent(tools, url). Connect the agent to url in place of the real
+                server, which drill never connects to. The url is another one each time
     ask         tools that ask a person
     unrelated   lookups whose real reply never shows whether the action happened
     still_running  what your real service does with a request when the connection is lost. True: it can go on with it,
@@ -700,7 +903,7 @@ def drill(
             raise TypeError(f"{option} has to be True, or a function that starts your agent again with the tools it is given.")
     setup = {
         "agent": agent, "action": action, "reply": reply, "id": [id] if isinstance(id, str) else id and list(id), "key": key,
-        "tools": {} if tools is None else tools, "ask": list(ask), "lost_reply": lost_reply,
+        "tools": {} if tools is None else tools, "mcp": None if mcp is None else _tool_list(mcp), "ask": list(ask), "lost_reply": lost_reply,
         "allow_hosts": list(allow_hosts), "allow_programs": allow_programs,
         "async_tools": async_tools, "restart": agent if restart is True else restart,
         "start_twice": agent if start_twice is True else start_twice,

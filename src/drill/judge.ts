@@ -49,6 +49,8 @@ const DrillRunSchema = z.object({
   blocked: z.array(z.string().max(300)),
   /** The agent called another tool after drill had stopped it, so something of it was still running. */
   survived: z.boolean().default(false),
+  /** Tools of the pretend MCP server that the agent called, although drill had no reply for them. */
+  missing: z.array(name).default([]),
   calls: z.array(DrillCallSchema).max(1000),
 }).strict();
 
@@ -150,6 +152,10 @@ function unusable(record: DrillRecord, run: DrillRun): Verdict | undefined {
       "Give the agent the pretend tools in place of the real ones. If this is only your model provider, allow it by name with allowHosts (Python: allow_hosts).");
   }
   if (run.late && run.ended !== "stopped") return unsure("A tool was called after the agent had finished, so some calls may be missing.", "Wait for every tool call before the agent returns.");
+  if (run.missing.length) {
+    const what = quoted([...new Set(run.missing)].map(printable));
+    return unsure(`The agent called ${what}, and drill has no reply for it.`, `Add ${what} to tools, with the reply that the real one gives.`);
+  }
   if (run.survived) {
     return unsure("The agent went on after drill had stopped it, which a crashed one can't do.", "Something in the agent doesn't wait for the action, such as a time limit of its own. Take that out for the drill.");
   }
