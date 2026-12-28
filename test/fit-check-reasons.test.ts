@@ -43,7 +43,7 @@ const emails = (n: number, searches: number): Run => run(n, [
   ["send_email", { to: `ana${n}@example.com`, body: `Dear ${n}` }, { status: "sent" }],
 ], { email: `ana${n}@example.com`, question: `q${n}` });
 const noted = (n: number): Run => run(n, [["get_policy", { topic: `t${n}` }, { text: `P${n}` }], ["create_note", { text: `Note ${n}` }, { ok: true }]]);
-const foundInText = (n: number): Run => run(n, [["find_ticket", { q: `Printer ${n}` }, `Found ticket ${id(n)}, open`], close(n)]);
+const foundInText = (n: number): Run => run(n, [["find_ticket", { q: `Printer ${n}` }, `Found the ticket of ${"abcde"[n - 1]!.repeat(4)}, open`], ["close_ticket", { ticket_id: "abcde"[n - 1]!.repeat(4) }, { ok: true }]]);
 const keyed = (n: number, name = "find_ticket", input: Record<string, unknown> = { q: `Printer ${n}` }, ticket: unknown = { state: "open" }): Run =>
   run(n, [[name, input, { tickets: { [id(n)]: ticket } }], close(n)]);
 const asked = (n: number, input: unknown, reply: unknown = { state: "open" }): Run => run(n, [["get_ticket", { ticket_id: id(n) }, reply], close(n)], input);
@@ -114,6 +114,9 @@ const rows: Record<Reason, Row | Row[]> = {
     says: [/a list that is inside another list/], next: /one list of records/,
     fixed: { runs: five(n => run(n, [["find_tickets", { q: `Printer ${n}` }, { items: [{ id: id(n) }, { id: `${other}${n}` }] }], close(n)])) } },
   constant_argument: { runs: five(n => run(n, [["find_ticket", { q: `Printer ${n}` }, { ticket_id: id(1) }], close(1)])), says: [/act on the same record/], next: /at least 2 different records/, fixed: good },
+  id_not_matched: { runs: five(n => run(n, [["list_queues", {}, { items: [{ queue: n % 2 ? "sales" : "support" }] }], close(n, { ok: true }, { queue: n % 2 ? "sales" : "support" })])),
+    says: [/found no source for an ID/, /only a word, such as a category/, /a run that acts on the wrong record would pass/], next: /under the same field name/,
+    fixed: { runs: five(n => run(n, [["list_queues", {}, { items: [{ queue: n % 2 ? "sales" : "support" }] }], find(n), close(n, { ok: true }, { queue: n % 2 ? "sales" : "support" })])) } },
   no_correlation: [
     { runs: five(noted),
       says: [/Nothing that the action sends was in an earlier lookup's reply or in the run's input/], next: /sends something a lookup returned/, fixed: good },

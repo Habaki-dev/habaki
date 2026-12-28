@@ -300,7 +300,7 @@ export const MCP_TOOL_DEFINITIONS = [
       additionalProperties: false,
       required: ["file"],
       properties: {
-        file: { type: "string", description: "Path to the local training trace export file (Langfuse, OTLP, OpenInference, or LangSmith)." },
+        file: { type: "string", description: "Path to the local training trace export file (Langfuse, OTLP, OpenInference, Phoenix or LangSmith)." },
         holdout: { type: "string", description: "Optional path to an independent local holdout trace export file." },
         configPath: { type: "string", description: "Optional explicit path to a private habaki.config.json tool policy file." },
         selectorTags: { type: "array", items: { type: "string" }, description: "Optional static tags selecting traces that require the protected write." },
@@ -694,7 +694,7 @@ async function executeMcpTool(
           if (code === "ENOENT") throw new ReviewError(`Could not find ${flag}. Pass an existing local JSON or JSONL trace export file.`);
           if (code === "EACCES") throw new ReviewError(`Permission denied reading ${flag}.`);
           if (code === "EISDIR") throw new ReviewError(`${flag} must be a single local JSON or JSONL file, not a directory.`);
-          throw new ReviewError(`Could not read ${flag}. Supply a complete local JSON or JSONL trace export (Langfuse, OTLP, OpenInference or LangSmith).`);
+          throw new ReviewError(`Could not read ${flag}. Supply a complete local JSON or JSONL trace export (Langfuse, OTLP, OpenInference, Phoenix or LangSmith).`);
         }
       };
 

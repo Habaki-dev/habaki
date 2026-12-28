@@ -149,7 +149,7 @@ function sentIds(tool: string, each: string, runs: GoodRun[], privacy: ScanPriva
     const found = new Map<string, unknown>();
     if (!isCorrelatableScalar(sent)) return found;
     const calls = steps.filter(s => s.canonicalToolKey === tool && s.stepIndex < action.stepIndex && isGoodRead(s));
-    const hits = calls.map(call => ({ call, leaves: flattenObjectLeaves(call.output, [], 6).filter(({ value }) => isSameValue(value, sent)) })).filter(({ leaves }) => leaves.length);
+    const hits = calls.map(call => ({ call, leaves: flattenObjectLeaves(call.output).filter(({ value }) => isSameValue(value, sent)) })).filter(({ leaves }) => leaves.length);
     // Every reply can repeat the ID of the invoice, and that says nothing about the approver.
     if (hits.length !== 1) return found;
     for (const { pathSegments } of hits[0]!.leaves) {
@@ -173,7 +173,7 @@ function sameAmounts({ hardInvariants: { writePreconditions } }: WorkflowContrac
   const privacy = new ScanPrivacySession();
   const [tool, action] = [calls[0]!.canonicalToolKey, runs[0]!.action];
   const isTied = (writeTool: string, arg: string) => writePreconditions.some(rule => rule.writeTool === writeTool && rule.correlatedArgPath === arg && rule.correlatedSourcePath);
-  const replyPaths = flattenObjectLeaves(calls[0]!.output, [], 6).flatMap(({ pathSegments }) => normalizeConcretePath(pathSegments, privacy) ?? []).filter(isAmountField);
+  const replyPaths = flattenObjectLeaves(calls[0]!.output).flatMap(({ pathSegments }) => normalizeConcretePath(pathSegments, privacy) ?? []).filter(isAmountField);
   return argumentPaths(action, privacy).filter(isAmountField).flatMap(argPath => {
     const rules = [
       ...replyPaths.map(path => ({ argPath, replyPath: path })),

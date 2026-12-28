@@ -576,6 +576,7 @@ const normalizedTraceSchema = z
     models: stringsSchema,
     usageByModel: z.array(z.object({ model: identifierSchema, ...usageSchema }).strict()).optional(),
     rootInput: z.unknown(),
+    inputTruncated: z.literal(true).optional(),
     modelTurns: z.array(z.object({
       startedAt: instantSchema.optional(), told: stringsSchema, said: z.unknown().optional(), cut: z.literal(true).optional(),
     }).strict()).optional(),

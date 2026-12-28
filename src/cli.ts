@@ -422,7 +422,7 @@ Review your own exports
 
 Supply at least four independent known-good runs in one file (auto-splits ~25% as
 holdout), or supply separate --file (3+) and --holdout (1+) JSON/JSONL exports
-(Langfuse, OTLP resourceSpans, OpenInference or LangSmith, not a scan report).
+(Langfuse, OTLP resourceSpans, OpenInference, Phoenix or LangSmith, not a scan report).
 In a terminal, habaki guides you through ambiguous scopes, write tools, and receipts.
 Approval requires exactly one acknowledged write per eligible trace, including
 future traces without tool calls. No recorded calls or CI commands are run.
@@ -628,12 +628,17 @@ function describeTraceLoadError(error: unknown, flag: string): Error {
   }
   if (message.startsWith("Unrecognized evaluation record")) {
     return new Error(
-      `Unrecognized evaluation record in ${flag}. Export Langfuse traces (with observations, even when []), OTLP resourceSpans, OpenInference or LangSmith JSON/JSONL.`,
+      `Unrecognized evaluation record in ${flag}. Export Langfuse traces (with observations, even when []), OTLP resourceSpans, OpenInference, Phoenix or LangSmith JSON/JSONL.`,
     );
   }
   if (message.startsWith("Unsupported trace file format")) {
     return new Error(
-      `Unsupported trace file format in ${flag}. Provide raw traces (Langfuse JSON/JSONL, OTLP resourceSpans, OpenInference or LangSmith), not a scan report or contract.`,
+      `Unsupported trace file format in ${flag}. Provide raw traces (Langfuse JSON/JSONL, OTLP resourceSpans, OpenInference, Phoenix or LangSmith), not a scan report or contract.`,
+    );
+  }
+  if (message.startsWith("Incomplete Phoenix export")) {
+    return new Error(
+      `Incomplete Phoenix export in ${flag}. A next_cursor in it names a span that isn't in the file, so a page is missing or was cut. Save every page as one line of the same file. If you took runs out of the pages, tag the runs or save each job by itself instead. docs/traces/openinference.md shows how.`,
     );
   }
   if (message.startsWith("Invalid OTLP evaluation")) {
@@ -661,7 +666,7 @@ function describeTraceLoadError(error: unknown, flag: string): Error {
       `Incomplete observation fields in ${flag}. Ensure every observation includes a non-empty string id and a supported type (for example "TOOL").`,
     );
   }
-  return new Error(`Could not read ${flag}. Provide a valid local JSON or JSONL trace export (Langfuse, OTLP, OpenInference or LangSmith).`);
+  return new Error(`Could not read ${flag}. Provide a valid local JSON or JSONL trace export (Langfuse, OTLP, OpenInference, Phoenix or LangSmith).`);
 }
 
 function describeContractLoadError(error: unknown): Error {

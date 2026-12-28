@@ -142,7 +142,7 @@ const SETS_NAME_RE = /(?:^|[^a-z])(?:update|set|record|mark|change|edit|patch|mo
 
 /** record_decision({"status": "rejected"}) replies "rejected" when it worked. */
 const wasToldTo = (call: NormalizedStep, path: string, value: unknown): boolean => typeof value === "string" ? wasAskedFor(value.trim(), call)
-  : flattenObjectLeaves(call.input ?? {}, [], 6).some(leaf => leaf.value === value && plainKey(leaf.pathSegments.at(-1) ?? "") === plainKey(leafKey(path)));
+  : flattenObjectLeaves(call.input ?? {}).some(leaf => leaf.value === value && plainKey(leaf.pathSegments.at(-1) ?? "") === plainKey(leafKey(path)));
 
 function readField(call: NormalizedStep, { path, equals }: StepReply["fields"][number]): Answer {
   const value = evaluateSanitizedJsonPath(call.output, path).values[0];
@@ -314,7 +314,7 @@ interface RelatedCall { call: NormalizedStep; /** How many of the action's value
 
 /** The calls of a tool, also failed ones, that were about the same thing as the action: request_approval for the invoice that is paid next. */
 function aboutTheSame(tool: string, action: NormalizedStep, needed: Map<string, NeededCalls>, steps: NormalizedStep[]): RelatedCall[] {
-  const leaves = (data: unknown) => (data == null ? [] : flattenObjectLeaves(data, [], 6));
+  const leaves = (data: unknown) => (data == null ? [] : flattenObjectLeaves(data));
   const ids = [action.input, ...[...needed.values()].flatMap(({ calls }) => calls.slice(0, 1).flatMap(call => [call.input, call.output]))]
     .flatMap(leaves).filter(leaf => telling(leaf.pathSegments.at(-1) ?? "", leaf.value)).map(leaf => leaf.value);
   const sent = leaves(action.input).map(leaf => leaf.value).filter(value => value != null && typeof value !== "boolean" && value !== "");
@@ -373,7 +373,7 @@ export function decidingAnswer(calls: NormalizedStep[], reply: Pick<StepReply, "
 export function passesItOn(action: NormalizedStep, answer: Answer): boolean {
   const shown = "path" in answer && "shown" in answer ? answer.shown : undefined;
   const isNo = (word: string) => isFailedWord(word) || NO_WORD_RE.test(word) || shown?.endsWith(`"${word.trim()}"`);
-  const own = flattenObjectLeaves(action.input ?? {}, [], 6).some(({ pathSegments, value }) => {
+  const own = flattenObjectLeaves(action.input ?? {}).some(({ pathSegments, value }) => {
     const key = plainKey(pathSegments.at(-1) ?? "").replace(/^new/, "");
     if (typeof value === "boolean") return (APPROVAL_FLAG_RE.test(key) && !value) || (REFUSAL_FLAG_RE.test(key) && value);
     return typeof value === "string" && /^(?:status|state|result|outcome|decision|verdict|resolution|disposition)$/.test(key) && isNo(value);

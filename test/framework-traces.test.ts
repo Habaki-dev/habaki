@@ -191,7 +191,8 @@ describe("traces recorded from real agent frameworks", () => {
       if (Array.isArray(value)) return value.map(edit);
       if (!value || typeof value !== "object") return value;
       const record = value as Record<string, unknown>;
-      if (record["spanId"] !== spanId && record["id"] !== spanId) return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, edit(v)]));
+      const ids = [record["spanId"], record["span_id"], record["id"], (record["context"] as Record<string, unknown> | undefined)?.["span_id"]];
+      if (!ids.includes(spanId)) return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, edit(v)]));
       const inner = JSON.stringify(reply).slice(1, -1);
       const python = inner.replaceAll('"', "'").replace(/\b(true|false)\b(?!')/g, word => word[0]!.toUpperCase() + word.slice(1));
       const text = JSON.stringify(record)

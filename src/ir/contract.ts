@@ -76,6 +76,8 @@ export const WritePreconditionRuleSchema = z.object({
   atMost: z.literal(true).optional(),
   /** The lookup's reply leaves the value out, so the lookup has to be asked for the same one. */
   sameRequest: z.literal(true).optional(),
+  /** The lookup returns a text at correlatedSourcePath, and the value stands somewhere in it. Any other ID there passes too. */
+  inText: z.literal(true).optional(),
   /**
    * Other arguments of the same call, and where the lookup returns them. The value has to come from the item of the list
    * that holds those too, so an ID and an email address can't be from two contacts. An empty list says that the good
@@ -85,6 +87,10 @@ export const WritePreconditionRuleSchema = z.object({
 });
 
 export type WritePreconditionRule = z.infer<typeof WritePreconditionRuleSchema>;
+
+/** Whether the lookup shows several values that all pass: the entries of a list, or the IDs in a text. */
+export const isFromMany = (rule: Pick<WritePreconditionRule, "correlatedSourcePath" | "inText">): boolean =>
+  !!rule.inText || !!rule.correlatedSourcePath?.includes("[*]");
 
 export type InputRule = WritePreconditionRule & { correlatedArgPath: string; correlatedRootInputPath: string };
 /** A rule whose argument has to equal a field of the run's input, because no lookup returns it. */
@@ -461,6 +467,10 @@ export const WorkflowContractSchema = z.object({
     ctx.addIssue({ code: "custom", path: ["hardInvariants", "writePreconditions"],
       message: "sameRequest is only for the outcome tool, in a rule with correlatedArgPath and correlatedRootInputPath and without correlatedSourcePath." });
   }
+  if (hardInvariants.writePreconditions.some(rule => rule.inText && (!rule.correlatedArgPath || !rule.correlatedSourcePath || rule.sameItem?.length))) {
+    ctx.addIssue({ code: "custom", path: ["hardInvariants", "writePreconditions"],
+      message: "inText needs correlatedArgPath and correlatedSourcePath, and can't be used with sameItem." });
+  }
   for (const { correlatedArgPath, correlatedSourcePath, sameItem } of hardInvariants.writePreconditions) {
     if (sameItem?.some(({ argPath, sourcePath }) => !correlatedSourcePath || argPath === correlatedArgPath ||
         !isSafeStaticJsonPath(argPath, privacy, { allowWildcard: false, requireDollar: false }) ||
@@ -524,11 +534,11 @@ function assertKnownContractVersion(file: unknown): void {
 
 /** Whether a contract has a check that a habaki that knows only version 2 would skip. */
 export const needsVersion3 = ({ hardInvariants: { outcome, writePreconditions, preparingSteps, stepReplies, waits } }: WorkflowContract): boolean =>
-  !!outcome && (writePreconditions.some(rule => isInputRule(rule) || !!rule.sameItem?.length) || !!preparingSteps?.length || !!stepReplies?.length || !!waits?.length);
+  !!outcome && (writePreconditions.some(rule => isInputRule(rule) || !!rule.sameItem?.length || !!rule.inText) || !!preparingSteps?.length || !!stepReplies?.length || !!waits?.length);
 
 /**
  * 1 has no outcome rule and 2 has one. 3 may also compare an argument with the run's input alone, have preparing steps or
- * waits, compare which item of a list values come from, or read what earlier steps replied. Older versions would skip each of these without a word.
+ * waits, compare which item of a list values come from, find an ID inside a text, or read what earlier steps replied. Older versions would skip each of these without a word.
  */
 export const BehavioralContractFileSchema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -546,7 +556,8 @@ export const BehavioralContractFileSchema = z.object({
   if (schemaVersion === 2 && contracts.some(needsVersion3)) {
     const what = contracts.some(c => c.hardInvariants.preparingSteps?.length) ? "with preparingSteps"
       : contracts.some(c => c.hardInvariants.stepReplies?.length) ? "with stepReplies" : contracts.some(c => c.hardInvariants.waits?.length) ? "with waits"
-        : contracts.some(c => c.hardInvariants.writePreconditions.some(rule => rule.sameItem?.length)) ? "with sameItem" : "that compares an argument with the run's input only";
+        : contracts.some(c => c.hardInvariants.writePreconditions.some(rule => rule.sameItem?.length)) ? "with sameItem"
+          : contracts.some(c => c.hardInvariants.writePreconditions.some(rule => rule.inText)) ? "with inText" : "that compares an argument with the run's input only";
     ctx.addIssue({ code: "custom", path: ["schemaVersion"],
       message: `Use version 3 for a contract ${what}. Older versions of habaki would skip that check.` });
   }

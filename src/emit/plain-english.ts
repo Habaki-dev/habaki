@@ -2,7 +2,7 @@ import { acceptedCallsOf, describeAcceptedCalls } from "../analyze/accepted-call
 import { mayBeLookupName } from "../ingest/tool-names.js";
 import { isCountField } from "../analyze/reply-fields.js";
 import { isNamedAfter, neededTools, SMALLER_AMOUNT, TOOL_ERROR } from "../analyze/step-replies.js";
-import { describeDone, describeStepReply, describeSuccess, preparingTools, type CheckCaseDetail, type CheckReport, type OutcomeSummary, type ShownArgument, type WaitRule, type WorkflowContract } from "../ir/contract.js";
+import { describeDone, describeStepReply, describeSuccess, isFromMany, preparingTools, type CheckCaseDetail, type CheckReport, type OutcomeSummary, type ShownArgument, type WaitRule, type WorkflowContract } from "../ir/contract.js";
 import { ScanPrivacySession } from "../analyze/redact.js";
 import type { FoundWaitProblem, RepeatFix } from "../analyze/waits.js";
 import { outcomeRepair } from "./repair.js";
@@ -408,7 +408,7 @@ export function describeOtherRules(
         return `${write} "${p.correlatedArgPath}" ${p.atMost ? "may be less but not more than" : "must equal"} root input ${p.correlatedRootInputPath}`;
       }
       if (!p.correlatedArgPath || !p.correlatedSourcePath) return `${read} must finish before ${write}`;
-      const verb = p.correlatedSourcePath.includes("[*]") ? "must be one of" : "must equal";
+      const verb = p.inText ? "must be in the text of" : isFromMany(p) ? "must be one of" : "must equal";
       return `${write} "${p.correlatedArgPath}" ${verb} ${read} ${p.correlatedSourcePath}` +
         (p.correlatedRootInputPath ? ` and root input ${p.correlatedRootInputPath}` : "") +
         (p.sameItem?.length ? `, in the same item as ${quoted(p.sameItem.map(({ argPath }) => argPath))}` : "");
@@ -457,7 +457,9 @@ export function describeRuleInPlainEnglish(
   const lookupPart = precond && readTool
     ? precond.sameRequest
       ? `must finish ${readTool} for the "${outcome.requiredArgPath}" in the run's input first, then call ${writeTool} once with the same "${outcome.requiredArgPath}"`
-      : precond.correlatedSourcePath?.includes("[*]")
+      : precond.inText
+      ? `must finish ${readTool} first, then call ${writeTool} once with a "${outcome.requiredArgPath}" from the text that it returned`
+      : isFromMany(precond)
       ? `must finish ${readTool} first, then call ${writeTool} once with a "${outcome.requiredArgPath}" from its returned list`
       : precond.correlatedRootInputPath
         ? `must finish ${readTool} first, then call ${writeTool} once with "${outcome.requiredArgPath}" matching both the lookup and trigger input`

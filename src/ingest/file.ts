@@ -26,6 +26,7 @@ import {
   parseClaudeCodeRecords,
   parseCodexRecords,
 } from "./local-agents.js";
+import { isPhoenixExport, phoenixToOtlp } from "./phoenix.js";
 import { classifySpan, isAgentDefinition, spanPayloads } from "./span-conventions.js";
 import { integerOf, parseJson } from "./exact-json.js";
 import { normalizeTraceBundle, timestampIso, type RawObservation, type RawTraceBundle } from "./normalizer.js";
@@ -317,7 +318,7 @@ const normalizedTrace = z.object({
   startedAt: instant, endedAt: instant.optional(), durationMs: duration.nullable(),
   providers: z.array(z.enum(["anthropic", "gemini", "openai_chat", "openai_responses", "otel_genai", "mcp", "unknown"])),
   models: strings, usageByModel: z.array(z.object({ model: identifier, ...usage }).strict()).optional(),
-  rootInput: z.unknown(),
+  rootInput: z.unknown(), inputTruncated: z.literal(true).optional(),
   modelTurns: z.array(z.object({ startedAt: instant.optional(), told: strings, said: z.unknown().optional(), cut: z.literal(true).optional() }).strict()).optional(),
   finalOutput: z.unknown(), status: z.enum(["ok", "error", "timeout", "unknown"]),
   totals: z.object({
@@ -457,6 +458,7 @@ function parseTraceItems(rawText: string, config: HabakiConfig, options: FileOpt
         skippedInFlight: 0,
       };
     }
+    if (isPhoenixExport(obj)) return normalizeParsedItems([obj], config, options);
     // Langfuse API envelope { data: [...] }
     if (Array.isArray(obj["data"])) {
       return normalizeParsedItems(obj["data"], config, options);
@@ -486,7 +488,7 @@ function parseTraceItems(rawText: string, config: HabakiConfig, options: FileOpt
   }
 
   throw new Error(
-    "Unsupported trace file format. Expected Langfuse trace JSON/JSONL, v2 observations dump, or OTLP ExportTraceServiceRequest JSON.",
+    "Unsupported trace file format. Expected Langfuse trace JSON/JSONL, v2 observations dump, a Phoenix export, or OTLP ExportTraceServiceRequest JSON.",
   );
 }
 
@@ -624,6 +626,7 @@ function normalizeParsedItems(items: unknown[], config: HabakiConfig, options: F
   const rawObs: RawObservation[] = [];
   const otlpPayloads: Array<Record<string, unknown>> = [];
   const langsmithRuns: Array<Record<string, unknown>> = [];
+  const phoenix: unknown[] = [];
 
   for (const item of items) {
     if (isAlreadyNormalizedTrace(item)) {
@@ -639,6 +642,8 @@ function normalizeParsedItems(items: unknown[], config: HabakiConfig, options: F
       normalized.push(normalizeTraceBundle(parsed.bundle, config, evaluation));
     } else if (isRawTraceObj(item)) {
       normalized.push(normalizeTraceBundle(toBundleFromTraceObj(item), config, evaluation));
+    } else if (isPhoenixExport(item)) {
+      phoenix.push(item);
     } else if (isLangSmithRun(item)) {
       langsmithRuns.push(item);
     } else if (isRawObservation(item) && (!options.strictEvaluation || item.type)) {
@@ -653,6 +658,8 @@ function normalizeParsedItems(items: unknown[], config: HabakiConfig, options: F
       unrecognized++;
     }
   }
+
+  if (phoenix.length) otlpPayloads.push(phoenixToOtlp(phoenix, options));
 
   // Merge multi-line OTLP JSONL spans sharing the same traceId before normalization
   if (otlpPayloads.length > 0) {
@@ -677,8 +684,8 @@ function normalizeParsedItems(items: unknown[], config: HabakiConfig, options: F
   }
 
   // Each supported local JSONL transcript is one case, not a list of independent traces.
-  const transcript = normalized.length === 0 && unrecognized === items.length;
-  if (normalized.length === 0) {
+  const transcript = normalized.length === 0 && !phoenix.length && unrecognized === items.length;
+  if (normalized.length === 0 && !phoenix.length) {
     if (isClaudeCodeJsonlRecords(items)) {
       const parsed = parseClaudeCodeRecords(items, "claude-code-file");
       normalized.push(normalizeTraceBundle(parsed.bundle, config, evaluation));

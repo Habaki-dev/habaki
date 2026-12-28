@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+If you made a rule with 1.0.0-rc.1, it still loads, but it can be stricter than before. A run that passed can now fail or be "can't tell" if its reply has an error 7 to 12 levels deep, or if its arguments have an internal address or a `dry_run` that deep. A reply that starts with a label in brackets can now pass or fail. [The upgrade guide](docs/upgrading.md#what-gives-another-result) lists what changed. Check your good runs with your old rules before you rely on them.
+
+A rule that finds an ID in a text needs this version, and 1.0.0-rc.1 refuses it.
+
+### Fixed
+
+- `protect` found the right rule and then refused to save it when the ID and another checked field, such as a category, were in the same list entry.
+- `protect` could take a category, such as "billing", for the ID when it couldn't match the real one, and saved that rule with `--approve`. It now refuses with `id_not_matched`. `--required-arg` still allows it. Runs that `protect` accepted before can be refused for this. Saved rules aren't affected.
+- An ID more than six levels deep in a reply wasn't found, and the message didn't say why. Habaki now reads 12 levels, and says so when the ID is deeper. `check` reads as deep, so it may notice an error in a reply, or an address that the safety checks stop, that it missed before. `protect` takes up to about three times as long on files with a lot of data below six levels.
+- A reply such as `[INFO] Saved` or `[msg_7] Printer on fire` was taken for a list that was cut off. It is now read as a text.
+- When a tracing setup cuts long texts, `protect` says so and names the length. It used to blame the ID, or two runs with the same input.
+- When one tool creates and updates, the preview, the failed check and the refusal now say to [make one rule for each job](docs/protect-design.md#when-one-tool-does-several-jobs). Before, the failed check gave advice that `protect` then refused.
+- The preview names a category that the agent chose itself, because any value passes.
+- `protect` called runs of one job "different jobs" when the number of lookups varied. They now count as one job if the tools that act are the same in every run, or if every run calls the tool from `--require-outcome` once. The preview names steps that only some of the good runs took.
+- A category that was [in a list only by chance](docs/protect-design.md#a-word-that-is-in-a-list-by-chance) is no longer checked, because a correct new one failed. The preview names it, and `--required-arg` brings the check back. Amounts, dates, codes, people, accounts and places stay checked. Saved rules keep the check until you learn them again.
+- `protect` says so when some of the runs are single tool calls with nothing around them. Before, it only said that some runs never called a tool. [What to do with a run in pieces](docs/troubleshooting.md#a-run-is-stored-in-pieces).
+- If only some replies were cut short, `protect` now says that too before it calls the runs different.
+
+### New
+
+- `protect` can use an ID that a lookup returns [inside a text](docs/protect-design.md#when-the-id-is-inside-a-text), such as one line for each message. Any ID in that text passes, and the preview says so.
+- Habaki reads [files from Arize Phoenix](docs/traces/openinference.md#runs-from-arize-phoenix): its REST API, Python client, `px` command and download button. The guide shows how to save one agent's runs and how to tag runs that are already recorded.
+- Habaki reads `preview.input.truncated` and `preview.output.truncated` on OpenTelemetry spans, also with a prefix.
+
 ## 1.0.0-rc.1, 27 December 2026
 
 The first release candidate. It checks much more of what an agent does, stops more correct agents from failing, and comes with guides, examples and a setup for CI. If you use 0.8, follow [Upgrade from 0.8](docs/upgrading.md).

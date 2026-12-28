@@ -97,6 +97,7 @@ Full guide, with a complete file: [Langfuse](./traces/langfuse.md).
 ## Recipe 5: OpenInference and LangSmith
 
 - **OpenInference** marks a tool call with `openinference.span.kind` set to `TOOL`. Habaki reads its input from `input.value` and its output from `output.value`. Full guide: [OpenInference](./traces/openinference.md).
+- **Arize Phoenix** exports are read as they are. Full guide: [Runs from Arize Phoenix](./traces/openinference.md#runs-from-arize-phoenix).
 - **LangSmith** runs need `run_type: "tool"`, with `inputs`, `outputs`, `start_time` and `end_time`. Full guide: [LangSmith](./traces/langsmith.md).
 
 ## Recipe 6: habaki.config.json guide

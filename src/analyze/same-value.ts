@@ -70,6 +70,33 @@ function hasExactly(text: string, wanted: string): boolean {
   return false;
 }
 
+const TEXT_BEFORE = "(?:(?<![\\p{L}\\p{N}_])(?<![\\p{L}\\p{N}_][-.@+]+)(?<!\\p{Sc})|(?<=\\\\[nrt])|(?<=\\\\u00[0-9a-f]{2}))";
+/** Signs that go on to the rest of a longer ID, and the dots or stars that stand for a rest that isn't shown. */
+const TEXT_AFTER = "(?![\\p{L}\\p{N}_]|[-.@+~]+[\\p{L}\\p{N}_]|\\s?\\[?(?:…|\\.{2})|\\*{3}|=(?:[=\\s\"']|$))";
+/** In a link, "/" and "#" end an ID. Elsewhere they are a part of it, as in acme/repo#12, and so is a colon before a digit. */
+const NOT_IN_LINK = "(?:(?<=[/=]ID)|(?![/#][\\p{L}\\p{N}]|:\\p{N}))";
+
+/**
+ * Whether an ID stands in a text letter for letter and on its own, as in "msg_7 · open" or {"id": "msg_7"}. It isn't
+ * there when it is only a part of a longer one: msg_7 isn't in "msg_70", "msg_7-b", "msg_7.2", "msg_7/2" or "msg_7…".
+ */
+export function standsInText(text: unknown, value: unknown): boolean {
+  if (typeof text !== "string" || !isNameable(value)) return false;
+  const wanted = String(value);
+  if (!text.includes(wanted)) return false;
+  const id = wanted.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(TEXT_BEFORE + id + TEXT_AFTER + NOT_IN_LINK.replace("ID", () => id), "u").test(text);
+}
+
+/**
+ * Whether a value is distinctive enough to look for in a text. A word, a date or a short number can stand there by
+ * chance. A bare number needs a field that is named like an ID.
+ */
+export const isTextId = (value: unknown, isId: boolean): boolean => {
+  const text = String(value);
+  return isNameable(value) && text.length >= 4 && !/\s/.test(text) && /\p{N}/u.test(text) && !DATE_RE.test(text) && (isId || !Number.isFinite(Number(text)));
+};
+
 /** True when the data holds this value itself: as a field, a key, or whole words in a text such as "/employees/emp-2230". */
 export function holdsValue(data: unknown, value: unknown): boolean {
   if (!isNameable(value)) return false;

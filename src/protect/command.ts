@@ -311,12 +311,17 @@ function classifyLoadError(error: unknown, flag: string): ReviewError {
   }
   if (message.startsWith("Unsupported trace file format")) {
     return new ReviewError(
-      `Unsupported export format in ${flag}. Provide raw traces (Langfuse JSON/JSONL, OTLP resourceSpans, OpenInference or LangSmith), not a scan report or contract. Run habaki protect --demo to see a working example.`,
+      `Unsupported export format in ${flag}. Provide raw traces (Langfuse JSON/JSONL, OTLP resourceSpans, OpenInference, Phoenix or LangSmith), not a scan report or contract. Run habaki protect --demo to see a working example.`,
     );
   }
   if (message.startsWith("Unrecognized evaluation record")) {
     return new ReviewError(
-      `Unsupported or incomplete record in ${flag}. Export Langfuse traces (each with traceId and observations, even when []), OTLP resourceSpans, OpenInference or LangSmith JSON/JSONL, and check every record.`,
+      `Unsupported or incomplete record in ${flag}. Export Langfuse traces (each with traceId and observations, even when []), OTLP resourceSpans, OpenInference, Phoenix or LangSmith JSON/JSONL, and check every record.`,
+    );
+  }
+  if (message.startsWith("Incomplete Phoenix export")) {
+    return new ReviewError(
+      `Incomplete Phoenix export in ${flag}. A next_cursor in it names a span that isn't in the file, so a page is missing or was cut. Save every page as one line of the same file. If you took runs out of the pages, tag the runs or save each job by itself instead. docs/traces/openinference.md shows how.`,
     );
   }
   if (message.startsWith("Invalid OTLP evaluation")) {
@@ -345,7 +350,7 @@ function classifyLoadError(error: unknown, flag: string): ReviewError {
     );
   }
   return new ReviewError(
-    `Could not read ${flag}. Supply a complete local JSON or JSONL trace export (Langfuse, OTLP, OpenInference or LangSmith) and check every record.`,
+    `Could not read ${flag}. Supply a complete local JSON or JSONL trace export (Langfuse, OTLP, OpenInference, Phoenix or LangSmith) and check every record.`,
   );
 }
 

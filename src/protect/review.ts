@@ -2,16 +2,17 @@ import { plural, quoted } from "../messages.js";
 import { print } from "../terminal.js";
 import { createHash } from "node:crypto";
 import {
-  checkTracesAgainstContract, evaluateSanitizedJsonPath, extractStepArgValue, isGoodRead, isIdField, isLookupHere, isRefusedCall, LOOKUP_RETRIES, mayAskAgain,
+  checkTracesAgainstContract, evaluateSanitizedJsonPath, extractStepArgValue, sourceValues, isGoodRead, isIdField, isLookupHere, isRefusedCall, LOOKUP_RETRIES, mayAskAgain,
   askedFor, foundNothing, incompleteRead, repeatsRequest, repeatsWithError, reportsError, returnedBefore, sourcedRules, valueSource, withoutSingleLists,
 } from "../analyze/check.js";
 import { labelCases } from "../analyze/case-names.js";
+import { MAX_ARRAY_ITEMS, MAX_PATH_DEPTH } from "../analyze/key-shape.js";
 import { flattenObjectLeaves } from "../analyze/loops.js";
 import { analyzeTraces } from "../analyze/pipeline.js";
 import { contradictions, echoes, isOn, isTrialField, receiptDoubt, STATUS_KEY_RE } from "../analyze/reply.js";
 import { isCodeField, isCountField, readCode } from "../analyze/reply-fields.js";
 import { amountsOf, compareValues, countDistinct, isSameValue, type Notations } from "../analyze/notation.js";
-import { anyLeaf, holdsValue, isWorkedOut } from "../analyze/same-value.js";
+import { anyLeaf, holdsValue, isTextId, isWorkedOut, standsInText } from "../analyze/same-value.js";
 import { fixedWords, learnSuccessText, matchesSuccessText } from "../analyze/success-text.js";
 import { isRedacted, ScanPrivacySession } from "../analyze/redact.js";
 import { canonicalJson, collapseScopeRetries } from "../analyze/retries.js";
@@ -27,6 +28,7 @@ import {
   describeDone,
   describeSuccess,
   isSafeStaticJsonPath,
+  isFromMany,
   needsVersion3,
   preparingTools,
   OutcomeRuleSchema,
@@ -47,7 +49,8 @@ import { findingTitles } from "../emit/labels.js";
 
 import { learnWaits, mayWaitOn, requestOf, uncheckedWaits } from "../analyze/waits.js";
 import { findPreparers, preparingSteps, withOneCallEach, type Preparer } from "./preparing.js";
-import { isBesideArgument, learnSameItems } from "./same-items.js";
+import { copiesOf, isBesideArgument, learnSameItems, listPathsOf, mayBeChance } from "./same-items.js";
+import { describeCutTexts, findCutTexts } from "./cut-text.js";
 import { describeStepReplies, learnStepReplies } from "./step-replies.js";
 import { isRestingStatus, shownArguments, wasSent, wasThereBefore, type Replies } from "./reply-evidence.js";
 
@@ -60,7 +63,7 @@ export type ReviewCode =
   | "no_tool_calls" | "noop_cases" | "mixed_workflows" | "inconsistent_workflow" | "subagent_only" | "divergent_cases" | "skipped_action"
   | "required_tool_unknown" | "required_tool_read_only" | "tool_name_redacted"
   | "no_earlier_read" | "only_lookups" | "target_read_only" | "root_input_and_read" | "root_input_only" | "list_selection"
-  | "constant_argument" | "no_correlation" | "unclear_notation" | "dynamic_field" | "list_argument" | "prerequisite_mutating"
+  | "constant_argument" | "id_not_matched" | "no_correlation" | "unclear_notation" | "dynamic_field" | "list_argument" | "prerequisite_mutating"
   | "required_arg_constant" | "required_arg_root_input" | "required_arg_unknown"
   | "ambiguous_target" | "ambiguous_acknowledgement"
   | "repeated_write" | "older_lookup" | "other_lookup" | "flagged_call"
@@ -330,7 +333,7 @@ function describeAmbiguity(candidates: Candidate[]): ReviewError {
   );
 }
 
-const isListRule = (rule: WritePreconditionRule): boolean => rule.correlatedSourcePath?.includes("[*]") ?? false;
+const isListRule = isFromMany;
 
 /** Where a tool is first called, summed over all runs, to put the tools in order. */
 const usualPosition = (tool: string, runs: NormalizedTrace[]): number => runs.reduce((sum, run) =>
@@ -464,7 +467,7 @@ interface DiscoveredCorrelation {
 export function argumentPaths(write: NormalizedStep, privacy: ScanPrivacySession): string[] {
   if (write.cliInvocation?.allowlistedReadOnly) return Object.keys(write.cliInvocation.extractedArgs);
   const paths = new Set<string>();
-  for (const leaf of write.input ? flattenObjectLeaves(write.input, [], 6) : []) {
+  for (const leaf of write.input ? flattenObjectLeaves(write.input) : []) {
     if (!leaf.pathSegments.length || leaf.pathSegments.some(s => s.startsWith("["))) continue;
     const path = privacy.sanitizeJsonPath(leaf.pathSegments).replace(/^\$\.?/, "");
     if (isSafeStaticJsonPath(path, privacy, { allowWildcard: false, requireDollar: false })) paths.add(path);
@@ -485,7 +488,7 @@ const fieldOf = (leaf: { pathSegments: string[] }): string => leaf.pathSegments.
 function inputPathOf(values: unknown[], argPath: string, runs: NormalizedTrace[], privacy: ScanPrivacySession, matches = isSameValue, isWanted = (_path: string) => true): string | undefined {
   let shared: string[] | undefined;
   for (const [i, { rootInput }] of runs.entries()) {
-    const matched = rootInput == null ? [] : flattenObjectLeaves(rootInput, [], 6)
+    const matched = rootInput == null ? [] : flattenObjectLeaves(rootInput)
       .filter(leaf => matches(leaf.value, values[i], [argPath, fieldOf(leaf)])).flatMap(leaf => normalizeConcretePath(leaf.pathSegments, privacy) ?? []).filter(isWanted);
     shared = shared ? shared.filter(path => matched.includes(path)) : [...new Set(matched)];
     if (!shared.length) return undefined;
@@ -508,6 +511,25 @@ function discoverDirectCorrelations(
   return [...latest, ...correlationsWith(reconciled, config, precedingGoodReads).filter(({ rule }) => !known.has(argumentKey(rule)))];
 }
 
+/**
+ * Adds IDs that a lookup returned only inside a text, such as "msg_7 · open". A field of its own says more, so a text is
+ * used only for an argument that nothing else matches. If the run's input names the record and the lookup was asked for
+ * it, that says more too.
+ */
+function withTextMatches(direct: DiscoveredCorrelation[], requested: Match[], reconciled: NormalizedTrace[], config: HabakiConfig): DiscoveredCorrelation[] {
+  const known = new Set([
+    ...direct.map(({ rule }) => argumentKey(rule)),
+    ...requested.filter(({ rule }) => !direct.some(other => other.rule.writeTool === rule.writeTool)).map(({ rule }) => argumentKey(rule)),
+  ]);
+  const found = [...direct];
+  for (const readsBefore of [latestReadOnly, precedingGoodReads]) {
+    const next = correlationsWith(reconciled, config, readsBefore, true).filter(({ rule }) => !known.has(argumentKey(rule)));
+    found.push(...next);
+    for (const { rule } of next) known.add(argumentKey(rule));
+  }
+  return found;
+}
+
 const argumentKey = (rule: WritePreconditionRule): string => `${rule.writeTool}\0${rule.correlatedArgPath}`;
 
 const latestReadOnly = (write: NormalizedStep, reads: NormalizedStep[]): NormalizedStep[] => {
@@ -519,6 +541,7 @@ function correlationsWith(
   reconciled: NormalizedTrace[],
   config: HabakiConfig,
   readsBefore: (write: NormalizedStep, reads: NormalizedStep[]) => NormalizedStep[],
+  inText = false,
 ): DiscoveredCorrelation[] {
   const privacy = new ScanPrivacySession();
   const rootByTrace = reconciled.map(t => t.steps.filter(s => s.agentScopeId === "root"));
@@ -556,6 +579,7 @@ function correlationsWith(
       if (!argVals.every(isCorrelatableScalar)) continue;
       const distinct = countDistinct(argVals, [argPath]);
       if (distinct < 2) continue;
+      if (inText && (isAmountField(argPath) || !argVals.every(value => isTextId(value, isIdField(argPath))))) continue;
 
       // Check whether argPath also matches a concrete path in rootInput across all traces.
       const correlatedRootInputPath = inputPathOf(argVals, argPath, reconciled, privacy);
@@ -567,8 +591,8 @@ function correlationsWith(
         let sourcePaths: string[] | null = null;
         for (let i = 0; i < reads.length; i++) {
           const matched = new Set<string>();
-          for (const leaf of reads[i]!.flatMap(read => flattenObjectLeaves(read.output, [], 6))) {
-            if (!isSameValue(leaf.value, argVals[i], [argPath, fieldOf(leaf)])) continue;
+          for (const leaf of reads[i]!.flatMap(read => flattenObjectLeaves(read.output))) {
+            if (inText ? !standsInText(leaf.value, argVals[i]) : !isSameValue(leaf.value, argVals[i], [argPath, fieldOf(leaf)])) continue;
             const p = normalizeWildcardPath(leaf.pathSegments, privacy);
             if (p) matched.add(p);
           }
@@ -586,6 +610,7 @@ function correlationsWith(
             correlatedArgPath: argPath,
             correlatedSourcePath: sourcePath,
             ...(correlatedRootInputPath ? { correlatedRootInputPath } : {}),
+            ...(inText ? { inText: true as const } : {}),
           },
           kind: correlatedRootInputPath ? "root_input_and_read" : "read_only",
           writes,
@@ -670,7 +695,7 @@ function buildDirectContract(
   }
   const clusterId = "c_" + createHash("sha256").update(`${precond.requiredReadTool}->${precond.writeTool}`).digest("hex").slice(0, 8);
   return BehavioralContractFileSchema.parse({
-    schemaVersion: precond.sameRequest ? 3 : 2,
+    schemaVersion: precond.sameRequest || [precond, ...others].some(rule => rule.inText) ? 3 : 2,
     generatedAt: new Date().toISOString(),
     contracts: [{
       contractId: `contract_${clusterId}`,
@@ -722,7 +747,7 @@ function matchesEarlierReadOutput(training: NormalizedTrace[], targetTool: strin
 }
 
 const LIST_SELECTION = "The action sends a value from a list that a lookup returned, but habaki can't find it in the same field of that list in every run. Have the lookup return the ID under the same field name each time, for example items[].id. If the action has another argument that the lookup returns, name it with --required-arg.";
-const REPEATED_WRITE = "The action runs more than once in some of these good runs. A habaki rule covers one action per run. If the second call was a mistake, take that run out. If one run rightly does several, protect another tool that runs once with --require-outcome.";
+const REPEATED_WRITE = "The action runs more than once in some of these good runs. A habaki rule covers one action per run. If the second call was a mistake, take that run out. If two parts of your tracing setup record the same call, turn one of them off. If one run rightly does several, protect another tool that runs once with --require-outcome.";
 
 function callsRepeat(training: NormalizedTrace[], tool: string): boolean {
   return training.some(t => t.steps.filter(s => s.agentScopeId === "root" && s.canonicalToolKey === tool).length > 1);
@@ -735,7 +760,7 @@ const listInList = (): ReviewError => new ReviewError(
   .withAdvice("the lookup returns the ID in a list inside another list", "Have the lookup return one list of records, for example items[].id. Then record the runs again.");
 
 /** How close a value that the action sends came to a match. The first ones say most about what to change. */
-const NEAR_MISSES = ["other_field", "in_text", "field_name", "some_runs", "asked", "in_input", "nowhere"] as const;
+const NEAR_MISSES = ["other_field", "too_deep", "in_text", "field_name", "some_runs", "asked", "in_input", "nowhere"] as const;
 type NearMiss = typeof NEAR_MISSES[number];
 /** Whether a reply has this value as the name of a field, as {"nodes": {"node-40": {}}} has node-40. */
 function hasFieldNamed(data: unknown, value: unknown): boolean {
@@ -771,13 +796,14 @@ function explainNoMatch(runs: NormalizedTrace[], choices: Choices): ReviewError 
       if ((choices.arg && arg !== choices.arg) || !values.every(isCorrelatableScalar) || countDistinct(values, [arg]) < 2) continue;
       const inWords = (text: unknown, i: number) => typeof text === "string" &&
         new RegExp(`(?<![\\p{L}\\p{N}])${String(values[i]).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(text);
-      const isIn = (data: unknown, i: number) => data != null && flattenObjectLeaves(data, [], 6).some(leaf => isSameValue(leaf.value, values[i], [arg, fieldOf(leaf)]));
-      const isInText = (data: unknown, i: number) => data != null && flattenObjectLeaves(data, [], 6).some(leaf => inWords(leaf.value, i));
+      const isIn = (data: unknown, i: number) => data != null && flattenObjectLeaves(data).some(leaf => isSameValue(leaf.value, values[i], [arg, fieldOf(leaf)]));
+      const isInText = (data: unknown, i: number) => data != null && flattenObjectLeaves(data).some(leaf => inWords(leaf.value, i));
       const seen = writes.map((write, i) => {
         const reads = precedingGoodReads(write, runs[i]!.steps.filter(s => s.agentScopeId === "root" && s.canonicalToolKey !== tool));
         return {
           returned: reads.some(read => isIn(read.output, i)),
           inText: reads.some(read => isInText(read.output, i)),
+          deep: reads.some(read => anyLeaf(read.output, leaf => isSameValue(leaf, values[i], [arg]))),
           isName: reads.some(read => hasFieldNamed(read.output, values[i])),
           asked: reads.some(read => repeatsRequest(read, values[i])),
           nothing: isIn(runs[i]!.rootInput, i) && reads.filter(read => repeatsRequest(read, values[i])).every(read => incompleteRead(read) || foundNothing(read)),
@@ -789,10 +815,11 @@ function explainNoMatch(runs: NormalizedTrace[], choices: Choices): ReviewError 
         .filter(read => isIn(read.output, i)).map(read => read.canonicalToolKey) : []));
       const noLookup = writes.filter((write, i) => !seen[i]!.returned && !runs[i]!.steps.some(s => s.agentScopeId === "root" && s.stepIndex < write.stepIndex && sources.has(s.canonicalToolKey))).length;
       const where = writes.map((write, i) => runs[i]!.steps.filter(s => s.agentScopeId === "root" && s.canonicalToolKey !== tool && s.stepIndex < write.stepIndex && !s.isError)
-        .flatMap(step => flattenObjectLeaves(step.output, [], 6).filter(leaf => isSameValue(leaf.value, values[i], [arg, fieldOf(leaf)]))
+        .flatMap(step => flattenObjectLeaves(step.output).filter(leaf => isSameValue(leaf.value, values[i], [arg, fieldOf(leaf)]))
           .map((leaf): Found => ({ step, path: leaf.pathSegments.map(part => part.startsWith("[") ? "[*]" : `.${part}`).join("") }))))
         .reduce((all, next) => all.filter(a => next.some(b => b.step.canonicalToolKey === a.step.canonicalToolKey && b.path === a.path)));
       const miss: NearMiss = returned === runs.length ? "other_field"
+        : seen.every(run => run.returned || (run.deep && !run.isName)) ? "too_deep"
         : seen.every(run => run.returned || run.inText) ? "in_text"
         : seen.every(run => run.returned || run.isName) ? "field_name"
         : returned * 2 >= runs.length ? "some_runs"
@@ -813,8 +840,12 @@ function explainNoMatch(runs: NormalizedTrace[], choices: Choices): ReviewError 
       "The action sends a value that a lookup returned, but not in the same field of the same lookup's reply in every run, so habaki can't say where to look for it.",
       "no_correlation").withAdvice("the lookup returns the ID in a different field from run to run",
       "Have one lookup return the ID under the same field name in every run, for example ticket_id. Then record the runs again.");
+    case "too_deep": return new ReviewError(
+      `The value that the action sends is in the lookup's reply, but in a place that habaki doesn't read: more than ${MAX_PATH_DEPTH} levels deep, or after the first ${MAX_ARRAY_ITEMS} entries of a list.`,
+      "no_correlation").withAdvice("the lookup's reply has the ID too deep, or too far down a long list",
+      "Have the lookup return fewer levels or shorter lists, for example items[].id. Then record the runs again.");
     case "in_text": return new ReviewError(
-      "The value that the action sends is in the lookup's reply, but in the middle of a text. habaki compares whole fields, so it can't match a value inside a text.",
+      "The value that the action sends is in the lookup's reply, but in the middle of a text. habaki finds a value inside a text only if it looks like an ID, with a digit and at least 4 characters, and stands in the same text field in every run.",
       "no_correlation").withAdvice("the lookup's reply has the ID only inside a text",
       'Have the lookup return the ID as a field of its own, for example {"ticket_id": "...", "text": "..."}. Then record the runs again.');
     case "field_name": return new ReviewError(
@@ -838,11 +869,14 @@ function explainNoMatch(runs: NormalizedTrace[], choices: Choices): ReviewError 
         : "Have the lookup's reply include the ID, or put the ID in the run's input as a field of its own. Then record the runs again.");
     case "in_input": return new ReviewError(
       "Everything that the action sends was in the run's input or written by the agent. No lookup returned it in every run or was asked for it, so nothing shows that the agent looked before it acted.",
-      "root_input_only").withAdvice("nothing that the action sends comes from a lookup",
+      "root_input_only").withAdvice(NOTHING_SENT,
       "Choose an action that uses something a lookup returns, such as an ID. If this agent should look the record up first, have it do so and send what it found, then record the runs again.");
-    case "nowhere": return new ReviewError(
+    case "nowhere": if (shared.some(tool => doesSeveralJobs(actionCalls(runs, tool)!))) return new ReviewError(
+      "The action does different jobs in these runs, such as creating and updating, and sends other fields for each. habaki found no ID that all of them send. " + ONE_RULE_EACH,
+      "no_correlation").withAdvice("the action does different jobs in the good runs", ONE_RULE_EACH);
+      return new ReviewError(
       "Nothing that the action sends was in an earlier lookup's reply or in the run's input, so habaki has nothing to compare.",
-      "no_correlation").withAdvice("nothing that the action sends comes from a lookup",
+      "no_correlation").withAdvice(NOTHING_SENT,
       "Choose an action that sends something a lookup returned, such as an ID. If this one should, give it an argument for that ID, then record the runs again.");
     default: return undefined;
   }
@@ -1449,7 +1483,7 @@ function withRequestedRecords(found: Match[], requested: Match[], choices: Choic
 
 /** Names of people and accounts. An action on an order often sends them too, and they rarely say which order. */
 const PARTY_RE = /(?:^|[._])(?:account|assignee|author|company|contact|customer|member|org|organization|owner|recipient|requester|sender|team|tenant|user|workspace)(?:_?id)?$/i;
-const isParty = (arg: string): boolean => PARTY_RE.test(arg.replace(/([a-z0-9])([A-Z])/g, "$1_$2"));
+export const isParty = (arg: string): boolean => PARTY_RE.test(arg.replace(/([a-z0-9])([A-Z])/g, "$1_$2"));
 
 /**
  * The argument that the preview and the messages call the ID. Every other argument that was copied is checked as well,
@@ -1465,7 +1499,8 @@ function pickArgument(found: Match[], runs: NormalizedTrace[], config: HabakiCon
     const isId = isIdField(arg) || isIdField(rule.correlatedSourcePath);
     const sameSubject = isId && [...subjectWords(leaf)].some(word => subject.has(word));
     return [
-      isId ? 0 : COPIED_NAME_RE.test(leaf) ? 1 : 2,
+      // "source": "msg_81" says more about the record than "category": "billing".
+      isId ? 0 : COPIED_NAME_RE.test(leaf) ? 1 : writes.every(write => isPlainWord(extractStepArgValue(write, arg))) ? 3 : 2,
       Number(!latest.has(argumentKey(rule))),
       Number(!sameSubject),
       Number(isParty(arg)),
@@ -1635,6 +1670,20 @@ function attempt<T>(run: () => T): T | undefined {
   }
 }
 
+/**
+ * Whether all runs do the same job, however many lookups each of them needs: every run took the action that a person
+ * named, once, or the tools that act are the same in every run.
+ */
+function sharesAction(runs: NormalizedTrace[], choices: Choices): boolean {
+  if (choices.tool) return actionCalls(runs, choices.tool) !== undefined;
+  const called = runs.map(run => [...new Set(run.steps.filter(step => step.agentScopeId === "root").map(step => step.canonicalToolKey))].sort());
+  const acts = (tool: string) => roleOf(tool, runs) === "acts";
+  // A tool whose name says nothing may be another action, so without one that clearly acts it has to be in every run.
+  const counts = called.flat().some(acts) ? acts : (tool: string) => !onlyReads(tool, runs);
+  const sets = called.map(tools => tools.filter(counts).join("\n"));
+  return sets[0] !== "" && sets.every(set => set === sets[0]);
+}
+
 function infer(training: NormalizedTrace[], held: NormalizedTrace[], config: HabakiConfig, choices: Choices) {
   training = training.map(plainLists);
   const zeroToolCount = training.filter(t => t.steps.length === 0).length;
@@ -1655,20 +1704,23 @@ function infer(training: NormalizedTrace[], held: NormalizedTrace[], config: Hab
   }
 
   const report = analyzeTraces(training, { source: "file", config });
-  const cluster = report.clusters[0];
   const reconciled = reconcileTrainingTraces(training, config);
+  const oneJob = report.clusters.length > 1 && sharesAction(reconciled, choices);
+  // Runs that differ this much only in their lookups have no order in common, so the action alone is matched below.
+  const cluster = oneJob ? report.clusters.find(found => found.agentScopeId === "root") : report.clusters[0];
 
   // Exploratory-read tolerance: if optional helper reads prevented single-cluster MSA alignment,
   // still succeed whenever every training run succeeded and shares a core read->write correlation.
-  // Never collapse genuinely distinct multi-run clusters (report.clusters.length > 1 -> mixed_workflows).
-  if (report.clusters.length > 1) {
+  // Never collapse runs that act differently (-> mixed_workflows).
+  if (report.clusters.length > 1 && !oneJob) {
     throw new ReviewError(
-      `These runs do ${report.clusters.length} different jobs, and a rule covers one. Put the runs of each job in a file of their own, or pick one job with --selector-tag.`,
+      `These runs do ${report.clusters.length} different jobs, and a rule covers one. Put the runs of each job in a file of their own, or pick one job with --selector-tag. ` +
+        "If all of them take the same action once, name it with --require-outcome.",
       "mixed_workflows",
     );
   }
-  if (!cluster || cluster.nonQuarantinedCount !== training.length) {
-    if (cluster && cluster.agentScopeId !== "root") {
+  if (!cluster || oneJob || cluster.nonQuarantinedCount !== training.length) {
+    if (!oneJob && cluster && cluster.agentScopeId !== "root") {
       throw new ReviewError("Only subagents called tools in these runs. habaki checks the main agent's own calls. To protect what a subagent does, record runs that start that agent directly.", "subagent_only");
     }
     const failedIndices: string[] = [];
@@ -1685,10 +1737,11 @@ function infer(training: NormalizedTrace[], held: NormalizedTrace[], config: Hab
         "divergent_cases",
       );
     }
-    const direct = discoverDirectCorrelations(reconciled, config);
+    const requested = requestedRecords(reconciled, config, choices);
+    const direct = withTextMatches(discoverDirectCorrelations(reconciled, config), requested, reconciled, config);
     const found = direct.filter(({ rule }) => (choices.tool ? rule.writeTool === choices.tool : !onlyReads(rule.writeTool, reconciled)) &&
       (!choices.arg || direct.some(d => d.rule.writeTool === rule.writeTool && d.rule.correlatedArgPath === choices.arg)));
-    const matches = withRequestedRecords(found, requestedRecords(reconciled, config, choices), choices, reconciled);
+    const matches = withRequestedRecords(found, requested, choices, reconciled);
     if (matches.length > 0) {
       const candidate = finalizeCandidates(matches, choices, reconciled, config);
       const added = otherArguments(candidate.rule, [], direct, reconciled, config);
@@ -1696,6 +1749,7 @@ function infer(training: NormalizedTrace[], held: NormalizedTrace[], config: Hab
         [...added, ...sameRecordRules(candidate.rule, direct, reconciled, config)]);
       finishRules(contract, candidate.rule, added, training, held.map(plainLists), reconciled, config, choices);
       const { outcome, writePreconditions } = contract.contracts[0]!.hardInvariants;
+      refuseWordForId(contract.contracts[0]!, outcome!, reconciled, choices);
       const rule = writePreconditions.find(rule => rule.requiredReadTool === candidate.read && argumentKey(rule) === argumentKey(candidate.rule)) ?? candidate.rule;
       return { ...candidate, outcome: outcome!, rule, source: rule.correlatedSourcePath ?? candidate.source, contract, contradicted: [] };
     }
@@ -1760,7 +1814,8 @@ function infer(training: NormalizedTrace[], held: NormalizedTrace[], config: Hab
       Boolean(rule.correlatedArgPath && rule.correlatedSourcePath),
   );
   // The analysis ties an argument to the run's input first. The runs themselves show which lookup confirmed it.
-  const direct = discoverDirectCorrelations(reconciled, config);
+  const requested = requestedRecords(reconciled, config, choices);
+  const direct = withTextMatches(discoverDirectCorrelations(reconciled, config), requested, reconciled, config);
   const inputPaths = new Map(direct.map(({ rule }) => [argumentKey(rule), rule.correlatedRootInputPath]));
   const correlatedRules = [
     ...analysed.map(rule => {
@@ -1868,7 +1923,6 @@ function infer(training: NormalizedTrace[], held: NormalizedTrace[], config: Hab
     }
     return varying;
   };
-  const requested = requestedRecords(reconciled, config, choices);
   const copied = requested.length && !byTool.some(rule => choices.tool || roleOf(rule.writeTool, reconciled) === "acts") ? attempt(usable) ?? [] : usable();
   const varying = withRequestedRecords(copied, requested, choices, reconciled);
 
@@ -1884,6 +1938,7 @@ function infer(training: NormalizedTrace[], held: NormalizedTrace[], config: Hab
     }),
     ...added,
   ];
+  if (hardInvariants.writePreconditions.some(rule => rule.inText)) contract.schemaVersion = 3;
   if (!isAnalysed) {
     const taken = new Set(hardInvariants.writePreconditions.map(ruleKey));
     hardInvariants.writePreconditions.push(...sameRecordRules(candidate.rule, direct, reconciled, config).filter(rule => !taken.has(ruleKey(rule))));
@@ -1894,6 +1949,7 @@ function infer(training: NormalizedTrace[], held: NormalizedTrace[], config: Hab
   const contradicted = dropContradictedRules(contract, training, reconciled, rule, config);
   finishRules(contract, rule, added, training, held.map(plainLists), reconciled, config, choices);
   const { outcome = candidate.outcome } = hardInvariants;
+  refuseWordForId(contract.contracts[0]!, outcome, reconciled, choices);
   return { ...candidate, outcome, rule, read: rule.requiredReadTool, source: rule.correlatedSourcePath ?? candidate.source, contract, contradicted };
 }
 
@@ -1961,6 +2017,11 @@ function finishRules(
   noteRepeatedValues(contract, reconciled);
   dropUnfitRules(file, [...added, ...fromInput], training, held, config);
   learnItems(file, reconciled, training, held, config);
+  const everyRun = [...reconciled, ...reconcileTrainingTraces(held, config)];
+  contract.hardInvariants.writePreconditions = contract.hardInvariants.writePreconditions.filter(rule =>
+    !isListRule(rule) || rule.inText || rule.sameItem?.length || rule.correlatedRootInputPath || namesRecord(rule) ||
+    argumentKey(rule) === argumentKey(reviewed) || contract.hardInvariants.writePreconditions.some(other => other.sameItem?.some(tied => tied.argPath === rule.correlatedArgPath) && other.writeTool === rule.writeTool) ||
+    !mayBeChance(copiesOf(everyRun, rule.writeTool, rule.requiredReadTool), rule.correlatedArgPath!, rule.correlatedSourcePath!));
   const preparing = preparingSteps(contract, findPreparers(reviewed.writeTool, reconciled), reconciled, reconcileTrainingTraces(held, config));
   if (preparing.length) contract.hardInvariants.preparingSteps = preparing;
   const waits = learnWaits(contract, [...reconciled, ...reconcileTrainingTraces(held, config)]);
@@ -2015,16 +2076,21 @@ function useOpenedRecords(
   const reconciled = reconcileTrainingTraces(runs, config);
   const move = (readsBefore: typeof latestReadOnly, outcome = invariants.outcome) => {
     // A tool that was asked for this ID opened the record, also when it replies with a list of rows.
-    const found = correlationsWith(reconciled, config, readsBefore).filter(({ rule, writes }) => mayBeLookup(rule.requiredReadTool, config) &&
+    const fields = correlationsWith(reconciled, config, readsBefore);
+    // An ID that the list has only in a text may be in the text of the opened record as well.
+    const texts = !invariants.writePreconditions.some(rule => rule.inText) ? [] : correlationsWith(reconciled, config, readsBefore, true)
+      .filter(({ rule }) => !fields.some(field => argumentKey(field.rule) === argumentKey(rule)));
+    const found = [...fields, ...texts].filter(({ rule, writes }) => mayBeLookup(rule.requiredReadTool, config) &&
       (!isListRule(rule) || reconciled.every((run, i) =>
         readsBefore(writes[i]!, run.steps.filter(s => s.agentScopeId === "root" && s.canonicalToolKey === rule.requiredReadTool))
           .some(read => repeatsRequest(read, extractStepArgValue(writes[i]!, rule.correlatedArgPath!))))));
     let [current, moved] = [invariants.writePreconditions, reviewed];
     for (const rule of current.filter(isListRule)) {
       const opened = found.filter(d => d.rule.writeTool === rule.writeTool && d.rule.correlatedArgPath === rule.correlatedArgPath);
-      if (!opened.length || opened.some(d => d.rule.requiredReadTool === rule.requiredReadTool)) continue;
+      if (!opened.length || (!rule.inText && opened.every(d => d.rule.inText)) || opened.some(d => d.rule.requiredReadTool === rule.requiredReadTool)) continue;
       const { correlatedRootInputPath: _, ...source } = chooseLookup(opened, reconciled, config).rule;
-      const better = { ...rule, ...source };
+      const { inText: _text, ...kept } = rule;
+      const better = { ...kept, ...source };
       const next = current.some(r => ruleKey(r) === ruleKey(better)) ? current.filter(r => r !== rule) : current.map(r => r === rule ? better : r);
       if (problems(next, outcome) > problems(current, outcome)) continue;
       current = next;
@@ -2073,7 +2139,7 @@ function copyFromLatestReply(
       const latest = steps.slice(0, Math.max(at, 0)).filter(s => s.canonicalToolKey === rule.requiredReadTool && !s.isError).at(-1);
       if (!latest || latest.ioTruncated) return rule;
       const sent = extractStepArgValue(steps[at]!, rule.correlatedArgPath);
-      const paths = flattenObjectLeaves(latest.output, [], 6).filter(leaf => isSameValue(leaf.value, sent, [rule.correlatedArgPath, fieldOf(leaf)]))
+      const paths = flattenObjectLeaves(latest.output).filter(leaf => isSameValue(leaf.value, sent, [rule.correlatedArgPath, fieldOf(leaf)]))
         .map(leaf => normalizeWildcardPath(leaf.pathSegments, privacy)).filter((path): path is string => path !== null);
       common = common ? common.filter(path => paths.includes(path)) : [...new Set(paths)];
     }
@@ -2099,6 +2165,16 @@ export function uncoveredTools(contract: WorkflowContract): string[] {
   for (const { tool } of contract.hardInvariants.waits ?? []) needed.add(tool);
   return Object.values(contract.tools).filter(t => t.canonicalToolKey !== outcome.canonicalToolKey && !needed.has(t.canonicalToolKey) &&
     t.sideEffect !== "read_only" && !isLookupName(t.canonicalToolKey) && !isStatusCheckName(t.canonicalToolKey)).map(t => t.canonicalToolKey);
+}
+
+/** Names the steps that some good runs took and others didn't. One of those runs may have forgotten it. */
+function describeRunsThatDiffer(contract: WorkflowContract, runs: NormalizedTrace[]): string[] {
+  const some = uncoveredTools(contract)
+    .map(tool => ({ tool, count: runs.filter(run => run.steps.some(step => step.agentScopeId === "root" && step.canonicalToolKey === tool)).length }))
+    .filter(({ count }) => count > 0 && count < runs.length).sort((a, b) => b.count - a.count);
+  if (!some.length) return [];
+  const names = some.slice(0, 4).map(({ tool, count }) => `${tool} in ${count}`).join(", ") + (some.length > 4 ? ` and ${some.length - 4} more` : "");
+  return [`Steps that only some of the ${runs.length} good runs took: ${names}. If the other runs left ${some.length === 1 ? "it" : "one"} out by mistake, take them out and learn the rule again.`];
 }
 
 /** Tools that a good run called several times with the same input, unless the name says that they change something. */
@@ -2144,7 +2220,7 @@ function noteRepeatedValues(contract: WorkflowContract, training: NormalizedTrac
       const sent = write && extractStepArgValue(write, arg);
       if (!write || sent == null) return [];
       const reads = precedingGoodReads(write, steps.filter(s => s.canonicalToolKey === read))
-        .filter(step => evaluateSanitizedJsonPath(step.output, source).values.some(value => isSameValue(value, sent, [arg, source])));
+        .filter(step => sourceValues(step.output, rule, sent).some(value => isSameValue(value, sent, [arg, source])));
       if (reads.length && reads.every(step => repeatsWithError(write, step, [rule]))) rule.allowErrorReply = true;
       const found = reads.map(step => valueSource(trace, write, step, sent));
       if (found.length && !found.includes("reply")) workedOut ||= isWorkedOut(sent, isId);
@@ -2166,7 +2242,7 @@ export function describeMatchLimits(contract: WorkflowContract, training: Normal
   const reconciled = reconcileTrainingTraces(training, config);
   const repeated = noteRepeatedValues(contract, reconciled);
   const noteOf = (rule: WritePreconditionRule) => repeated.find(r => r.arg === rule.correlatedArgPath && r.read === rule.requiredReadTool);
-  const isList = (rule: WritePreconditionRule) => rule.correlatedSourcePath!.includes("[*]");
+  const isList = isFromMany;
   const lines: string[] = [];
   const known = new Map<string, Set<string>>();
   for (const rule of rules) {
@@ -2189,7 +2265,9 @@ export function describeMatchLimits(contract: WorkflowContract, training: Normal
       else known.set(read, (known.get(read) ?? new Set()).add(arg));
     } else if (isList(rule)) {
       const opener = openedWith(rule, reconciled, config);
-      lines.push(`Which result was picked: any item in the list from ${read} passes, even if the agent chose the wrong one` +
+      if (rule.inText) lines.push(`Which ID in the text: any ID in the text from ${read} passes as "${arg}", also one of another kind, such as a conversation instead of a message, and so does any number if the ID is one` +
+        (opener ? `, or one that the agent didn't ${opener.reads ? "open with" : "give to"} ${opener.tool}` : "") + `. To check that, have ${read} return the "${arg}" as a field of its own.`);
+      else lines.push(`Which result was picked: any item in the list from ${read} passes, even if the agent chose the wrong one` +
         (opener ? ` or ${opener.reads ? "opened another one with" : "gave another one to"} ${opener.tool}.` : ".") +
         (opener?.unclear ? ` habaki can't tell whether ${opener.tool} only reads. If it does, mark it as read-only in your config and learn the rule again. The action then has to be on the same record.` : ""));
     }
@@ -2223,7 +2301,8 @@ export function describeMatchLimits(contract: WorkflowContract, training: Normal
   }
   // The source of an ID is only looked for in the action itself, so say when another action's match proves little.
   const others = sourcedRules(writePreconditions.filter(p => p.writeTool !== outcome.canonicalToolKey && !isLookupName(p.writeTool)));
-  for (const { writeTool, requiredReadTool: read, correlatedArgPath: arg, correlatedSourcePath: source } of others) {
+  for (const rule of others) {
+    const { writeTool, requiredReadTool: read, correlatedArgPath: arg, correlatedSourcePath: source } = rule;
     if (others.some(r => r.writeTool === writeTool && r.correlatedArgPath === arg && r.correlatedRootInputPath)) continue;
     const onlyRepeated = reconciled.some(trace => {
       const steps = trace.steps.filter(s => s.agentScopeId === "root");
@@ -2231,7 +2310,7 @@ export function describeMatchLimits(contract: WorkflowContract, training: Normal
       const sent = write && extractStepArgValue(write, arg!);
       if (!write || sent == null) return false;
       const found = precedingGoodReads(write, steps.filter(s => s.canonicalToolKey === read))
-        .filter(step => evaluateSanitizedJsonPath(step.output, source!).values.some(value => isSameValue(value, sent, [arg, source])))
+        .filter(step => sourceValues(step.output, rule, sent).some(value => isSameValue(value, sent, [arg, source])))
         .map(step => valueSource(trace, write, step, sent));
       return found.length > 0 && !found.includes("reply");
     });
@@ -2240,6 +2319,7 @@ export function describeMatchLimits(contract: WorkflowContract, training: Normal
   const heldBack = held.length ? reconcileTrainingTraces(held, config) : [];
   return [...new Set([
     ...describeStepReplies(contract, reconciled),
+    ...describeRunsThatDiffer(contract, [...reconciled, ...heldBack]),
     ...describeUncheckedArguments(contract, reconciled, heldBack),
     ...describeShownLimits([...reconciled, ...heldBack], outcome, pathNames(new ScanPrivacySession())),
     ...lines,
@@ -2250,7 +2330,7 @@ export function describeMatchLimits(contract: WorkflowContract, training: Normal
 function listArguments(calls: NormalizedStep[], privacy: ScanPrivacySession, kind: "differs" | "same" = "differs"): string[] {
   const lists = calls.map(call => {
     const found = new Map<string, unknown[]>();
-    for (const { pathSegments, value } of call.input ? flattenObjectLeaves(call.input, [], 6) : []) {
+    for (const { pathSegments, value } of call.input ? flattenObjectLeaves(call.input) : []) {
       const at = pathSegments.findIndex(segment => segment.startsWith("["));
       if (at < 1) continue;
       const path = privacy.sanitizeJsonPath(pathSegments.slice(0, at)).replace(/^\$\.?/, "");
@@ -2284,7 +2364,7 @@ function partialMatch(tool: string, arg: string, calls: NormalizedStep[], runs: 
     const places: Array<[string, unknown]> = [["the run's input at", run.rootInput], ...precedingGoodReads(calls[i]!, run.steps.filter(s =>
       s.agentScopeId === "root" && s.canonicalToolKey !== tool)).map((read): [string, unknown] => [read.canonicalToolKey, read.output])];
     for (const [place, data] of places) {
-      for (const leaf of data == null ? [] : flattenObjectLeaves(data, [], 6)) {
+      for (const leaf of data == null ? [] : flattenObjectLeaves(data)) {
         const compared = compareValues(leaf.value, sent, [arg, fieldOf(leaf)]);
         if (compared.result === "different") continue;
         const path = normalizeWildcardPath(leaf.pathSegments, privacy);
@@ -2321,6 +2401,58 @@ function writtenAnotherWay(runs: NormalizedTrace[], choices: Choices): PartialMa
   return undefined;
 }
 
+const NOTHING_SENT = "nothing that the action sends comes from a lookup";
+
+/** One word such as "billing" or "in_progress", as a category, a status or a queue has. */
+export const isPlainWord = (value: unknown): boolean => typeof value === "string" && /^[\p{L}_-]{1,32}$/u.test(value.trim());
+
+/** Letters and digits with - _ : / or #, so not a price, a file name, an address or a time span such as 72h. */
+const looksLikeId = (value: unknown): boolean => isTextId(value, false) && /^[\p{L}\p{N}_:/#-]+$/u.test(String(value)) && !/^\d+\p{L}{1,3}\d*$/u.test(String(value));
+
+/**
+ * The action sends an ID that nothing earlier shows, and all that a lookup returned is a word such as "billing". A rule
+ * about that word would look like a check of the right record and pass on any other. Only a person can want that rule.
+ */
+function refuseWordForId(contract: WorkflowContract, outcome: OutcomeRule, runs: NormalizedTrace[], choices: Choices): void {
+  const { canonicalToolKey: tool, requiredArgPath } = outcome;
+  const { writePreconditions, stepReplies = [] } = contract.hardInvariants;
+  const calls = actionCalls(runs, tool);
+  const rule = writePreconditions.find(p => p.writeTool === tool && p.correlatedArgPath === requiredArgPath);
+  if (choices.arg || !calls || !rule || namesRecord(rule) || !calls.every(call => isPlainWord(extractStepArgValue(call, requiredArgPath)))) return;
+  const checked = new Set([...writePreconditions.filter(p => p.writeTool === tool).map(p => p.correlatedArgPath), ...stepReplies.flatMap(({ sends = [] }) => sends.map(({ argPath }) => argPath))]);
+  const leaf = requiredArgPath.split(".").at(-1)!;
+  const subject = subjectWords(tool, calls[0]!.mcpServer);
+  const namesTarget = /^name$/i.test(leaf) || [...subjectWords(leaf)].some(word => subject.has(word));
+  const lost = argumentPaths(calls[0]!, new ScanPrivacySession()).find(arg => {
+    const values = calls.map(call => extractStepArgValue(call, arg));
+    // archive_repo({"name": "api", "change": "CHG-12"}) acts on the repo, so its name is no category.
+    if (namesTarget && !isIdField(arg)) return false;
+    return !checked.has(arg) && !RANDOM_KEY_RE.test(arg) && !TIMESTAMP_RE.test(arg) && values.every(isCorrelatableScalar) && countDistinct(values, [arg]) > 1 &&
+      (isIdField(arg) || (new Set(values).size === values.length && values.every(looksLikeId)));
+  });
+  if (lost === undefined) return;
+  const found = explainNoMatch(runs, { ...choices, tool, arg: lost });
+  // Without a trace of the ID, that text says that nothing at all matched, which isn't so here: the word did.
+  const reason = found?.advice?.finding === NOTHING_SENT ? undefined : found;
+  throw new ReviewError(
+    "habaki found no source for an ID that the action sends. What it could match is only a word, such as a category, so a run that acts on the wrong record would pass. " +
+      `${reason ? `About the ID: ${reason.message}` : "The ID isn't in the same field of an earlier reply in every run."} If that word is what you want to check, name its argument with --required-arg.`,
+    "id_not_matched").withAdvice("the action's ID can't be matched, only a word such as a category",
+    reason?.advice?.action ?? "Have a lookup return the ID under the same field name in every run, for example ticket_id. Then record the runs again.");
+}
+
+const ONE_RULE_EACH = "Tag each run with its job and make one rule for each job with --selector-tag.";
+
+/** One call says "create" and another "update", and they don't send the same fields. */
+const doesSeveralJobs = (calls: NormalizedStep[]): boolean => {
+  const sent = calls.map(call => argumentPaths(call, new ScanPrivacySession()));
+  return new Set(sent.map(args => [...args].sort().join("\n"))).size > 1 &&
+    sent[0]!.some(arg => JOB_RE.test(arg) && new Set(calls.map(call => extractStepArgValue(call, arg))).size > 1 && calls.every(call => isPlainWord(extractStepArgValue(call, arg))));
+};
+
+/** An argument that says which of several jobs a tool should do. */
+const JOB_RE = /(?:^|[._])(?:action|operation|op|mode|method|command|verb)$/i;
+
 /** Random on purpose, so a value that nothing in the run shows is right. */
 const RANDOM_KEY_RE = /idempot|nonce|dedup|uuid|(?:^|[._])(?:client|request|trace|correlation|transaction)_?(?:token|id)$/i;
 const TIMESTAMP_RE = /(?:^|[._])(?:timestamp|time|\w*_at)$/i;
@@ -2337,7 +2469,12 @@ function describeUncheckedArguments(contract: WorkflowContract, recorded: Normal
   const { outcome, writePreconditions, preparingSteps: steps = [] } = contract.hardInvariants;
   const action = outcome!.canonicalToolKey;
   const privacy = new ScanPrivacySession();
-  type Unchecked = Record<"noSource" | "workedOut" | "differs" | "constant" | "fixable" | "unheld" | "inList", string[]>;
+  type Unchecked = Record<"noSource" | "workedOut" | "differs" | "constant" | "fixable" | "unheld" | "inList" | "chosen" | "byChance", string[]>;
+  const inListByChance = (tool: string, arg: string): boolean => !isIdField(arg) &&
+    [...new Set(everyRun.flatMap(run => run.steps.map(step => step.canonicalToolKey)))].filter(read => read !== tool).some(read => {
+      const copies = copiesOf(everyRun, tool, read);
+      return listPathsOf(copies, arg).some(path => mayBeChance(copies, arg, path));
+    });
   const uncheckedIn = (tool: string, calls: NormalizedStep[]): Unchecked => {
     const checked = new Set([
       ...writePreconditions.filter(p => p.writeTool === tool).map(p => p.correlatedArgPath),
@@ -2346,7 +2483,7 @@ function describeUncheckedArguments(contract: WorkflowContract, recorded: Normal
       ...(tool === action ? [outcome!.requiredArgPath, ...(outcome!.fixedArguments ?? []).map(({ argPath }) => argPath)] : []),
     ]);
     const everyCall = actionCalls(everyRun, tool);
-    const found: Unchecked = { noSource: [], workedOut: [], differs: [], constant: [], fixable: [], unheld: tool === action ? listArguments(everyCall ?? [], privacy, "same").filter(arg => !checked.has(arg)) : [], inList: listArguments(calls, privacy) };
+    const found: Unchecked = { noSource: [], workedOut: [], differs: [], constant: [], fixable: [], chosen: [], byChance: [], unheld: tool === action ? listArguments(everyCall ?? [], privacy, "same").filter(arg => !checked.has(arg)) : [], inList: listArguments(calls, privacy) };
     for (const arg of argumentPaths(calls[0]!, privacy)) {
       if (checked.has(arg)) continue;
       const values = calls.map(call => extractStepArgValue(call, arg));
@@ -2363,11 +2500,13 @@ function describeUncheckedArguments(contract: WorkflowContract, recorded: Normal
       const inSentence = values.every((value, i) => !/\s/.test(String(value).trim()) && /\p{N}/u.test(String(value)) && holdsValue(runs[i]!.rootInput, value));
       const some = varies && everyCall ? partialMatch(tool, arg, everyCall, everyRun, privacy) : undefined;
       if (some) partial.push(describePartialMatch(tool, arg, some, everyRun.length));
+      else if (varies && inListByChance(tool, arg)) found.byChance.push(arg);
       else if (copied) found[varies ? "differs" : "constant"].push(arg);
       else if (!varies) { if (held?.isSame) found.unheld.push(arg); }
       else if (RANDOM_KEY_RE.test(arg)) continue;
       else if (isIdField(arg) || (inSentence && !isNumber)) found.noSource.push(arg);
       else if (isNumber && !TIMESTAMP_RE.test(arg)) found.workedOut.push(arg);
+      else if (values.every(isPlainWord)) found.chosen.push(arg);
     }
     return found;
   };
@@ -2385,8 +2524,9 @@ function describeUncheckedArguments(contract: WorkflowContract, recorded: Normal
     const count = parts.reduce((sum, list) => sum + list[kind].length, 0);
     return count ? { names: and(parts.map(list => `${and(list[kind].map(name => `"${name}"`))} in ${list.tool}`)), it: count === 1 ? "it" : "them", one: count === 1 } : undefined;
   };
-  const [noSource, workedOut, differs, constant, fixable, unheld, inList] = [all("noSource"), all("workedOut"), all("differs"), all("constant"), all("fixable"), all("unheld"), all("inList")];
+  const [noSource, workedOut, differs, constant, fixable, unheld, inList, chosen, byChance] = [all("noSource"), all("workedOut"), all("differs"), all("constant"), all("fixable"), all("unheld"), all("inList"), all("chosen"), all("byChance")];
   const fixedNames = lists.flatMap(list => list.fixable);
+  const jobs = lists.filter(list => list.tool === action).flatMap(list => [...list.fixable, ...list.unheld, ...list.constant]).filter(arg => JOB_RE.test(arg));
   const unclear = preparers.filter(({ role }) => role === "unclear");
   const unusable = actions ? unusableNames(actions, privacy) : 0;
   return [
@@ -2394,12 +2534,17 @@ function describeUncheckedArguments(contract: WorkflowContract, recorded: Normal
     ...(noSource ? [`A wrong ${noSource.names}: no lookup returned ${noSource.it} and no field of the run's input holds ${noSource.it}, so any value passes. ` +
       `To check ${noSource.one ? "it, add it" : "them, add them"} to the input ${noSource.one ? "as a field of its own" : "as fields of their own"}, or have a lookup return ${noSource.it}, and learn the rule again.`] : []),
     ...(workedOut ? [`A wrong ${workedOut.names}: the good runs don't show the same number anywhere before, so any value passes.`] : []),
+    ...(chosen ? [`A wrong ${chosen.names}: the agent picked the word${chosen.one ? "" : "s"} itself, and nothing earlier in the good runs shows ${chosen.it}, so any value passes.`] : []),
+    ...(byChance ? [`A wrong ${byChance.names}: every good run sent something that was in a lookup's list, but the lists of other runs had it too, so that may be chance, and any value passes. ` +
+      `If ${byChance.one ? "it has" : "they have"} to be in the list, name ${byChance.one ? "it" : "one of them"} with --required-arg.`] : []),
     ...(differs ? [`A wrong ${differs.names}: every good run copied ${differs.it} from the run's input or an earlier reply, but a correct run may differ there, so any value passes.`] : []),
     ...(fixable ? [`Another ${fixable.names}: every good run sent the same one, so any value passes. If no other can be right, add --fixed-arg ${fixedNames.join(",")}. ` +
       "The rule then holds the value. If it should follow the input or a lookup, add good runs where it differs."] : []),
     ...(unheld ? [`Another ${unheld.names}: every good run sent the same one, so any value passes. A rule can't hold ${unheld.it}, because it takes only true, false, a short number or one word that isn't private. Keep your own test for ${unheld.it}.`] : []),
     ...(unusable ? [`${unusable === 1 ? "One field" : `${unusable} fields`} of ${action} whose name habaki can't use, such as one with a hyphen or a space: any value passes.`] : []),
     ...(constant ? [`Another ${constant.names}: every good run sent the same one, so any value passes. To check it, add good runs where it differs.`] : []),
+    ...(jobs.length ? [`Runs in which ${action} does another job: "${jobs[0]}" was the same in every good run. A run that sends another value there and leaves out "${outcome!.requiredArgPath}" fails, even if it was right. ` +
+      "If the tool has several jobs, such as creating and updating, tag each run with its job and make one rule for each job with --selector-tag."] : []),
     ...(inList ? [`What is inside ${inList.names}: habaki doesn't compare the entries of a list, so a wrong amount or product there passes.`] : []),
     ...describeRepeatedPreparers(preparers, contract),
     ...(unclear.length ? [`What ${and(unclear.map(({ tool }) => tool))} was given: habaki can't tell from the name whether it makes a record or only reads, so a wrong customer or amount there passes. ` +
@@ -2504,7 +2649,7 @@ function dropContradictedRules(
     const write = steps.find(s => s.canonicalToolKey === rule.writeTool)!;
     const sent = extractStepArgValue(write, rule.correlatedArgPath!);
     return sent != null && steps.slice(0, steps.indexOf(write)).some(s => s.canonicalToolKey === rule.requiredReadTool && isGoodRead(s) &&
-      evaluateSanitizedJsonPath(s.output, rule.correlatedSourcePath!).values.some(value => isSameValue(value, sent, [rule.correlatedArgPath, rule.correlatedSourcePath])));
+      sourceValues(s.output, rule, sent).some(value => isSameValue(value, sent, [rule.correlatedArgPath, rule.correlatedSourcePath])));
   });
   return [...dropped].filter(([rule]) => !fromEarlierCall(rule)).map(([rule, runs]) =>
     `${rule.writeTool} "${rule.correlatedArgPath}" doesn't match ${rule.requiredReadTool} ${rule.correlatedSourcePath} in ${runs} of ${training.length} training runs`);
@@ -2543,7 +2688,8 @@ function verifyHint(label: string, reasons: Set<string>, hasSelectorTags: boolea
   }
   if (reasons.has("outcome_argument_missing")) {
     return " In some of these runs the action gets no value where the others have the ID, or a list with several entries. habaki can check one value per call. " +
-      "Leave those runs out, or name another argument that the lookup returns with --required-arg.";
+      "Leave those runs out, or name another argument that the lookup returns with --required-arg. " +
+      "If the tool does two jobs, such as creating and updating, tag each run with its job and make one rule for each job with --selector-tag.";
   }
   if (reasons.has("outcome_missing") && !hasSelectorTags) {
     return " At least one run never took the action. If that was right, have your test tag every run with what should happen, and pass the tags with --selector-tag and --forbid-tag. If not, take the run out.";
@@ -2680,8 +2826,23 @@ export function reviewWorkflow(
     const explained = error instanceof ReviewError ? explainSkippedAction(error, train, held, config, choices) : error;
     // A rule learned from the runs that acted isn't on offer yet, so its preview would only confuse.
     if (!(explained instanceof ReviewError) || explained.code !== "skipped_action") flush();
+    if (explained instanceof ReviewError) explained.message += describeLooseCalls([...train, ...(held ?? [])]);
     throw explained;
   }
+}
+
+/**
+ * A tracing setup that loses its context, for example in a thread, stores every call of a run as a trace of its own.
+ * Then one call looks like a run that did nothing else. This only explains a refusal. It never leaves a run out.
+ */
+function describeLooseCalls(runs: NormalizedTrace[]): string {
+  const single = runs.filter(({ steps }) => steps.length === 1 && !steps[0]!.parentSpanId);
+  const loose = single.length;
+  // Some formats never say what a call belongs to. A trace that has the name of its only call is a call by itself.
+  if (!runs.some(({ steps }) => steps.some(step => step.parentSpanId)) && !single.some(({ name, steps }) => name === steps[0]!.rawToolName)) return "";
+  if (!loose) return "";
+  return ` ${loose} of the ${plural(runs.length, "run")} ${loose === 1 ? "is a single tool call" : "are single tool calls"} with nothing around ${loose === 1 ? "it" : "them"}. ` +
+    "That happens when a tracing setup stores one run in pieces. docs/troubleshooting.md says what to do.";
 }
 
 /** The errors that a run without the action can cause. Any other error has its own, more exact advice. */
@@ -2913,6 +3074,22 @@ export function describeFlagged(flagged: FlaggedCall[]): string[] {
 }
 
 /** The review itself. Errors from here don't yet say whether runs without the action are the only problem. */
+/** What a recording that keeps only the start of long texts can look like. */
+const MAY_BE_CUT: ReadonlySet<ReviewCode> = new Set(["overlapping_cases", "evidence_missing", "id_not_matched", "no_correlation", "root_input_only", "root_input_and_read", "list_selection", "mixed_workflows", "inconsistent_workflow"]);
+
+/** If the recording was cut short, says that first. The other reason may only be what the cut left behind. */
+function orCutTexts<T>(runs: NormalizedTrace[], run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (!(error instanceof ReviewError) || !MAY_BE_CUT.has(error.code)) throw error;
+    const cut = findCutTexts(runs);
+    if (!cut) throw error;
+    throw new ReviewError(`${describeCutTexts(cut)}${error.code === "evidence_missing" ? "" : ` With the texts as they are, habaki stops at this: ${error.message}`}`, "evidence_missing")
+      .withAdvice("the recording has long texts that were cut short", "Turn off the length limit or the preview mode in your tracing setup, then record the runs again.");
+  }
+}
+
 export function reviewRuns(
   train: NormalizedTrace[],
   held: NormalizedTrace[] | undefined,
@@ -2946,9 +3123,10 @@ export function reviewRuns(
       "too_few_cases",
     );
   }
-  assertIndependent([...train, ...(held ?? [])]);
+  const everyRun = [...train, ...(held ?? [])];
+  orCutTexts(everyRun, () => assertIndependent(everyRun));
   training = dropRefusedWrites(training, config, choices);
-  const { outcome, read, source, rootInputPath, distinct, contract, contradicted } = infer(training, dropRefusedWrites(holdout, config, choices), config, choices);
+  const { outcome, read, source, rootInputPath, distinct, contract, contradicted } = orCutTexts(training, () => infer(training, dropRefusedWrites(holdout, config, choices), config, choices));
   const hasSelectorTags = Boolean(choices.selectorTags?.length);
   const repeated = noteRepeatedValues(contract.contracts[0]!, reconcileTrainingTraces(training, config))
     .find(value => value.arg === outcome.requiredArgPath && value.read === read);
@@ -2971,6 +3149,8 @@ export function reviewRuns(
       : "";
   const sourceSummary = source === undefined
     ? `root input ${rootInputPath} and to what ${read} was asked for`
+    : contract.contracts[0]!.hardInvariants.writePreconditions.some(rule => rule.inText && rule.writeTool === tool && rule.correlatedArgPath === arg)
+    ? `the text of earlier ${read} ${source}`
     : source.includes("[*]")
     ? `an element of earlier ${read} ${source}`
     : rootInputPath
@@ -3062,23 +3242,24 @@ export function reviewRuns(
   log("  ✓ Synthetic omission caught (outcome_missing)");
 
   // Prove the contract also catches wrong-ID and duplicate-write bugs on copies of the user's own runs.
+  // Everything beside the value stays as it was, or the run would fail for another reason than the wrong ID.
   const setNestedArg = (obj: Record<string, unknown>, dotPath: string, val: unknown): Record<string, unknown> => {
     const segs = dotPath.split(".").filter(Boolean);
-    if (segs.length <= 1) return { ...obj, [dotPath]: val };
     const [head, ...rest] = segs;
-    const child = obj[head!];
-    const nextChild = child && typeof child === "object" && !Array.isArray(child)
-      ? setNestedArg(child as Record<string, unknown>, rest.join("."), val)
-      : { [rest.join(".")]: val };
-    return { ...obj, [head!]: nextChild };
+    // A list with one entry reads as that entry.
+    const set = (child: unknown): unknown => Array.isArray(child) && child.length === 1 ? [set(child[0])]
+      : !rest.length ? val
+      : setNestedArg(child && typeof child === "object" && !Array.isArray(child) ? child as Record<string, unknown> : {}, rest.join("."), val);
+    return { ...obj, [head!]: set(obj[head!]) };
   };
   // A value that the example run looked up itself isn't a wrong ID from another run.
-  const lookedUp = example.steps.filter(s => s.canonicalToolKey === read).flatMap(s => flattenObjectLeaves(s.output, [], 6).map(leaf => leaf.value));
+  const lookedUp = example.steps.filter(s => s.canonicalToolKey === read).flatMap(s => flattenObjectLeaves(s.output).map(leaf => leaf.value));
+  const isInText = Boolean(contract.contracts[0]!.hardInvariants.writePreconditions.find(rule => rule.writeTool === tool && rule.requiredReadTool === read && rule.correlatedArgPath === arg)?.inText);
   const writeStep0 = example.steps.find(s => s.agentScopeId === "root" && s.canonicalToolKey === tool);
   if (writeStep0) {
     const otherWrite = training.slice(1)
       .map(t => t.steps.find(s => s.agentScopeId === "root" && s.canonicalToolKey === tool))
-      .find(w => w && [extractStepArgValue(writeStep0, arg), ...lookedUp].every(value => compareValues(value, extractStepArgValue(w, arg), [arg, source]).result === "different"));
+      .find(w => w && !(isInText && lookedUp.some(text => holdsValue(text, extractStepArgValue(w, arg)))) && [extractStepArgValue(writeStep0, arg), ...lookedUp].every(value => compareValues(value, extractStepArgValue(w, arg), [arg, source]).result === "different"));
     if (otherWrite && writeStep0.input && otherWrite.input) {
       const otherVal = extractStepArgValue(otherWrite, arg);
       if (otherVal !== undefined) {

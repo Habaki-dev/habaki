@@ -36,7 +36,7 @@ export function requestOf(step: NormalizedStep): string | undefined {
 
 const nameOf = ({ pathSegments }: LeafEntry): string => plainKey(pathSegments.filter(s => !s.startsWith("[")).at(-1) ?? "");
 const inList = ({ pathSegments }: LeafEntry): boolean => pathSegments.some(s => s.startsWith("["));
-const leavesOf = (output: unknown): LeafEntry[] => flattenObjectLeaves(output, [], 6);
+const leavesOf = (output: unknown): LeafEntry[] => flattenObjectLeaves(output);
 
 /** The reply without what a clock or a counter changes in it. That a time was filled in still counts. */
 const stateIn = (output: unknown): string => canonicalJson(leavesOf(output).map(leaf => {

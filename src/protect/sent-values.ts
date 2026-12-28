@@ -72,7 +72,7 @@ interface Repeated {
 function findRepeated(calls: GoodCall[], outcome: OutcomeRule, { toPath, toArg }: Paths): Repeated {
   const result: Repeated = { always: [], sometimes: [] };
   const [first] = calls;
-  const single = (value: unknown, name: (segments: string[]) => string | null) => [...new Set(flattenObjectLeaves(value, [], 6)
+  const single = (value: unknown, name: (segments: string[]) => string | null) => [...new Set(flattenObjectLeaves(value)
     .filter(leaf => leaf.pathSegments.length && !leaf.pathSegments.some(segment => segment.startsWith("[")))
     .flatMap(leaf => name(leaf.pathSegments) ?? []))];
   const args = single(first!.write.input, toArg).filter(arg => arg !== outcome.requiredArgPath && arg !== outcome.successArg);
@@ -144,7 +144,7 @@ export function fixedValue(runs: NormalizedTrace[], outcome: OutcomeRule, arg: s
 
 /** How many arguments have a name that can't stand in a rule or in the preview, such as "custom-field" or "Status Name". */
 export function unusableNames(calls: NormalizedStep[], privacy: ScanPrivacySession): number {
-  return Math.max(0, ...calls.map(({ input }) => new Set(flattenObjectLeaves(input, [], 6)
+  return Math.max(0, ...calls.map(({ input }) => new Set(flattenObjectLeaves(input)
     .map(({ pathSegments }) => pathSegments.some(segment => segment.startsWith("[")) ? pathSegments.slice(0, pathSegments.findIndex(segment => segment.startsWith("["))) : pathSegments)
     .filter(segments => segments.length && !isSafeStaticJsonPath(privacy.sanitizeJsonPath(segments).replace(/^\$\.?/, ""), privacy, { allowWildcard: false, requireDollar: false }))
     .map(segments => JSON.stringify(segments))).size));

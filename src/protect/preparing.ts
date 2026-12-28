@@ -32,7 +32,7 @@ function roleOf({ canonicalToolKey, mcpServer, policy: { sideEffect, verified } 
 /** Where a call's reply has a value that is new in this run and that one of the later calls sends. */
 function newValues(call: NormalizedStep, earlier: NormalizedStep[], later: NormalizedStep[], run: NormalizedTrace, privacy: ScanPrivacySession): Map<string, unknown> {
   const found = new Map<string, unknown>();
-  for (const { value, pathSegments } of flattenObjectLeaves(call.output, [], 6)) {
+  for (const { value, pathSegments } of flattenObjectLeaves(call.output)) {
     if (!isCorrelatableScalar(value) || !later.some(step => holds(step.input, value))) continue;
     if (holds(call.input, value) || holds(run.rootInput, value) || earlier.some(step => holds(step.output, value))) continue;
     const path = normalizeWildcardPath(pathSegments, privacy);

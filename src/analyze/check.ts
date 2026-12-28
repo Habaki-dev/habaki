@@ -10,7 +10,7 @@ import { parseTimestampNs } from "../ingest/normalizer.js";
 import { asksForApproval, detectEmpiricalNativePrefixes, isLookupName, preparingRole, readsByName, normalizeObservedToolName, toolRole } from "../ingest/tool-names.js";
 import { checkPreparingStep, hasPrepared, uncheckedMaker } from "./preparing-steps.js";
 import { callsBehindIds, checkStepReplies, isLostReply, refusedBefore, STOPPED_AFTER_NO, unreadRefusal, wasTurnedDown } from "./step-replies.js";
-import { BehavioralContractFileSchema, describeSuccess, isInputRule, preparingTools, SAFE_SUCCESS_STRING_RE, type InputRule, type WaitRule } from "../ir/contract.js";
+import { BehavioralContractFileSchema, describeSuccess, isFromMany, isInputRule, preparingTools, SAFE_SUCCESS_STRING_RE, type InputRule, type WaitRule } from "../ir/contract.js";
 import type {
   BehavioralContractFile,
   CheckCaseDetail,
@@ -42,7 +42,7 @@ import { runEmpiricalSecurityAudit } from "./security.js";
 import { acceptedCallsOf, acceptedKindOf, describeAcceptedCalls, describeDanger, isAcceptedCall } from "./accepted-calls.js";
 import type { SecurityFindingKind } from "../ir/workflow.js";
 import { amountsOf, compareValues, isCurrency, isCurrencyName, isOtherCurrency, isSameValue, type Beside, type Comparison } from "./notation.js";
-import { anyLeaf, holdsValue, isNameable, isSameThing, mentions, showsValue } from "./same-value.js";
+import { anyLeaf, holdsValue, isNameable, isSameThing, isTextId, mentions, showsValue, standsInText } from "./same-value.js";
 import { isCodeField, isCountField, readCode } from "./reply-fields.js";
 import { contradictedArgument, readFixed } from "./shown-arguments.js";
 import { trialArguments, DOUBTS, ERROR_KEY_RE, isFailedWord, fieldSaysWorked, isFilled, readReply, receiptDoubt, replyDoubt } from "./reply.js";
@@ -180,6 +180,10 @@ function recordedArgValue(step: NormalizedStep, argPath: string): unknown {
   const res = evaluateSanitizedJsonPath(step.input, `$.${argPath}`);
   return res.values[0];
 }
+
+/** What a lookup returned where a rule takes its value from. For an ID inside a text, that is the ID if the text has it, and otherwise the text. */
+export const sourceValues = (output: unknown, rule: Pick<WritePreconditionRule, "correlatedSourcePath" | "inText">, sent: unknown): unknown[] =>
+  evaluateSanitizedJsonPath(output, rule.correlatedSourcePath!).values.map(value => rule.inText && standsInText(value, sent) ? sent : value);
 
 /** How many entries the list has that stands where the argument should be, or undefined when there is no such list. */
 function listLength(step: NormalizedStep, argPath: string): number | undefined {
@@ -448,7 +452,8 @@ function buildEphemeralLookupIndex(
       s => s.agentScopeId === contract.agentScopeId && s.canonicalToolKey === rule.requiredReadTool && !s.isError && s.output != null && !incompleteRead(s),
     );
     for (const r of reads) {
-      const vals = evaluateSanitizedJsonPath(r.output, rule.correlatedSourcePath!).values;
+      const found = evaluateSanitizedJsonPath(r.output, rule.correlatedSourcePath!).values;
+      const vals = rule.inText ? found.flatMap(text => String(text).match(/[\p{L}\p{N}_][\p{L}\p{N}_-]*/gu)?.filter(word => isTextId(word, true)) ?? []) : found;
       for (const v of vals) {
         if ((typeof v === "string" && v.trim() && !isRedacted(v)) || (typeof v === "number" && Number.isFinite(v))) {
           const key = ownerKey(rule, String(v));
@@ -651,36 +656,47 @@ function describeWrongValue(
       idComparison, mismatchedArgs: [rule.correlatedArgPath, ...others],
     };
   }
-  const detail = idComparison
+  const inText = rule.inText && idComparison;
+  const detail = inText
+    ? `The "${rule.correlatedArgPath}" that ${rule.writeTool} got isn't in the text that ${rule.requiredReadTool} returned${idComparison!.matchedCaseLabel ? ` (it is in ${idComparison!.matchedCaseLabel}'s lookup)` : ""}. Nothing errored, so this looked like a success.`
+    : idComparison
     ? `${rule.requiredReadTool} returned ${idComparison.lookupToken}, but ${rule.writeTool} received ${idComparison.writeToken}${idComparison.matchedCaseLabel ? ` (matches ${idComparison.matchedCaseLabel}'s lookup)` : ""}. Nothing errored, so this looked like a success.`
     : rule.correlatedRootInputPath
       ? `${rule.writeTool} argument "${rule.correlatedArgPath}" did not match both ${rule.requiredReadTool} (${rule.correlatedSourcePath}) and trigger input (${rule.correlatedRootInputPath}).`
       : `${rule.writeTool} argument "${rule.correlatedArgPath}" did not match ${rule.requiredReadTool} output at ${rule.correlatedSourcePath}.`;
-  const fix = idComparison?.matchedCaseLabel
+  const fix = inText
+    ? `Pass a "${rule.correlatedArgPath}" from this run's ${rule.requiredReadTool} into ${rule.writeTool}. Check for state shared between runs.`
+    : idComparison?.matchedCaseLabel
     ? `Pass ${rule.correlatedSourcePath} from this run's ${rule.requiredReadTool} into ${rule.writeTool}.${rule.correlatedArgPath}. Check for state shared between runs.`
     : !idComparison && rule.correlatedRootInputPath
       ? `Verify that ${rule.writeTool}.${rule.correlatedArgPath} matches both trigger input ${rule.correlatedRootInputPath} and ${rule.requiredReadTool} (${rule.correlatedSourcePath}).`
       : `Pass ${rule.correlatedSourcePath} directly from ${rule.requiredReadTool} into ${rule.writeTool}.${rule.correlatedArgPath}.`;
   const elsewhere = reads.some(r => r !== latestRead && isGoodRead(r) &&
-    evaluateSanitizedJsonPath(r.output, rule.correlatedSourcePath).values.some(v => isSameValue(v, writeVal, [rule.correlatedArgPath, rule.correlatedSourcePath])))
+    sourceValues(r.output, rule, writeVal).some(v => isSameValue(v, writeVal, [rule.correlatedArgPath, rule.correlatedSourcePath])))
     ? ` Another ${rule.requiredReadTool} call in this run returned the ${noun} it sent, but not for the same record, or a newer reply replaced it.` : "";
   const currency = latestRead && readVals.some(value => amountsOf(value).some(amount => amountsOf(writeVal).includes(amount)) &&
     isOtherCurrency(value, writeVal, currenciesOf(latestRead.output, rule.correlatedSourcePath, value, write, rule.correlatedArgPath))) ? `${ANOTHER_CURRENCY} ` : "";
-  return { detail: detail + also + elsewhere, fix: currency + fix + varies + elsewhere, idComparison, mismatchedArgs: [rule.correlatedArgPath, ...others] };
+  // A text has many values, so "the lookup returned ID A" would be untrue. The sentence above is shown instead.
+  return { detail: detail + also + elsewhere, fix: currency + fix + varies + elsewhere, idComparison: inText ? undefined : idComparison, mismatchedArgs: [rule.correlatedArgPath, ...others] };
 }
 
 /** Where a value should have come from: "$.total from get_order", or "$.order_id from the run's input". */
 const sourceOf = (rule: WritePreconditionRule): string => isInputRule(rule)
   ? `${rule.correlatedRootInputPath} from the run's input` : `${rule.correlatedSourcePath} from ${rule.requiredReadTool}`;
 
-/** The call was recorded in full, and the agent sent nothing where the good runs have a value. */
-function describeLeftOut(tool: string, rules: WritePreconditionRule[]): { detail: string; fix: string } {
+/**
+ * The call was recorded in full, and the agent sent nothing where the good runs have a value. Without the ID, the
+ * tool may have done another job, such as an update where the good runs create. One rule can't cover both.
+ */
+function describeLeftOut(tool: string, rules: WritePreconditionRule[], idArg?: string): { detail: string; fix: string } {
   const byArg = [...new Map(rules.map(rule => [rule.correlatedArgPath!, rule])).values()];
   const names = quoted(byArg.map(rule => rule.correlatedArgPath!));
   return {
     detail: `${tool} ran with ${names} empty or missing. Every good run sent ${byArg.length === 1 ? "it" : "them"}.`,
     fix: `Pass ${byArg.map(rule => `${sourceOf(rule)} into ${tool}.${rule.correlatedArgPath}`).join(", and ")}. Check that the field wasn't renamed. ` +
-      `If a call without ${byArg.length === 1 ? "it" : "them"} can be right, add a good run that has none and learn the rule again. habaki then stops checking ${byArg.length === 1 ? "it" : "them"} in every run.`,
+      (byArg.some(rule => rule.correlatedArgPath === idArg)
+        ? `If this call was right because ${tool} did another job here, such as an update where the good runs create something, tag each run with its job and make one rule for each job with --selector-tag.`
+        : `If a call without ${byArg.length === 1 ? "it" : "them"} can be right, add a good run that has none and learn the rule again. habaki then stops checking ${byArg.length === 1 ? "it" : "them"} in every run.`),
   };
 }
 
@@ -741,6 +757,11 @@ function describeUnclearValue(
     ...(read && source ? evaluateSanitizedJsonPath(read.output, source).values.map(value => ({ value, path: source, where: `${requiredReadTool} returned` })) : []),
     ...(inputPath && rootInput != null ? evaluateSanitizedJsonPath(rootInput, inputPath).values.slice(0, 1).map(value => ({ value, path: inputPath, where: "the run's input has" })) : []),
   ];
+  if (rule.inText && read) return {
+    detail: `The text that ${requiredReadTool} returned has the "${arg}" that ${tool} got only in another form, such as with other capitals or as a part of something longer. That may be another record, so habaki can't tell.`,
+    fix: `Pass the "${arg}" on exactly as ${requiredReadTool} returned it. If you can, have ${requiredReadTool} return it as a field of its own, and learn the rule again.`,
+    mismatchedArgs: [arg],
+  };
   for (const { value, path, where } of places) {
     const found = compareValues(value, sent, [arg, path]);
     if (found.result !== "unclear" && !rule.atMost) continue;
@@ -1086,7 +1107,7 @@ function describeCaseDiagnosis(
     const absent = targetRules.filter(rule => lacksArgument(write, rule) && !listLength(write, rule.correlatedArgPath!))
       .sort((x, y) => Number(y.correlatedArgPath === arg) - Number(x.correlatedArgPath === arg));
     if (absent.length) {
-      return { ...describeLeftOut(outcome.canonicalToolKey, absent), mismatchedArgs: [...new Set(absent.map(rule => rule.correlatedArgPath!))] };
+      return { ...describeLeftOut(outcome.canonicalToolKey, absent, arg), mismatchedArgs: [...new Set(absent.map(rule => rule.correlatedArgPath!))] };
     }
     return entries ? {
       detail: `${outcome.canonicalToolKey} got a list of ${entries} at "${listed}". The rule expects one value there, or a list with one entry.`,
@@ -1289,7 +1310,8 @@ function checkReadCorrelation(
     if (requireEvidence && (value === null || isRedacted(value))) unknown = true;
     else {
       const { result } = compareValues(value, arg, fields, currenciesOf(read.output, rule.correlatedSourcePath, value, write, rule.correlatedArgPath));
-      isUnclear ||= result === "unclear";
+      // Written another way, such as tk-1001 for TK-1001, or a part of something longer.
+      isUnclear ||= result === "unclear" || (result === "different" && !!rule.inText && holdsValue(value, arg));
       readMatched = result === "same";
       if (readMatched) break;
     }
@@ -1408,7 +1430,7 @@ function checkOutcomeReadTimes(
     asked.push(read);
     const end = read.timingSource === "span" ? parseTimestampNs(read.endedAt) : null;
     if (dispatch !== null && end !== null && !returnedBefore(start, end, dispatch, roundedStarts)) continue;
-    if (!isGoodRead(read) || repeatsWithError(write, read, [...keys, ...requested]) || (requested.length && foundNothing(read))) {
+    if (!isGoodRead(read) || repeatsWithError(write, read, [...keys, ...requested]) || ((requested.length || rules.some(rule => rule.inText)) && foundNothing(read))) {
       errored = true;
       failedReads.push(read);
       continue;
@@ -1529,6 +1551,31 @@ export function foundNothing({ output }: NormalizedStep): boolean {
 const REPLY_FIELD_RE = /^(?:ok|success|succeeded|found|exists|messages?|msg|details?|reason|hint|code|type|http_?status|status_?code|(?:request|trace)_?id|timestamp|time)$/i;
 const FAILED_STATUS_RE = /^\s*(?:error|errored|(?:not|none)[ _-]?found|missing|invalid|unknown|unavailable|4\d\d|5\d\d)\s*$/i;
 
+/** A text that begins like this says that the lookup failed, although it repeats the ID that it was asked for. */
+const ERROR_START_RE = /^\W*(?:error|failed|failure|exception|traceback|not found|no such|could(?:n['\u2019]t| not)|cannot|can['\u2019]t|unable to|access denied|permission denied)(?!\p{L})/iu;
+
+/**
+ * What a line says before or after the ID when the lookup of it failed: "HTTP 404 for msg_7", "msg_7 could not be found".
+ * After the ID only what follows directly counts, because a title such as "msg_7: Page not found" stands there too.
+ */
+const FAILED_BEFORE_RE = new RegExp("(?<!\\p{L})(?:(?:^\\W*|there (?:is|was) |found |have )no \\p{L}{2,}|not found|unknown|invalid|error|failed|failure|denied|forbidden|unauthorized|timeout|timed out|" +
+  "(?:could|can|did|do|does|was|is)(?:n['\\u2019]t| not)|cannot|unable|(?:http|status|code)\\W{0,3}[45]\\d\\d|[45]\\d\\d (?:not|error|bad|forbidden|unauthorized|internal|service|gateway))(?!\\p{L})", "iu");
+const FAILED_AFTER_RE = new RegExp("^[\"'\\u2019`)\\]>]*\\s*[-:]?\\s*(?:" +
+  "(?:(?:was|is|has|have|could|can|does|did)(?:n['\\u2019]t| not)|cannot) (?:be |been )?(?:accessed|accessible|available|exist|fetched|found|known|loaded|opened|read|retrieved|returned|valid|visible)(?!\\p{L})|" +
+  "no longer (?:exists|available)|(?:has|have) (?:been (?:deleted|removed)|expired)(?!\\p{L})|failed to (?:fetch|load|open)(?!\\p{L})|" +
+  "(?:(?:is|was) )?(?:error|failed|not found|not available|unknown|missing|invalid|unavailable|expired|deleted|gone|timed out|access denied)\\W*$)", "iu");
+
+/** Whether the first line that has the ID says that the lookup of it failed. */
+function saysFailedFor(text: string, id: unknown): boolean {
+  const line = text.split(/\r?\n/).find(line => standsInText(line, id)) ?? "";
+  const at = line.indexOf(String(id));
+  return at >= 0 && (FAILED_BEFORE_RE.test(line.slice(0, at)) || FAILED_AFTER_RE.test(line.slice(at + String(id).length)));
+}
+
+/** Whether a reply that has the ID in a text says beside it that the lookup failed, as {"ok": false, "text": "..."} does. */
+const failedBesideText = (parent: unknown): boolean => !!parent && typeof parent === "object" && !Array.isArray(parent) &&
+  Object.entries(parent).some(([key, child]) => (/^(?:ok|success)$/i.test(key) && child === false) || (ERROR_KEY_RE.test(key) && isFilled(child)));
+
 /** True when a reply reports an error and has no data about the record, only the ID that it was asked for. */
 function isOnlyAnError(reply: unknown, id: unknown): boolean {
   if (!reply || typeof reply !== "object" || Array.isArray(reply)) return false;
@@ -1563,7 +1610,10 @@ export function repeatsWithError(write: NormalizedStep, read: NormalizedStep, ke
     if (rule.allowErrorReply) return false;
     const sent = extractStepArgValue(write, rule.correlatedArgPath!);
     if (sent == null || isRedacted(sent) || !repeatsRequest(read, sent)) return false;
-    const parents = !rule.correlatedSourcePath ? [] : evaluateSanitizedJsonPath(read.output, rule.correlatedSourcePath.replace(/(?:\.[^.[]+|\[\*\])$/, "")).values
+    const parentsOfSource = !rule.correlatedSourcePath ? [] : evaluateSanitizedJsonPath(read.output, rule.correlatedSourcePath.replace(/(?:\.[^.[]+|\[\*\])$/, "")).values;
+    if (rule.inText) return parentsOfSource.some(failedBesideText) || evaluateSanitizedJsonPath(read.output, rule.correlatedSourcePath!).values
+      .some(text => typeof text === "string" && (ERROR_START_RE.test(text) || saysFailedFor(text, sent)));
+    const parents = parentsOfSource
       .filter(parent => anyLeaf(parent, leaf => isSameValue(leaf, sent)));
     return [read.output, ...parents].some(reply => isOnlyAnError(reply, sent));
   });
@@ -1659,7 +1709,7 @@ function inputNamesRecord(
     (i < newestFirst.indexOf(older) || (read.endedAt != null && read.endedAt === older.endedAt)));
   if (named.length && (named.length === keys.length ||
     !rivals.some(read => named.every(rule => checkReadCorrelation(write, read, rule, true, rootInput) !== "mismatch")))) return true;
-  return inputAskedFor(older, others, rootInput, keys.every(rule => rule.correlatedSourcePath!.includes("[*]")));
+  return inputAskedFor(older, others, rootInput, keys.every(rule => isFromMany(rule)));
 }
 
 /**
@@ -1686,7 +1736,7 @@ function inputAskedFor(read: NormalizedStep, others: NormalizedStep[], rootInput
 
 /** Whether a value stands in a field of its own somewhere in the data. */
 function fieldsOf(data: unknown): (requestField: string, value: unknown) => boolean {
-  const leaves = flattenObjectLeaves(data, [], 6).filter(leaf => !isRedacted(leaf.value));
+  const leaves = flattenObjectLeaves(data).filter(leaf => !isRedacted(leaf.value));
   return (field, value) => leaves.some(leaf => isSameValue(leaf.value, value) &&
     // A short value such as 1 or "a" matches by chance, unless the field has the same name.
     (String(value).trim().length >= 3 || leaf.pathSegments.at(-1) === JSON.parse(field).at(-1)));
@@ -1704,7 +1754,7 @@ function actsOnAnotherRecord(
   const mine = requestFields(used);
   if (!keys.length || !mine || rootInput == null || keys.every(rule => rule.correlatedRootInputPath)) return false;
   const inInput = fieldsOf(rootInput);
-  const texts = flattenObjectLeaves(rootInput, [], 6).map(leaf => leaf.value).filter(value => !isRedacted(value));
+  const texts = flattenObjectLeaves(rootInput).map(leaf => leaf.value).filter(value => !isRedacted(value));
   const named = (field: string, value: unknown) => inInput(field, value) || texts.some(text => mentions(text, value));
   // The input also names what the write sent, so it doesn't point away from it.
   if (keys.some(rule => named("[]", extractStepArgValue(write, rule.correlatedArgPath!)) && !rule.correlatedRootInputPath)) return false;
@@ -1714,7 +1764,7 @@ function actsOnAnotherRecord(
     if (!theirs) return false;
     // The input also has a value that the rule checks, such as the customer, and this record has another one.
     if (keys.some(rule => {
-      const values = rule.correlatedRootInputPath && isGoodRead(read) ? evaluateSanitizedJsonPath(read.output, rule.correlatedSourcePath!).values : [];
+      const values = rule.correlatedRootInputPath && isGoodRead(read) ? sourceValues(read.output, rule, extractStepArgValue(write, rule.correlatedArgPath!)) : [];
       return values.length > 0 && !values.some(value => isSameValue(value, extractStepArgValue(write, rule.correlatedArgPath!), [rule.correlatedArgPath, rule.correlatedSourcePath]));
     })) return false;
     const shared = [...theirs.keys()].filter(f => isNameable(theirs.get(f)) && isNameable(mine.get(f)) && !isPaging(f));
@@ -1752,7 +1802,7 @@ function isPagingIn(fields: string[]): (field: string) => boolean {
  * get_page({"page": 12}) names a record. With nothing else in the request, the run has to have read the pages between them.
  */
 function isSameSearch(a: NormalizedStep, b: NormalizedStep, keys: WritePreconditionRule[], lookups: NormalizedStep[]): boolean {
-  if (!keys.length || !keys.every(rule => rule.correlatedSourcePath!.includes("[*]"))) return false;
+  if (!keys.length || !keys.every(rule => isFromMany(rule))) return false;
   const [x, y] = [requestFields(a), requestFields(b)];
   if (!x || !y) return false;
   const fields = [...new Set([...x.keys(), ...y.keys()])];
@@ -1777,11 +1827,11 @@ function leadsTo(
   write: NormalizedStep, used: NormalizedStep, requested: NormalizedStep, asked: NormalizedStep[], keys: WritePreconditionRule[],
 ): boolean {
   if (!isGoodRead(requested) || incompleteRead(requested)) return false;
-  const leaves = flattenObjectLeaves(requested.output, [], 6);
+  const leaves = flattenObjectLeaves(requested.output);
   const own = keys.every(rule => {
     const sent = extractStepArgValue(write, rule.correlatedArgPath!);
     const name = rule.correlatedArgPath!.split(".").at(-1);
-    return evaluateSanitizedJsonPath(requested.output, rule.correlatedSourcePath!).values.some(value => isSameValue(value, sent, [rule.correlatedArgPath, rule.correlatedSourcePath])) ||
+    return sourceValues(requested.output, rule, sent).some(value => isSameValue(value, sent, [rule.correlatedArgPath, rule.correlatedSourcePath])) ||
       // An order that has the customer_id the write sent. In a list, it could be any of them.
       leaves.some(leaf => leaf.pathSegments.at(-1) === name && !leaf.pathSegments.some(s => s.startsWith("[")) && isSameValue(leaf.value, sent));
   });
@@ -1805,7 +1855,7 @@ function leadsTo(
 
 function requestFields(read: NormalizedStep): Map<string, unknown> | undefined {
   if (read.cliInvocation || read.hasIoPayload === false || read.ioTruncated || read.input == null) return undefined;
-  return new Map(flattenObjectLeaves(read.input, [], 6).map(leaf => [JSON.stringify(leaf.pathSegments), leaf.value]));
+  return new Map(flattenObjectLeaves(read.input).map(leaf => [JSON.stringify(leaf.pathSegments), leaf.value]));
 }
 
 /** Leaves out a lookup that was made again with the same arguments, because the newer reply replaces it. */

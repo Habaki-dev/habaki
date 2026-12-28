@@ -90,6 +90,9 @@ const LANGFUSE_MEDIA_RE = /@@@langfuseMedia:[^@]+@@@/;
 const TRUNCATION_MARKER_RE =
   /\.\.\.\s*\[truncated\]|\[output truncated\]|<truncated>|(?:…|\.\.\.)\s*\d+\s+(?:chars?|characters?|tokens?|lines?)\s+(?:truncated|omitted)/i;
 
+/** "[msg_7] Printer on fire" and "[INFO] Done" are texts. A list that was cut never closes its first bracket this way. */
+const BRACKETED_LABEL_RE = /^\[[\p{L}\p{N}][^[\]{}"',]{0,80}\]/u;
+
 export function inspectAndParseIo(raw: unknown): TruncationCheck {
   if (raw === undefined || raw === null) {
     return { truncated: false, parsed: null, rawBytes: 0 };
@@ -113,6 +116,7 @@ export function inspectAndParseIo(raw: unknown): TruncationCheck {
       } catch {
         const python = TRUNCATION_MARKER_RE.test(raw) ? undefined : parsePythonLiteral(trimmed);
         if (python) return { truncated: false, parsed: python.value, rawBytes };
+        if (BRACKETED_LABEL_RE.test(trimmed) && !TRUNCATION_MARKER_RE.test(raw)) return { truncated: false, parsed: raw, rawBytes };
         return {
           truncated: true,
           reason: looksLikeJson || TRUNCATION_MARKER_RE.test(raw) ? "truncated" : "unparseable",
@@ -419,8 +423,10 @@ function findStringAttr(attrs: Record<string, unknown>, suffixRe: RegExp): strin
 
 const RESULT_BYTES_RE = /(?:^|[._])(?:result|output|response)_bytes$/i;
 const RESULT_CHARS_RE = /(?:^|[._])(?:result|output|response)_chars$/i;
-const RESULT_FULL_CHARS_RE = /(?:^|[._])(?:result|output|response)_full_(?:chars|bytes)$/i;
-const RESULT_TRUNCATED_RE = /(?:^|[._])(?:result|output|response)_truncated$/i;
+const RESULT_FULL_CHARS_RE = /(?:^|[._])(?:(?:result|output|response)_full_(?:chars|bytes)|preview\.output\.original_chars)$/i;
+/** `preview.output.truncated` says that the span holds only the start of the text. */
+const RESULT_TRUNCATED_RE = /(?:^|[._])(?:(?:result|output|response)_truncated|preview\.output\.truncated)$/i;
+const INPUT_TRUNCATED_RE = /(?:^|[._])preview\.input\.truncated$/i;
 const RESULT_ITEM_COUNT_RE = /(?:^|[._])(?:result|output|response)_item_count$/i;
 const TOOL_STATUS_RE = /(?:^|[._])tool_status$/i;
 const ERROR_TYPE_RE = /(?:^|[._])error_type$/i;
@@ -1713,7 +1719,8 @@ export function normalizeTraceBundle(
         : undefined;
       const dur = msBetween(ts.startTime, ts.endTime);
       const times = afterKnownResults(ts, requested, steps);
-      const ioTruncated = inIo.truncated || unwrapped.truncated || hostCutResult;
+      const hostCutInput = findBooleanAttr(attrs, INPUT_TRUNCATED_RE) === true;
+      const ioTruncated = inIo.truncated || unwrapped.truncated || hostCutResult || hostCutInput;
 
       steps.push({
         stepIndex: steps.length,
@@ -1740,7 +1747,7 @@ export function normalizeTraceBundle(
         ...(attrInputHash ? { inputHash: attrInputHash } : {}),
         mcpServer,
         ioTruncated,
-        ioOmittedReason: unwrapped.reason ?? inIo.reason ?? (hostCutResult ? "truncated" : undefined),
+        ioOmittedReason: unwrapped.reason ?? inIo.reason ?? (hostCutResult || hostCutInput ? "truncated" : undefined),
         responsePairingAmbiguous: false,
         mcpEnvelopeUnwrapped: unwrapped.mcpUnwrapped,
         startedAt: times.startedAt,
@@ -1946,6 +1953,7 @@ export function normalizeTraceBundle(
   const traceOut = bundle.output !== undefined && bundle.output !== null ? inspectAndParseIo(bundle.output).parsed : undefined;
 
   const rootInput = rootObsIn ?? traceIn ?? inferredRootInput ?? null;
+  const inputTruncated = rootObsIn !== undefined && findBooleanAttr(getObservationAttributes(workflowRoot!), INPUT_TRUNCATED_RE) === true;
   const finalOutput = rootObsOut ?? traceOut ?? inferredFinalOutput ?? null;
 
   // Compute trace start/end/duration (ignoring epoch-0 / pre-2000 sentinel timestamps)
@@ -2004,6 +2012,7 @@ export function normalizeTraceBundle(
       (a, b) => (tokensByModel.get(b) ?? 0) - (tokensByModel.get(a) ?? 0) || a.localeCompare(b),
     ),
     rootInput,
+    ...(inputTruncated ? { inputTruncated } : {}),
     // Only when asked for, because a scan of many sessions would hold every message in memory.
     ...(options.strictEvaluation && gensByScope.get("root")?.length ? { modelTurns: modelTurnsOf(gensByScope.get("root")!) } : {}),
     finalOutput,

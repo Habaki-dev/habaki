@@ -18,7 +18,8 @@ Habaki reads recordings of your agent's runs. Each recording has to show which t
 | PydanticAI | [PydanticAI](./pydantic-ai.md) |
 | Langfuse | [Langfuse](./langfuse.md) |
 | LangSmith | [LangSmith](./langsmith.md) |
-| OpenInference, including Arize Phoenix | [OpenInference](./openinference.md) |
+| OpenInference | [OpenInference](./openinference.md) |
+| Arize Phoenix | [Runs from Arize Phoenix](./openinference.md#runs-from-arize-phoenix) |
 | LangGraph or LangChain | [LangGraph](./langgraph.md) |
 | Vercel AI SDK | [Vercel AI SDK](./vercel-ai-sdk.md) |
 | Claude Code, Codex and other coding agents | [Coding agent sessions](./coding-agents.md). Reports only |
