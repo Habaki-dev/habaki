@@ -80,7 +80,7 @@ export function describeChoices(error: ReviewError, args: string[], terminal: bo
   }
   const idle = terminal && error.skipped ? `\n${describeSkipped(error.skipped)}` : error.runs ? describeRuns(error.runs, terminal) : "";
   if (!choices.length) return idle;
-  if (!terminal) return "\nNames are left out of piped output. To see each choice with a command to paste, run this in a terminal or add --show-names.";
+  if (!terminal) return "\nNames are left out of piped output. Run this in a terminal, and habaki asks you. Or add --show-names to see each choice with a command to paste.";
   const kept: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const flag = args[i]!.split("=", 1)[0]!;
@@ -664,6 +664,8 @@ export async function handleProtect(args: string[]): Promise<number> {
     const named = isInteractive || folder === REVIEW_FOLDER;
     const displayOut = named ? folder : "review";
     const candidate = unusedCandidate();
+    // The recorder writes the file itself. `capture` would wait for traces that never come.
+    const fromRecorder = detectExportFormat(await readFile(options.file!, "utf8").catch(() => "")) === "recorder";
     const check = checkCommand({
       file: candidate,
       // The short command would check ./review, so it is only for a rule that is there.
@@ -676,7 +678,7 @@ ${describeSavedValues(baseline.summary.efficiency?.caseValues)}
 
 Next
   1. Make a change, record the same ${traces.length} cases again, and check them
-     ${recordCandidate(candidate)}
+     ${fromRecorder ? `Run your evals as before, and save the runs as ${candidate}` : recordCandidate(candidate)}
      ${check}
   2. Commit the review folder. Don't commit the trace files
   3. For CI, run ci.sh on every pull request. How to set it up:

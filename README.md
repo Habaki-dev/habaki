@@ -194,7 +194,11 @@ habaki capture --out good.jsonl --require-traces -- npm run eval
 habaki protect --file good.jsonl
 ```
 
-`protect` shows you the rule, what it checks and what it doesn't. Type `y` to save it. If `capture` says that no traces arrived, your program may have ended before it sent them. [Troubleshooting](./docs/troubleshooting.md#0-traces-or-no-traces-arrived) has the fix.
+`protect` shows you the rule, what it checks and what it doesn't. Type `y` to save it.
+
+Your tool may not answer `{"ok": true}`. If it says `{"status": "confirmed"}` or replies in a sentence, `protect` first asks which part of the reply means that the action worked. In a script or a pipe it can't ask, so it stops. Add `--show-names` there, and it prints a command for each choice.
+
+If `capture` says that no traces arrived, your program may have ended before it sent them. [Troubleshooting](./docs/troubleshooting.md#0-traces-or-no-traces-arrived) has the fix.
 
 Then change the prompt, model or code, record the same cases again and check them:
 

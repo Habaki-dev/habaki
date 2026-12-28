@@ -100,7 +100,7 @@ it("shows the choices outside a terminal only with --show-names", async () => {
   save("good.json", runs(() => ({ reply: "Refund created" })));
   const quiet = await run("protect", "--file", "good.json");
   expect(quiet.code).toBe(1);
-  expect(quiet.text).toContain("or add --show-names");
+  expect(quiet.text).toContain("Or add --show-names");
   expect(quiet.text).not.toContain("refunds_create");
   const named = await run("protect", "--file", "good.json", "--show-names");
   expect(named.code).toBe(1);

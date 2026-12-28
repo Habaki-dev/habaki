@@ -14,6 +14,7 @@ Habaki reads recordings of your agent's runs. Each recording has to show which t
 | Your setup | Guide |
 | --- | --- |
 | A test or eval suite in JavaScript or TypeScript | [TypeScript recorder](./typescript-recorder.md) |
+| An agent in JavaScript or TypeScript that gets its tools from an MCP server | [TypeScript recorder](./typescript-recorder.md#tools-from-an-mcp-server) |
 | Your own code in Python, JavaScript or another language with OpenTelemetry | [OpenTelemetry](./opentelemetry.md) |
 | PydanticAI | [PydanticAI](./pydantic-ai.md) |
 | Langfuse | [Langfuse](./langfuse.md). One flag, no code to change |

@@ -323,7 +323,7 @@ describe("an ambiguous rule names its choices", () => {
 
   it("keeps the names out of piped output and says where to see them", async () => {
     expect(await protect(save("two", twoIds), "--approve")).toBe(1);
-    expect(text()).toContain("run this in a terminal");
+    expect(text()).toContain("Run this in a terminal, and habaki asks you");
     expect(text()).not.toMatch(/refunds_create|charge_id|order_id/);
   });
 });

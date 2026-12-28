@@ -1313,7 +1313,7 @@ export function diagnoseMissingAcknowledgement(groups: Array<{ writes: Normalize
   const replyText = learnedText.filter(isReplyText);
   const trueFields = [...foundBool].filter(([, v]) => v === true).map(([successPath]) => ({ successPath, successEquals: true }));
   if (trueFields.some(isNew)) {
-    return new ReviewError("The reply has a field that is true in every run, but its name isn't one that habaki takes for success by itself (ok, success, succeeded, acknowledged). If it means that the action worked, rerun with --success-path '$.field' and that field.", "ack_other_field", [...trueFields.filter(isNew), ...replyText]);
+    return new ReviewError("habaki needs to know which reply means that the action worked. One field is true in every run, but it isn't called ok, success, succeeded or acknowledged. If it means that the action worked, rerun with --success-path '$.field' and that field.", "ack_other_field", [...trueFields.filter(isNew), ...replyText]);
   }
   const falseFields = [...foundBool].filter(([, v]) => v === false).map(([successPath]) => ({ successPath, successEquals: false }));
   if (falseFields.some(isNew)) {
@@ -1340,7 +1340,7 @@ export function diagnoseMissingAcknowledgement(groups: Array<{ writes: Normalize
       [...replyText, ...newFields, ...learnedText.filter(t => !isReplyText(t))]);
   }
   if (newFields.length && !newFields[0]!.successPresent) {
-    return new ReviewError("The reply has the same word in one field in every run, but habaki can't tell whether that word means success. If it does, rerun with --success-path '$.field' --success-equals and that word.", "ack_other_field", newFields);
+    return new ReviewError("habaki needs to know which reply means that the action worked. One field, such as a status, has the same word in every run. If that word means success, rerun with --success-path '$.field' --success-equals and that word.", "ack_other_field", newFields);
   }
   if (newFields.length) {
     return new ReviewError("The reply has an ID, a count or a code, and no field that says the action worked. If the tool only returns that value when the action worked, rerun with --success-present '$.field'.", "ack_present_only", [...newFields, ...learnedText]);
@@ -3352,7 +3352,7 @@ export function reviewRuns(
       "                    A new tool only warns if its name says that it reads, or if it was used on another record that the agent had opened.",
       "                    Any other new tool fails the run, and so does one that deletes. To fail on every new tool, add --strict.",
       ...(isHardToUndo(tool, training[0]?.steps.find(s => s.canonicalToolKey === tool)?.mcpServer) ? [
-        `  Suggested         --strict, because ${tool} moves money or is hard to undo. Then a run fails if it changes anything with a tool that the good runs never used.${outcome.retryKeyPath ? ` A second try with the same "${outcome.retryKeyPath}" then fails too.` : ""}`,
+        `  Suggested         --strict, because ${tool} may move money or be hard to undo. Then a run fails if it changes anything with a tool that the good runs never used.${outcome.retryKeyPath ? ` A second try with the same "${outcome.retryKeyPath}" then fails too.` : ""}`,
       ] : []),
     ]),
     `  Always fails on   The same call repeated more often than in training, a retry after an error on a tool that isn't a lookup${asks.length ? " and doesn't only ask" : ""}, or a high-severity security finding`,

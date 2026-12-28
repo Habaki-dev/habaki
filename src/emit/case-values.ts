@@ -34,6 +34,22 @@ export function describeCaseValueChanges(e: CostComparison): Array<{ title: stri
   return notes;
 }
 
+/**
+ * Puts a line under the verdict of a check that passed, when a case sent something else than its good run. The full
+ * note is at the end of the comparison, where a reader who sees a pass doesn't look.
+ */
+export function withValueNote(rendered: string, e: CostComparison): string {
+  const differing = [...(e.otherIds ?? []), ...(e.otherChoices ?? [])].filter(({ hidden }) => !hidden);
+  if (!differing.length) return rendered;
+  // Runs without a case name can't be told apart here, so they aren't counted.
+  const named = new Set(differing.map(item => item.case));
+  const count = named.has(undefined) ? "the cases" : named.size === 1 ? "1 case" : `${named.size} cases`;
+  const titles = [...(e.otherIds?.length ? ["Another ID than the saved good run"] : []), ...(e.otherChoices?.length ? ["Other values, same IDs"] : [])];
+  const note = `! Look at ${count} that sent something else than the saved good run. It can be right. See ${titles.map(title => `"${title}"`).join(" and ")} below.`;
+  const [verdict, ...rest] = rendered.split("\n");
+  return [verdict, note, ...rest].join("\n");
+}
+
 /** What `protect` and `rebaseline` say about the values they saved. */
 export function describeSavedValues(caseValues: CaseValues[] = []): string {
   const cases = new Set(caseValues.flatMap(item => item.cases.map(({ key }) => key))).size;

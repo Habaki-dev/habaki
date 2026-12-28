@@ -511,7 +511,7 @@ The run fails with `unapproved_tool` if the new tool:
 - doesn't name a record by an ID, or its arguments weren't recorded
 - was given a record that the agent hadn't opened, such as a transfer to an account that no lookup returned
 
-**What you lose:** Habaki doesn't check whether the new call was right. If the agent refunds the right order and then also cancels somebody else's, the run passes with a warning. So does a tool that is called `get_order` and changes the order. Read the warnings, or choose one of these. If the action moves money or is hard to undo, such as `create_refund` or `send_email`, `protect` suggests `--strict`, and in a terminal you can answer `s` to save the rule that way.
+**What you lose:** Habaki doesn't check whether the new call was right. If the agent refunds the right order and then also cancels somebody else's, the run passes with a warning. So does a tool that is called `get_order` and changes the order. Read the warnings, or choose one of these. If the action may move money or be hard to undo, such as `create_refund` or `send_email`, `protect` suggests `--strict`, and in a terminal you can answer `s` to save the rule that way.
 
 | You want | Do this |
 | --- | --- |
@@ -586,7 +586,7 @@ Read them before you commit them. They contain tool names, field names and the t
 
 ## Compare a case with its saved good run
 
-An agent can look up the right order and then pick the wrong item from it. Nothing in that run shows the mistake. A good run of the same case does, so `check --baseline` and `ci.sh` compare the two. In the result it looks like this:
+An agent can look up the right order and then pick the wrong item from it. Nothing in that run shows the mistake. A good run of the same case does, so `check --baseline` and `ci.sh` compare the two. In the terminal, a line under `PASS` tells you to look. The end of the result names the case:
 
 ```text
 Another ID than the saved good run · case:late-order: return_item (item_id). Look whether the agent picked the right one. This doesn't fail the check. Use --strict-values to make it fail.

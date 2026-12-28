@@ -673,7 +673,7 @@ function describeWrongValue(
       ? `${rule.writeTool} argument "${rule.correlatedArgPath}" did not match both ${rule.requiredReadTool} (${rule.correlatedSourcePath}) and trigger input (${rule.correlatedRootInputPath}).`
       : `${rule.writeTool} argument "${rule.correlatedArgPath}" did not match ${rule.requiredReadTool} output at ${rule.correlatedSourcePath}.`;
   const fix = inText
-    ? `Pass a "${rule.correlatedArgPath}" from this run's ${rule.requiredReadTool} into ${rule.writeTool}. Check for state shared between runs.`
+    ? `Pass a "${rule.correlatedArgPath}" from this run's ${rule.requiredReadTool} into ${rule.writeTool}. ${idComparison!.matchedCaseLabel ? "Check for state shared between runs." : "If the model wrote the value itself, tell it to copy the one that the lookup returned."}`
     : idComparison?.matchedCaseLabel
     ? `Pass ${rule.correlatedSourcePath} from this run's ${rule.requiredReadTool} into ${rule.writeTool}.${rule.correlatedArgPath}. Check for state shared between runs.`
     : !idComparison && rule.correlatedRootInputPath
@@ -821,9 +821,12 @@ function describeCaseDiagnosis(
     }
     const hadRead = reqRead && steps.some(s => s.canonicalToolKey === reqRead && !s.isError);
     if (hadRead) {
+      // Name the call where the run stopped. That is often a later one than the lookup that the rule names.
+      const last = steps.at(-1)!;
+      const stoppedAfter = last.isError ? reqRead : last.canonicalToolKey;
       return {
         detail: `Completed ${reqRead}, then stopped without calling ${outcome.canonicalToolKey}.`,
-        fix: `Check for an early return or missing tool dispatch after ${reqRead}, and wait for the acknowledgement before reporting success.`,
+        fix: `Check for an early return or missing tool dispatch after ${stoppedAfter}, and wait for the acknowledgement before reporting success.`,
       };
     }
     return {
@@ -1034,7 +1037,9 @@ function describeCaseDiagnosis(
     }
     return {
       detail: reqRead ? `${reqRead} did not complete before ${outcome.canonicalToolKey} started.` : undefined,
-      fix: reqRead ? `Run and await ${reqRead} before calling ${outcome.canonicalToolKey}.` : undefined,
+      fix: !reqRead ? undefined : steps.some(s => s.canonicalToolKey === reqRead)
+        ? overlapFix(reqRead, outcome.canonicalToolKey)
+        : `Run and await ${reqRead} before calling ${outcome.canonicalToolKey}.`,
     };
   }
   if (result.reason === "write_precondition_errored") {

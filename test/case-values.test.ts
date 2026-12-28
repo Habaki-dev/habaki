@@ -31,6 +31,9 @@ it("names a case that picks another item than its saved good run, and fails with
   expect(noted.code, noted.out).toBe(0);
   expect(noted.out).toContain("Another ID than the saved good run · case:t3: return_item (item_id).");
   expect(noted.out).not.toContain("case_values_changed");
+  // A reader who sees PASS stops reading, so the pointer comes right after it.
+  expect(noted.out).toMatch(/PASS[^\n]*\n! Look at 1 case that sent something else than the saved good run\. It can be right\. See "Another ID than the saved good run" below\.\n/);
+  expect((await again(shop)).out).not.toContain("! Look at");
   const strictly = (...flags: string[]) => again(shop, { 3: otherItem(3) }, "--strict-values", ...flags);
   const wrong = await strictly();
   expect(wrong.code).toBe(1);

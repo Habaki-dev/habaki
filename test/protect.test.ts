@@ -393,7 +393,7 @@ describe("protect", () => {
     expect((await mutate("from-input-only", ([a, b], t) => { (t.input as Record<string, string>).private_arg = (b!.input as { private_arg: string }).private_arg; a!.output = { found: true } as unknown as typeof a.output; })).text)
       .toContain("Everything that the action sends was in the run's input or written by the agent");
     expect((await mutate("custom-ack", ([, b]) => { b!.output = { private_receipt: { accepted: true } } as unknown as typeof b.output; })).text)
-      .toMatch(/a field that is true in every run[\s\S]*--success-path/);
+      .toMatch(/One field is true in every run[\s\S]*--success-path/);
     expect(output.join("\n")).not.toContain("private_receipt");
     expect((await mutate("negative-ack", ([, b]) => { b!.output = { private_err: false } as unknown as typeof b.output; })).text)
       .toContain("--success-equals false");

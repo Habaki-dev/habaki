@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { compareCaseValues, withEarlierAnswers } from "./analyze/case-values.js";
-import { describeSavedValues, listCases } from "./emit/case-values.js";
+import { describeSavedValues, listCases, withValueNote } from "./emit/case-values.js";
 import { describeError, plural } from "./messages.js";
 import { describeListSource, describeOtherFailures } from "./emit/plain-english.js";
 import { checkShareOptions, checkSourceOptions, oldNodeWarning, parseExpectedValue } from "./cli-options.js";
@@ -3059,7 +3059,7 @@ async function handleCheck(args: string[]): Promise<number> {
       const rebaselineTip = diff.regressionReasons.includes("evaluation_cases_missing")
         ? "\n\nTip: If you intentionally checked a different or expanded eval suite, run `habaki rebaseline` to refresh baseline.json or omit --baseline."
         : "";
-      print(`${rendered}\n\n${formatReportDiff(diff, "text")}${driftNote}${rebaselineTip}`);
+      print(`${combinedPassed ? withValueNote(rendered, diff.efficiency) : rendered}\n\n${formatReportDiff(diff, "text")}${driftNote}${rebaselineTip}`);
     } else {
       print(rendered);
     }

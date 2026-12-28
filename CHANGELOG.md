@@ -17,6 +17,11 @@ A rule that you save with this version also needs this version. 1.0.0-rc.1 refus
 
 ### Fixed
 
+- When a case sent another ID or value than its saved good run, `check` said so only at the end of its output, after a pass. A line under `PASS` now says it too. The result is the same.
+- `protect` told people who use the JavaScript recorder to record again with `habaki capture`, which would have recorded nothing. It now says to run the evals as before.
+- When `protect` can't tell which reply means success, the message starts with what it needs to know. In a pipe it says that a terminal lets you choose.
+- The advice for a skipped action names the last tool that worked, not the first lookup. The advice for a wrong ID in a text reply mentions shared state only if the ID came from another run. When the lookup had started but not finished, the advice also covers a model that asks for both tools at once.
+- New guides: [record an agent that uses MCP tools](docs/traces/typescript-recorder.md#tools-from-an-mcp-server), and [drill an agent made with LangChain](docs/tutorials/lost-reply.md#if-your-agent-imports-its-tools).
 - `opentelemetry-instrument python ...` recorded nothing under `capture`, because the Python SDK stops when it is asked for JSON. `capture` now asks for `http/protobuf`, which every SDK can send. So a [LangGraph agent](docs/traces/langgraph.md#record-the-agent-you-have) can be recorded without a change to its code. If your own exporter reads `OTEL_EXPORTER_OTLP_PROTOCOL` and can send only JSON, set it back in your script. `capture` still accepts both.
 - `capture` names Langfuse as a reason when nothing arrived. `drill` says so when the agent used none of its pretend tools, and [how to pass them in](docs/tutorials/lost-reply.md#if-your-agent-imports-its-tools). `protect` says that `review/` already has a rule before it asks questions, not after.
 - `protect` stopped with "Cannot validate this draft" when the action sent a very long text, such as a memo or a file. It now gives the real reason. The error from `reviewWorkflow` in the SDK held the whole text.

@@ -121,7 +121,7 @@ describe("a tool that the good runs never used", () => {
   });
 
   it("suggests --strict for an action that is hard to undo, and only then", async () => {
-    expect((await learn(agent)).out).toContain("Suggested         --strict, because refund_order moves money or is hard to undo.");
+    expect((await learn(agent)).out).toContain("Suggested         --strict, because refund_order may move money or be hard to undo.");
     expect((await learn(agent, {}, "--strict")).out).not.toContain("Suggested  ");
     const label: Learnable = { ...agent, action: "add_label", calls: n => agent.calls(n).map(([tool, ...rest]) => [tool === "refund_order" ? "add_label" : tool, ...rest] as Call) };
     const { code, out } = await learn(label);

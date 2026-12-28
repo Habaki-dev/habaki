@@ -287,6 +287,17 @@ drill(
 )
 ```
 
+**With LangChain or LangGraph**, that isn't enough. The agent took the tools when it was made, so a new name in the module changes nothing. Replace the function inside each `@tool` instead:
+
+```python
+def run(tools):
+    with patch.object(agent.orders_lookup, "func", tools["orders_lookup"]), \
+         patch.object(agent.refunds_create, "func", tools["refunds_create"]):
+        agent.graph.invoke({"messages": [("user", "Refund order 1001")]})
+```
+
+`agent.graph` stands for your own agent. We tried this with LangChain 1.7.1, tools that aren't `async`, and a scripted model. Drill the agent with the retry settings that you use for real. With LangChain's `ToolRetryMiddleware` around a tool that takes no idempotency key, drill showed the action being done twice.
+
 In TypeScript, drill's tools take one object. If yours takes plain arguments, translate them, or drill sees only the first one:
 
 ```ts
