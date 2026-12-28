@@ -1,6 +1,6 @@
 {
   "name": "habaki",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "description": "Habaki is a free command-line tool that turns good AI agent runs into a CI check, so the build fails when a change makes your agent skip a required action, repeat it, or use an ID that it didn't look up in that run.",
   "author": "Adam Entwistle",
   "license": "MIT",

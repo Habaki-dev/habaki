@@ -1,6 +1,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { HABAKI_VERSION } from "../version.js";
 
+/** A tool list or a reply is far smaller. A server that never ends its message is stopped here. */
+const MAX_MESSAGE_BYTES = 32 * 2 ** 20;
+
 export interface ToolRuntime {
   callTool(toolKey: string, args: Record<string, unknown>): Promise<unknown>;
 }
@@ -272,6 +275,11 @@ export function createMcpStdioClient(options: McpStdioClientOptions): McpClientC
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
       buffer = Buffer.concat([buffer, buf]);
       drainBuffer();
+      if (buffer.length > MAX_MESSAGE_BYTES) {
+        buffer = Buffer.alloc(0);
+        rejectAllPending(new Error(`MCP stdio server "${options.serverName}" sent a message over ${MAX_MESSAGE_BYTES / 2 ** 20} MB. Stopped reading.`));
+        spawned.kill();
+      }
     });
     spawned.stderr.on("data", (chunk: Buffer | string) => {
       stderrTail = (stderrTail + chunk.toString()).slice(-1024);

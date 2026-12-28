@@ -30,12 +30,12 @@ Don't commit trace files. They can contain customer data, and CI makes new ones 
 
 Read the two JSON files in `review/` before you commit them. Habaki removes recorded values, but it keeps tool names, and any field name that is the same in every run, even if that is a customer's name. [What Habaki keeps out of its reports](../redaction.md) explains what to look for.
 
-In a Node.js project, run `npm install --save-dev habaki@1.0.0-rc.1` and commit `package-lock.json`. You don't need `vendor/` then. In any other project, or if your CI can't reach npm, keep the package file in your repository. The one library Habaki uses is inside the file, so it installs without the network. `review/ci.sh` uses the `habaki` command if the machine has one, then the one in your project's `node_modules`. If there is neither, as in a Python project, it installs the file from `vendor/` into a temporary folder.
+In a Node.js project, run `npm install --save-dev habaki@1.0.0-rc.2` and commit `package-lock.json`. You don't need `vendor/` then. In any other project, or if your CI can't reach npm, keep the package file in your repository. The one library Habaki uses is inside the file, so it installs without the network. `review/ci.sh` uses the `habaki` command if the machine has one, then the one in your project's `node_modules`. If there is neither, as in a Python project, it installs the file from `vendor/` into a temporary folder.
 
 <!-- not run: vendor/ is filled in below -->
 ```bash
 mkdir -p vendor
-npm pack habaki@1.0.0-rc.1 --pack-destination vendor
+npm pack habaki@1.0.0-rc.2 --pack-destination vendor
 ```
 
 If you no longer have the file, make it again from the copy that is installed in your project: `npm pack ./node_modules/habaki --ignore-scripts --pack-destination vendor`.

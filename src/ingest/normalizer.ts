@@ -490,17 +490,41 @@ function computeAgentScopes(observations: RawObservation[]): Map<string, string>
   const byId = new Map(observations.map(obs => [obs.id, obs]));
   const typeOf = (obs: RawObservation) => (obs.type ?? "").toUpperCase();
   const isRoot = (obs: RawObservation) => obs.isRootObservation === true || !obs.parentObservationId;
-  const ancestors = (obs: RawObservation): RawObservation[] => {
-    const found: RawObservation[] = [];
-    const visited = new Set([obs.id]);
-    for (let id = obs.parentObservationId; id && !visited.has(id); ) {
-      visited.add(id);
+  // A file can nest thousands of spans, so no step below may walk the same parents again for each span.
+  /** Adds everything above a span to `marked`. Once a parent is marked, so is everything above it. */
+  const markAbove = (obs: RawObservation, marked: Set<string>): void => {
+    for (let id = obs.parentObservationId; id && id !== obs.id && !marked.has(id); ) {
       const parent = byId.get(id);
-      if (!parent) break;
-      found.push(parent);
+      if (!parent) return;
+      marked.add(id);
       id = parent.parentObservationId;
     }
-    return found;
+  };
+  /** Finds the closest parent that is in `wanted`, and remembers the answer for every span it passed. */
+  const closestIn = (wanted: ReadonlySet<string>): ((obs: RawObservation) => string | undefined) => {
+    const known = new Map<string, string | undefined>();
+    return ({ id: start }) => {
+      if (known.has(start)) return known.get(start);
+      const passed = new Set([start]);
+      let id = byId.get(start)?.parentObservationId;
+      let found: string | undefined;
+      while (id && byId.has(id)) {
+        if (passed.has(id)) {
+          // Parents that lead back to the start. The others on the way do have the start above them.
+          if (id === start && wanted.has(start)) found = start;
+          break;
+        }
+        if (wanted.has(id) || known.has(id)) {
+          found = wanted.has(id) ? id : known.get(id);
+          break;
+        }
+        passed.add(id);
+        id = byId.get(id)!.parentObservationId;
+      }
+      for (const span of passed) known.set(span, found);
+      if (found === start) known.set(start, undefined);
+      return known.get(start);
+    };
   };
 
   const tools = new Set(observations.filter(isToolSpan).map(obs => obs.id));
@@ -513,10 +537,7 @@ function computeAgentScopes(observations: RawObservation[]): Map<string, string>
       directModelCalls.set(obs.parentObservationId, (directModelCalls.get(obs.parentObservationId) ?? 0) + 1);
     }
     if (!isModel && typeOf(obs) !== "AGENT" && !tools.has(obs.id)) continue;
-    for (const parent of ancestors(obs)) {
-      if (tools.has(obs.id)) runsTool.add(parent.id);
-      else runsModel.add(parent.id);
-    }
+    markAbove(obs, tools.has(obs.id) ? runsTool : runsModel);
   }
 
   // Candidates: a tool that runs a model, and an agent that has a working loop of its own.
@@ -535,28 +556,28 @@ function computeAgentScopes(observations: RawObservation[]): Map<string, string>
   // What each agent does itself, outside the candidates below it. "" is the top of the trace.
   const callsTools = new Set<string>();
   const callsModel = new Set<string>();
+  const candidateAbove = closestIn(candidates);
+  const agentOrCandidateAbove = closestIn(new Set([...candidates, ...observations.filter(isAgent).map(obs => obs.id)]));
   for (const obs of observations) {
     const isTool = tools.has(obs.id);
     if (!isTool && typeOf(obs) !== "GENERATION") continue;
-    const above = ancestors(obs);
-    const owner = above.find(parent => candidates.has(parent.id));
-    if (isTool) callsTools.add(owner?.id ?? "");
+    const owner = candidateAbove(obs) ?? "";
+    if (isTool) callsTools.add(owner);
     else {
-      const agent = above.find(isAgent);
-      const inside = owner ? above.indexOf(owner) : above.length;
-      if (agent && above.indexOf(agent) <= inside && (isRoot(agent) || candidates.has(agent.id))) callsModel.add(owner?.id ?? "");
+      const agent = byId.get(agentOrCandidateAbove(obs) ?? "");
+      if (agent && isAgent(agent) && (isRoot(agent) || candidates.has(agent.id))) callsModel.add(owner);
     }
   }
 
   const isSubagent = (obs: RawObservation) => {
     if (!candidates.has(obs.id)) return false;
     if (tools.has(obs.id)) return true;
-    const owner = ancestors(obs).find(parent => candidates.has(parent.id))?.id ?? "";
+    const owner = candidateAbove(obs) ?? "";
     return callsTools.has(owner) || (isAgent(obs) && callsModel.has(owner));
   };
   const subagents = new Set(observations.filter(isSubagent).map(obs => obs.id));
-  return new Map(observations.map(obs =>
-    [obs.id, ancestors(obs).find(parent => subagents.has(parent.id))?.id ?? "root"]));
+  const subagentAbove = closestIn(subagents);
+  return new Map(observations.map(obs => [obs.id, subagentAbove(obs) ?? "root"]));
 }
 
 function getMessagesFromPayload(payload: unknown): unknown[] {

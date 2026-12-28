@@ -5,6 +5,7 @@ import {
   describeLostCall, lostCallFix,
 } from "../emit/plain-english.js";
 import { writePrivateJson } from "../private-file.js";
+import { ciLog, githubLogText, printable } from "../safe-text.js";
 import { emptyConfig, resolveToolPolicy, withObservedPolicies, type HabakiConfig } from "../config.js";
 import { parseTimestampNs } from "../ingest/normalizer.js";
 import { asksForApproval, detectEmpiricalNativePrefixes, isLookupName, preparingRole, readsByName, normalizeObservedToolName, toolRole } from "../ingest/tool-names.js";
@@ -3237,10 +3238,10 @@ export function formatCheckReport(
       lines.push(...explainCaseLabels(listed.map(c => c.caseLabel), { ...formatOpts.caseNotes, showCaseNames: report.showCaseNames }));
     }
     if (report.acceptedCalls) lines.push(`Accepted by this rule: ${describeAcceptedCalls(report.acceptedCalls)}`);
-    if (noMatch) lines.push(`::error title=habaki no_matching_traces::${noMatch.what} ${noMatch.next}`);
+    if (noMatch) lines.push(`::error title=habaki no_matching_traces::${githubLogText(`${noMatch.what} ${noMatch.next}`)}`);
     for (const v of report.violations) {
       lines.push(
-        `::error title=habaki ${v.kind} (${v.canonicalToolKey})::[${v.contractId} ${v.traceRef}] ${v.message}`,
+        `::error title=habaki ${v.kind} (${githubLogText(v.canonicalToolKey, true)})::${githubLogText(`[${v.contractId} ${v.traceRef}] ${v.message}`)}`,
       );
     }
     for (const w of report.warnings) {
@@ -3248,7 +3249,7 @@ export function formatCheckReport(
       const toolPart = w.canonicalToolKey ? ` (${w.canonicalToolKey})` : "";
       const refPart = w.traceRef ? ` ${w.traceRef}` : "";
       lines.push(
-        `::${w.metadata.blocking ? "error" : "warning"} title=habaki ${w.kind}${toolPart}::[${w.contractId}${refPart}] ${w.message}`,
+        `::${w.metadata.blocking ? "error" : "warning"} title=habaki ${w.kind}${githubLogText(toolPart, true)}::${githubLogText(`[${w.contractId}${refPart}] ${w.message}`)}`,
       );
     }
     lines.push(
@@ -3257,7 +3258,7 @@ export function formatCheckReport(
         unexpectedWrites(report, formatOpts.caseDetails).map(({ text, howToFail }) => ` UNEXPECTED CHANGE: ${text} ${howToFail}`).join(""),
     );
     // A log is read from the top, so the verdict comes first.
-    return [lines.pop(), ...lines].join("\n");
+    return [lines.pop()!, ...lines].map(line => ciLog(printable(line))).join("\n");
   }
 
   const useColor = Boolean(formatOpts.color);

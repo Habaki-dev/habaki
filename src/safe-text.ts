@@ -15,6 +15,32 @@ export function printable(text: string): string {
   return text.replace(UNSAFE_ALL_RE, "\ufffd");
 }
 
+/** The same for a message that may have several lines. */
+export function printableLines(text: string): string {
+  return ciLog(text.split(/\r?\n/).map(printable).join("\n"));
+}
+
+/** GitHub Actions also reads an older form of command, `##[error]`, anywhere in a line. A space makes it plain text. */
+export function ciLog(text: string): string {
+  return text.replaceAll("##[", "## [");
+}
+
+/**
+ * Text for one line of a GitHub Actions log. `property` is for a title, where a colon or a comma would end the value.
+ */
+export function githubLogText(text: string, property = false): string {
+  const escaped = ciLog(printable(text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A")));
+  return property ? escaped.replaceAll(":", "%3A").replaceAll(",", "%2C") : escaped;
+}
+
+/** Signs that GitHub turns into HTML, a link, a mention or a link to an issue. Ordinary rules have none of them. */
+const MARKUP_RE = /[<@\\]|\]\s*[([:]|:\/\/|www\.|#\d/i;
+
+/** Text from a file for a sentence in Markdown. A sentence with markup in it is shown as code, where nothing is rendered. */
+export function markdownSentence(text: string): string {
+  return MARKUP_RE.test(text) ? `\`${markdownCode(text)}\`` : markdownCode(text);
+}
+
 /** Text that can't close a block comment or a Python docstring in generated code. */
 export function commentText(text: string): string {
   return printable(text).replace(/\*\//g, "* /").replace(/\\/g, "/").replace(/"/g, "'");

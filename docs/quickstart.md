@@ -16,7 +16,7 @@ Habaki is a pre-release. Make a new folder, open a terminal there, and run:
 
 ```bash
 npm init -y
-npm install --save-dev habaki@1.0.0-rc.1
+npm install --save-dev habaki@1.0.0-rc.2
 export PATH="$PWD/node_modules/.bin:$PATH"
 habaki --version
 ```

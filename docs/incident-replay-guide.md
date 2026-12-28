@@ -14,11 +14,11 @@ Everything runs on your machine with Node.js 22 or later, and nothing is sent an
 
 ## 1. Try the example
 
-With the package file, `habaki-1.0.0-rc.1.tgz`, which `npm pack habaki@1.0.0-rc.1` downloads:
+With the package file, `habaki-1.0.0-rc.2.tgz`, which `npm pack habaki@1.0.0-rc.2` downloads:
 
 ```bash
 pilot=$(mktemp -d)
-npm install --prefix "$pilot" --offline --ignore-scripts --no-audit --no-fund ./habaki-1.0.0-rc.1.tgz
+npm install --prefix "$pilot" --offline --ignore-scripts --no-audit --no-fund ./habaki-1.0.0-rc.2.tgz
 node examples/pilot/incident-replay.mjs --demo --habaki-bin "$pilot/node_modules/.bin/habaki"
 ```
 

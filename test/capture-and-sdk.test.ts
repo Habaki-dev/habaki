@@ -281,6 +281,22 @@ process.exit(42);
     });
     expect(envRes.exitCode).toBe(0);
 
+    // A program that sends every http request to a proxy must still send its traces here.
+    for (const [before, after] of [
+      [{ HTTP_PROXY: "http://proxy.example:1", NO_PROXY: "intern.example" }, "intern.example,127.0.0.1"],
+      [{ http_proxy: "", all_proxy: "http://proxy.example:1", no_proxy: "*" }, "*"],
+      [{ HTTP_PROXY: "http://proxy.example:1" }, "127.0.0.1"],
+      [{ HTTPS_PROXY: "http://proxy.example:1" }, "-"],
+    ] as Array<[Record<string, string>, string]>) {
+      const none = Object.fromEntries(Object.keys(process.env).filter(name => /_proxy$/i.test(name)).map(name => [name, undefined]));
+      const proxied = await captureOtlpTraces({
+        outPath: path.join(dir, `proxy-${after.length}.jsonl`),
+        env: { ...none, ...before, EXPECTED: after },
+        command: [process.execPath, "-e", "for (const name of ['NO_PROXY', 'no_proxy']) if ((process.env[name] ?? '-') !== process.env.EXPECTED) process.exit(24)"],
+      });
+      expect(proxied.exitCode, after).toBe(0);
+    }
+
     // Zero payloads received -> warns and omits "Next: habaki protect"
     const emptyOutFile = path.join(dir, "empty.jsonl");
     stderrLines.length = 0;

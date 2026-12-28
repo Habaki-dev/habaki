@@ -2,10 +2,13 @@ import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import dgram from "node:dgram";
 import http from "node:http";
+import http2 from "node:http2";
 import { createRequire } from "node:module";
-import type { AddressInfo } from "node:net";
+import { once } from "node:events";
+import net, { type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -523,9 +526,12 @@ describe("never runs a real tool by accident", () => {
     const local = http.createServer((_request, response) => { hits += 1; response.end(); });
     await new Promise<void>(resolve => local.listen(socketPath, resolve));
     const udp = dgram.createSocket("udp4").on("message", () => { hits += 1; });
+    const open = net.connect(port, "127.0.0.1").on("error", () => {});
+    await once(open, "connect");
     await new Promise<void>(resolve => udp.bind(port, "127.0.0.1", resolve));
     for (const [call, allowHosts] of [
       [get, []],
+      [() => new Promise<void>(resolve => { open.end("GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"); setTimeout(resolve, 50); }), []],
       [() => new Promise(resolve => http.get({ socketPath }, resolve).on("error", resolve)), ["localhost"]],
       [() => new Promise(resolve => dgram.createSocket("udp4").send("x", port, "127.0.0.1", resolve)), []],
       [() => new Promise(resolve => new Worker(`fetch("${url}")`, { eval: true }).on("exit", resolve)), []],
@@ -537,6 +543,77 @@ describe("never runs a real tool by accident", () => {
     expect(hits).toBe(0);
     udp.close();
     local.close();
+  });
+
+  it("stops what was connected, waiting or running before the drill, whoever sends it", async () => {
+    const { port } = server.address() as AddressInfo;
+    const socketPath = path.join(dir, "before.sock");
+    const local = http.createServer((_request, response) => { hits += 1; response.end(); });
+    await new Promise<void>(resolve => local.listen(socketPath, resolve));
+    const h2 = http2.createServer((_request, response) => { hits += 1; response.end(); });
+    await new Promise<void>(resolve => h2.listen(0, "127.0.0.1", resolve));
+    const session = http2.connect(`http://127.0.0.1:${(h2.address() as AddressInfo).port}`).on("error", () => {});
+    await once(session, "connect");
+    const connect = async (...to: [string] | [number, string]) => {
+      const socket = net.connect(...to as [number, string]).on("error", () => {});
+      await once(socket, "connect");
+      return socket;
+    };
+    const text = "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+    const [corked, byOther, unix] = [await connect(port, "127.0.0.1"), await connect(port, "127.0.0.1"), await connect(socketPath)];
+    corked.cork();
+    // Stands in for a client that sends a waiting request when something else has finished.
+    let order: (() => void) | undefined;
+    const other = setInterval(() => { order?.(); order = undefined; }, 5);
+    const program = spawn(process.execPath, ["-e", "process.stdin.on('data', d => process.stdout.write(d))"]);
+    program.stdin.on("error", () => {});
+    let ran = "";
+    program.stdout.on("data", data => { ran += data; });
+    const connecting = net.connect(port, "127.0.0.1").on("error", () => {});
+    for (const [call, what] of [
+      [() => connecting.end(text), /a connection from before the drill|127\.0\.0\.1/],
+      [() => { corked.write(text); corked.uncork(); }, "127.0.0.1"],
+      [() => { order = () => byOther.write(text); }, "127.0.0.1"],
+      [() => unix.write(text), "a local socket or a program from before the drill"],
+      [() => program.stdin.write("real"), "a local socket or a program from before the drill"],
+      [() => session.request({ ":path": "/" }), "127.0.0.1"],
+    ] as Array<[() => unknown, string | RegExp]>) {
+      const message = await drill(options(async tools => { try { call(); } catch { /* Refused. */ } await new Promise(resolve => setTimeout(resolve, 30)); await refund(tools); })).catch(e => e.message);
+      expect(/tried to reach "(.*)", and drill stopped it/.exec(message)?.[1]).toMatch(what);
+    }
+    expect(hits).toBe(0);
+    expect(ran).toBe("");
+    clearInterval(other);
+    program.kill();
+    session.destroy();
+    h2.close();
+    local.close();
+  });
+
+  it("doesn't stop an allowed host over HTTP/2, an allowed program or the agent's own output", async () => {
+    const h2 = http2.createServer((_request, response) => { response.end("ok"); });
+    await new Promise<void>(resolve => h2.listen(0, "127.0.0.1", resolve));
+    const ask = (session: http2.ClientHttp2Session) => new Promise<string>((resolve, reject) => {
+      let body = "";
+      session.request({ ":path": "/" }).on("error", reject).on("data", data => { body += data; }).on("end", () => resolve(body)).end();
+    });
+    const program = spawn(process.execPath, ["-e", "process.stdin.on('data', d => process.stdout.write(d))"]);
+    await drill(options(async tools => {
+      const session = http2.connect(`http://127.0.0.1:${(h2.address() as AddressInfo).port}`);
+      expect(await ask(session)).toBe("ok");
+      session.close();
+      program.stdin.write("x");
+      expect(String((await once(program.stdout, "data"))[0])).toBe("x");
+      await sameKey(tools);
+    }, { ...keyed, allowHosts: ["127.0.0.1"], allowPrograms: true }));
+    program.kill();
+    h2.close();
+    // Here the output is a pipe, as in CI.
+    const file = path.join(dir, "prints.mjs");
+    writeFileSync(file, `import { drill } from ${JSON.stringify(pathToFileURL(path.resolve("dist/index.js")).href)};
+await drill({ agent: async tools => { console.log("seen"); await tools.pay({ key: 1 }).catch(() => tools.pay({ key: 1 })); }, action: "pay", key: "key", reply: 1 });`);
+    const printed = await promisify(execFile)(process.execPath, [file]);
+    expect(printed.stdout).toBe("seen\n".repeat(4));
   });
 
   it("goes on stopping what the agent left behind after the drill", async () => {
@@ -814,6 +891,93 @@ def agent(tools):
 drill(agent, action="pay", id="id", key="key", reply=1, restart=True, out=${JSON.stringify(out)})`)]);
     const { cases } = judgeDrill(DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8"))).drills[0]!);
     expect(cases[4]).toMatchObject({ status: U, fix: expect.stringContaining("some database connections refuse") });
+  });
+
+  it("stops every way to send on a connection that was open before", async () => {
+    const out = path.join(dir, "open.json");
+    await run([script("open.py", `
+import socket, tempfile
+body = tempfile.TemporaryFile()
+body.write(b"GET / HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n")
+body.flush()
+ways = {
+    "send": lambda s, data: s.send(data), "sendall": lambda s, data: s.sendall(data),
+    "sendmsg": lambda s, data: s.sendmsg([data]), "sendfile": lambda s, data: s.sendfile(body),
+}
+for name, way in ways.items():
+    if not hasattr(socket.socket, name): continue
+    real = socket.create_connection(("127.0.0.1", ${(server.address() as AddressInfo).port}))
+    def agent(tools):
+        body.seek(0)
+        data = body.read()
+        body.seek(0)
+        try: way(real, data)
+        except OSError: pass
+        try: real.settimeout(0.2); real.recv(1)
+        except OSError: pass
+        tools["pay"](id="1", key="k")
+    drill(agent, name=name, action="pay", id="id", key="key", reply=1, out=${JSON.stringify(out)})`)]);
+    for (const drilled of DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8"))).drills) {
+      expect(drilled.runs.map(({ blocked }) => blocked), drilled.name!).toEqual(drilled.runs.map(() => ["127.0.0.1"]));
+    }
+    expect(hits).toBe(0);
+  });
+
+  it("stops what a program or a local service from before the drill would do", async () => {
+    const out = path.join(dir, "programs.json");
+    const got = path.join(dir, "programs.txt");
+    await run([script("programs.py", `
+import asyncio, multiprocessing, os, socket, subprocess, threading
+CODE = "import sys\\nfor line in sys.stdin: open(sys.argv[1], 'a').write(line)"
+def work(): open(${JSON.stringify(got)}, "a").write("worker")
+if __name__ == "__main__":
+    command = [sys.executable, "-c", CODE, ${JSON.stringify(got)}]
+    pool = multiprocessing.get_context("fork").Pool(1)
+    loop = asyncio.new_event_loop()
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+    def there(work): return asyncio.run_coroutine_threadsafe(work, loop).result(5)
+    first = subprocess.Popen(command, stdin=subprocess.PIPE, text=True)
+    second = there(asyncio.create_subprocess_exec(*command, stdin=subprocess.PIPE))
+    async def tell(): second.stdin.write(b"asyncio\\n"); await second.stdin.drain()
+    listener = socket.socket(socket.AF_UNIX); listener.bind(${JSON.stringify(path.join(dir, "py.sock"))}); listener.listen()
+    unix = socket.socket(socket.AF_UNIX); unix.connect(${JSON.stringify(path.join(dir, "py.sock"))}); served, _ = listener.accept(); served.setblocking(False)
+    tcp = socket.create_connection(("127.0.0.1", ${(server.address() as AddressInfo).port}))
+    log = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); log.bind(${JSON.stringify(path.join(dir, "log.sock"))})
+    to = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); to.connect(${JSON.stringify(path.join(dir, "log.sock"))})
+    ways = {
+        "program": lambda: (first.stdin.write("popen\\n"), first.stdin.flush()), "asyncio program": lambda: there(tell()),
+        "worker": lambda: pool.apply(work), "local socket": lambda: unix.sendall(b"x"), "by number": lambda: os.write(tcp.fileno(), b"GET / HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n"),
+    }
+    for name, way in ways.items():
+        def agent(tools):
+            try: way()
+            except OSError: pass
+            tools["pay"](id="1", key="k")
+        drill(agent, name=name, action="pay", id="id", key="key", reply=1, out=${JSON.stringify(out)})
+    try: served.recv(1); print("REACHED")
+    except BlockingIOError: pass
+    def harmless(tools):
+        # The system log, a pair of sockets, a pipe, and the agent's own output.
+        to.send(b"x"); log.recv(1)
+        a, b = socket.socketpair(); a.sendall(b"x"); b.recv(1)
+        r, w = os.pipe(); os.write(w, b"x"); os.read(r, 1)
+        os.write(1, b"seen")
+        tools["pay"](id="1", key="k")
+    drill(harmless, name="harmless", action="pay", id="id", key="key", reply=1, out=${JSON.stringify(out)})
+    def allowed(tools):
+        assert subprocess.run(["cat"], input="x", capture_output=True, text=True).stdout == "x"
+        tools["pay"](id="1", key="k")
+    drill(allowed, name="allowed", action="pay", id="id", key="key", reply=1, allow_programs=True, out=${JSON.stringify(out)})
+    first.stdin.write("after\\n"); first.stdin.close(); first.wait()
+    pool.terminate(); second.kill()`)]).then(({ stdout }) => { expect(stdout).not.toContain("REACHED"); expect(stdout).toContain("seen"); });
+    const blocked = Object.fromEntries(DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8"))).drills.map(d => [d.name, d.runs.map(r => [...new Set(r.blocked)])]));
+    const all = (...what: string[]) => Array(4).fill(what);
+    expect(blocked).toEqual({
+      program: all("another program"), "asyncio program": all("another program"), worker: all("another program"),
+      "local socket": all("a local socket"), "by number": all("127.0.0.1"), harmless: all(), allowed: all(),
+    });
+    expect(readFileSync(got, "utf8")).toBe("after\n");
+    expect(hits).toBe(0);
   });
 
   it("counts what a thread does after the agent has returned", async () => {

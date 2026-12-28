@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parseCommandArgs } from "../cli-args.js";
 import { describeError, readJsonInput } from "../messages.js";
 import { runDrillDemo } from "./demo.js";
+import { ciLog } from "../safe-text.js";
 import { DrillFileSchema, formatDrills } from "./judge.js";
 
 export const DRILL_HELP = `habaki drill: Lose an action's reply on purpose and see whether the agent does it twice
@@ -58,6 +59,6 @@ export async function handleDrill(args: string[]): Promise<number> {
   }
   if (!parsed.data.drills.length) throw new Error("The recording has no drills in it, so nothing was checked.");
   const { text, passed } = formatDrills(parsed.data.drills);
-  console.log(text);
+  console.log(ciLog(text));
   return passed ? 0 : 1;
 }

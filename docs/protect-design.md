@@ -377,7 +377,7 @@ A run may make the same lookup twice:
 
 A third call gives the same warning, unless a good run made that many. More than 10 calls fail the run with `repeat_loop_violation`, because the agent is stuck. So do repeats that made something, by their replies: each one has another ID of its own, such as `invoice_id: "INV-1"` and then `"INV-2"`, or says `created: true`. IDs inside a list don't count, because a search may find something else the next time. If your config marks the tool as verified and read-only, the reply may change before the action too.
 
-With `--strict`, and in rules from 1.0.0-rc.1, every one of these repeats fails. A tool that isn't a lookup by its name or your config fails when it is repeated, in every rule.
+With `--strict`, and in rules from 1.0.0-rc.1, every one of these repeats fails. A tool that isn't a lookup by its name or your config fails, in every rule, when it is repeated more often than its [`maxExactRepeats`](reference/contract.md#tools). For a tool other than the action, that number [can be too high](limits.md#when-another-tool-repeats-a-call).
 
 ### When the agent waits for a job
 
@@ -416,7 +416,7 @@ A tool counts as a status check in these cases:
 - Its name says that it reads, such as `query_build`, and the good runs waited with it.
 - Your config marks it as verified and read-only.
 
-Habaki can't tell whether `capture_card` or `obtener_estado` only asks or changes something each time. Such a tool may not run more often than in the good runs. The result says so and prints the setting that allows it, and the preview asks about the tool before you save the rule.
+Habaki can't tell whether `capture_card` or `obtener_estado` only asks or changes something each time. Such a tool may not run more often than its limit in the rule, which `protect` takes from the good runs. That limit [can be too high](limits.md#when-another-tool-repeats-a-call). The result says so and prints the setting that allows it, and the preview asks about the tool before you save the rule.
 
 A wait after the action, such as asking whether a refund has arrived, may take as long as it needs too. A run that skips it, or that gives up after one or two calls, still passes. The preview says so.
 

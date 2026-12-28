@@ -4,7 +4,7 @@
 # 1. Copy this file to .github/workflows/agent-contracts.yml.
 # 2. Copy habaki's .github/workflows/habaki-check.yml next to it.
 # 3. Remove the habaki-tarball line below, and habaki comes from npm. If your CI can't reach npm, commit the
-#    package file at that path instead: npm pack habaki@1.0.0-rc.1 --pack-destination vendor
+#    package file at that path instead: npm pack habaki@1.0.0-rc.2 --pack-destination vendor
 # 4. Create the contract and baseline from four or more good runs, read them, and commit them:
 #      habaki protect --file good-runs.json --out ./review --approve
 # 5. Put the runs to check, with synthetic data only, in evals/traces/.
@@ -21,8 +21,8 @@ jobs:
   verify-agent-behavior:
     uses: ./.github/workflows/habaki-check.yml
     with:
-      habaki-version: "1.0.0-rc.1"
-      habaki-tarball: ./vendor/habaki-1.0.0-rc.1.tgz
+      habaki-version: "1.0.0-rc.2"
+      habaki-tarball: ./vendor/habaki-1.0.0-rc.2.tgz
       contract-path: ./review/contract.json
       traces-path: ./evals/traces/
       baseline-report: ./review/baseline.json

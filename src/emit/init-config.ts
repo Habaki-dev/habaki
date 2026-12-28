@@ -1,6 +1,5 @@
 import { plural } from "../messages.js";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { writePrivateFile } from "../private-file.js";
 import type { HabakiConfig } from "../config.js";
 import type { ScanReport } from "../ir/workflow.js";
 import {
@@ -163,11 +162,5 @@ export async function writeInitConfig(
   outPath: string,
   options: { mergeInPlace?: boolean } = {},
 ): Promise<void> {
-  const dir = path.dirname(outPath);
-  if (dir && dir !== ".") {
-    await mkdir(dir, { recursive: true });
-  }
-  await writeFile(outPath, JSON.stringify(config, null, 2) + "\n", {
-    flag: options.mergeInPlace ? "w" : "wx",
-  });
+  await writePrivateFile(outPath, JSON.stringify(config, null, 2) + "\n", { overwrite: !!options.mergeInPlace });
 }

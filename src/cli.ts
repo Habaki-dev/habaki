@@ -2,6 +2,7 @@
 import { compareCaseValues, withEarlierAnswers } from "./analyze/case-values.js";
 import { describeSavedValues, listCases, withValueNote } from "./emit/case-values.js";
 import { describeError, plural } from "./messages.js";
+import { ciLog, githubLogText, markdownCode, printableLines } from "./safe-text.js";
 import { describeListSource, describeOtherFailures } from "./emit/plain-english.js";
 import { checkShareOptions, checkSourceOptions, oldNodeWarning, parseExpectedValue } from "./cli-options.js";
 import { fitTerminal, isPrivateTerminal, print } from "./terminal.js";
@@ -807,10 +808,6 @@ function displayCliPath(p: string | undefined): string | undefined {
   return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : p;
 }
 
-function escapeGithubAnnotation(raw: string): string {
-  return raw.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
-}
-
 /**
  * With --format json, --out takes the JSON and standard output gets one line about it.
  * Without --out the JSON goes to standard output, where a pipe can read it.
@@ -876,7 +873,7 @@ async function emitInlineShareArtifacts(
 }
 
 function printError(error: unknown): void {
-  console.error(fitTerminal(`Error: ${describeError(error)}`, process.stderr));
+  console.error(fitTerminal(printableLines(`Error: ${describeError(error)}`), process.stderr));
 }
 
 export async function runCli(argv: string[]): Promise<number> {
@@ -2594,7 +2591,8 @@ async function handleCheck(args: string[]): Promise<number> {
           throw new Error(`Could not inspect ${displayCliPath(baselineCandidate) ?? baselineCandidate}: ${describeError(err)}`);
         }
       }
-      discovered.push({ name: ent.name, contractPath, baselinePath });
+      // The name is shown inside a line of a log or a comment.
+      discovered.push({ name: ciLog(markdownCode(ent.name)), contractPath, baselinePath });
     }
     if (discovered.length === 0) {
       throw new Error("No workflow subdirectories containing contract.json were found in --dir.");
@@ -2718,7 +2716,7 @@ async function handleCheck(args: string[]): Promise<number> {
           ? `${r.checkReport.outcomes.succeeded}/${r.checkReport.outcomes.eligible}`
           : plural(r.checkReport.tracesChecked, "trace");
         const diffStr = !r.diff ? "-" : r.diffFailing ? `REGRESSIONS (${r.diff.regressionReasons.length})` : r.diff.efficiency.casesNotCompared ? "clean, cases not compared" : "clean";
-        lines.push(`| \`${r.name}\` | ${status} | ${outStr} | ${r.checkReport.violations.length} | ${r.checkReport.outcomes?.unverified ?? 0} | ${diffStr} |`);
+        lines.push(`| \`${r.name.replaceAll("|", "\\|")}\` | ${status} | ${outStr} | ${r.checkReport.violations.length} | ${r.checkReport.outcomes?.unverified ?? 0} | ${diffStr} |`);
       }
       for (const r of wfResults) {
         // A failing workflow has its own section below, which says it too.
@@ -2769,13 +2767,13 @@ async function handleCheck(args: string[]): Promise<number> {
           "</details>",
         );
       }
-      console.log(lines.join("\n"));
+      console.log(ciLog(lines.join("\n")));
     } else if (fmt === "prompt") {
       const failing = wfResults.filter(r => !r.passed);
       if (failing.length === 0) {
         console.log(`${wfResults.length === 1 ? "The workflow" : `All ${wfResults.length} workflows`} passed. No repairs needed.`);
       } else {
-        console.log(
+        console.log(ciLog(
           failing
             .map(r => `=== Workflow: ${r.name} ===\n${formatCheckPrompt(r.checkReport, {
               caseDetails: r.caseDetails,
@@ -2787,7 +2785,7 @@ async function handleCheck(args: string[]): Promise<number> {
               verifyPolicyFlag: dirPolicyFlag,
             })}`)
             .join("\n\n"),
-        );
+        ));
       }
     } else if (fmt === "github") {
       for (const r of wfResults) {
@@ -2795,7 +2793,7 @@ async function handleCheck(args: string[]): Promise<number> {
         console.log(formatCheckReport(r.checkReport, "github", { diffFailing: r.diffFailing, caseDetails: r.caseDetails, caseNotes: { fromSessions: !values.file } }));
         if (r.diff && r.diffFailing) {
           const safeReasons = r.diff.regressionReasons.map(x => sanitizeDiffRegressionReason(x, dirPrivacy));
-          console.log(`::error title=habaki diff regression (${escapeGithubAnnotation(r.name)})::${escapeGithubAnnotation(safeReasons.join(", "))}`);
+          console.log(`::error title=habaki diff regression (${githubLogText(r.name, true)})::${githubLogText(safeReasons.join(", "))}`);
         }
       }
     } else {
@@ -3004,9 +3002,9 @@ async function handleCheck(args: string[]): Promise<number> {
       diffFailing,
       verifyPolicyFlag,
     });
-    console.log(diff ? `${md}\n\n${formatReportDiff(diff, "markdown")}` : md);
+    console.log(ciLog(diff ? `${md}\n\n${formatReportDiff(diff, "markdown")}` : md));
   } else if (fmt === "pr-comment") {
-    console.log(formatPrComment(checkReport, {
+    console.log(ciLog(formatPrComment(checkReport, {
       caseDetails,
       caseNotes: sharedNotes,
       contractFile,
@@ -3017,9 +3015,9 @@ async function handleCheck(args: string[]): Promise<number> {
       allowPerformanceDrift: allowPerfDrift,
       efficiency,
       verifyPolicyFlag,
-    }));
+    })));
   } else if (fmt === "prompt") {
-    console.log(formatCheckPrompt(checkReport, {
+    console.log(ciLog(formatCheckPrompt(checkReport, {
       caseDetails,
       contractFile,
       contractPath: safeContractDisplay,
@@ -3027,7 +3025,7 @@ async function handleCheck(args: string[]): Promise<number> {
       diffFailing,
       allowPerformanceDrift: allowPerfDrift,
       verifyPolicyFlag,
-    }));
+    })));
   } else if (fmt === "json" && values.out) {
     await saveJsonAndSummarize(values.out, checkJsonPayload, checkSummaryLine(checkReport, combinedPassed, diffFailing));
   } else if (fmt === "json") {
@@ -3036,7 +3034,7 @@ async function handleCheck(args: string[]): Promise<number> {
     const gh = formatCheckReport(checkReport, "github", { diffFailing, caseDetails, caseNotes: sharedNotes });
     if (diff && diffFailing) {
       const safeReasons = diff.regressionReasons.map(r => sanitizeDiffRegressionReason(r, singlePrivacy));
-      console.log(`${gh}\n::error title=habaki diff regression::${escapeGithubAnnotation(safeReasons.join(", "))}`);
+      console.log(`${gh}\n::error title=habaki diff regression::${githubLogText(safeReasons.join(", "))}`);
     } else {
       console.log(gh);
     }
@@ -3284,7 +3282,7 @@ async function handleDiff(args: string[]): Promise<number> {
     await saveJsonAndSummarize(values.out, diff,
       count ? `${count} regression${count === 1 ? "" : "s"} found.` : "No regressions found.");
   } else {
-    console.log(rendered);
+    console.log(fmt === "json" ? rendered : ciLog(rendered));
     if (values.out) await writePrivateFile(values.out, rendered.endsWith("\n") ? rendered : rendered + "\n");
   }
   // Drift stays visible in the report. Completion, cost, error rate and security changes still fail.

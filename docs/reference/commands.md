@@ -30,7 +30,7 @@ You need Node.js 22 or later. `habaki <command> --help` prints a shorter version
 
 **Errors.** When a command can't run, the reason goes to standard error. Results go to standard output. In a terminal, `check`, `protect`, `showcase` and errors wrap to the width of the window. In a pipe or a file, lines aren't wrapped.
 
-**Files it writes.** Rules, baselines, reports, pages, cards, recordings and generated code are readable only by you (mode `0600`). `init` writes an ordinary file that others on the computer can read. Habaki won't write any report through a symbolic link. The descriptions below say when a command refuses to replace a file. **Otherwise it replaces it**, so check the name you give `--out`.
+**Files it writes.** Rules, baselines, reports, pages, cards, recordings, generated code and the settings file from `init` are readable only by you (mode `0600`). Habaki won't write any of them through a symbolic link. The descriptions below say when a command refuses to replace a file. **Otherwise it replaces it**, so check the name you give `--out`.
 
 **Network.** Only two things use the network: `scan --langfuse` and `schema-audit --mcp-url`. Everything else reads local files. A program that you start through `capture` or `schema-audit --mcp-cmd` can still use the network itself.
 
@@ -194,13 +194,13 @@ Put your command after `--`. Habaki starts a receiver on `127.0.0.1`, points the
 
 The file holds your program's **raw traces**, including prompts and tool data. Keep it out of git.
 
-Limits: 25 MiB for one request and 100 MiB for one recording. `capture` sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` for the program. The protocol is `http/protobuf`. With `--langfuse` it also sets `LANGFUSE_BASE_URL`, `LANGFUSE_BASEURL` and `LANGFUSE_HOST` to its own address, puts placeholders in `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, and sets `LANGFUSE_TRACING_ENABLED` to `true` and `LANGFUSE_SAMPLE_RATE` to `1`.
+Limits: 25 MiB for one request and 100 MiB for one recording. `capture` sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` for the program. The protocol is `http/protobuf`. If `HTTP_PROXY` or `ALL_PROXY` is set, it also adds `127.0.0.1` to `NO_PROXY` and `no_proxy`, so that the traces don't go to the proxy. With `--langfuse` it also sets `LANGFUSE_BASE_URL`, `LANGFUSE_BASEURL` and `LANGFUSE_HOST` to its own address, puts placeholders in `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, and sets `LANGFUSE_TRACING_ENABLED` to `true` and `LANGFUSE_SAMPLE_RATE` to `1`.
 
 **Exit codes.** The program's own exit code. If the program succeeded, `1` when saving failed or when `--require-traces` got nothing. If the program can't be started, `127` when it isn't installed, `126` when you may not run it, and `1` for anything else. An existing file at `--out` is left as it was.
 
 ## drill
 
-Loses the reply of one action on purpose, and says whether the agent then did it twice, not at all, or recovered. It needs a version after 1.0.0-rc.1.
+Loses the reply of one action on purpose, and says whether the agent then did it twice, not at all, or recovered. It needs 1.0.0-rc.2 or later.
 
 ```bash
 habaki drill --demo
@@ -431,7 +431,7 @@ At least one of `--finding`, `--tool`, `--error`, `--truncated` and `--actions` 
 
 ### Runs worth reading, before you have a rule
 
-`habaki locate --actions` looks through a trace file for runs where the agent may have skipped an action, done it twice or made up an ID. It needs a version after 1.0.0-rc.1. It lists the run, the steps and the reason, in this order:
+`habaki locate --actions` looks through a trace file for runs where the agent may have skipped an action, done it twice or made up an ID. It needs 1.0.0-rc.2 or later. It lists the run, the steps and the reason, in this order:
 
 | What it says | What the run shows |
 | --- | --- |

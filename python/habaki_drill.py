@@ -17,14 +17,20 @@ import re
 import socket
 import socketserver
 import ssl
+import stat
+import subprocess
 import sys
 import threading
 import time
 import traceback
 import uuid
 import weakref
+from concurrent.futures.process import ProcessPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from multiprocessing import util as _processes
+from multiprocessing.connection import Connection as _Connection
+from multiprocessing.pool import Pool as _Pool, ThreadPool as _ThreadPool
+from multiprocessing.reduction import ForkingPickler as _ForkingPickler
 
 __all__ = ["drill", "pretend"]
 
@@ -164,6 +170,15 @@ class _Guard:
 
     def check_open(self, connection):
         """Stops the use of a connection that was already open. Python has no audit event for that."""
+        if connection.family == getattr(socket, "AF_UNIX", None):
+            # One without a name is a pair inside this process, or a server's side. A datagram is usually for the system log.
+            try:
+                named = connection.type == socket.SOCK_STREAM and connection.getpeername()
+            except OSError:  # Not connected.
+                return
+            if named:
+                self.refuse("a local socket")
+            return
         if connection.family not in (socket.AF_INET, socket.AF_INET6):
             return
         try:
@@ -176,6 +191,18 @@ class _Guard:
         name = getattr(connection, "server_hostname", None)
         if not self.allows(peer) and not (name and self.allows(name)):
             self.refuse(name or peer)
+
+
+    def check_file(self, descriptor):
+        """The same for a connection that is used by its number, as a file."""
+        try:
+            if not stat.S_ISSOCK(os.fstat(descriptor).st_mode):
+                return
+            connection = socket.socket(fileno=os.dup(descriptor))
+        except (OSError, TypeError):  # The call itself reports this.
+            return
+        with connection:
+            self.check_open(connection)
 
 
 def _rules():
@@ -204,6 +231,43 @@ def _checked(holder, name, check):
     setattr(holder, name, method)
 
 
+class _Input:
+    """The input of a program. While a drill's rules hold, nothing can be written to it."""
+
+    def __init__(self, file):
+        self._file = file
+
+    def __getattr__(self, name):
+        return getattr(self._file, name)
+
+    def write(self, data):
+        guard = _rules()
+        if guard is not None:
+            guard.check("subprocess.Popen", ())
+        return self._file.write(data)
+
+    def writelines(self, lines):
+        for line in lines:
+            self.write(line)
+
+
+class _ProgramInput:
+    """The "stdin" of subprocess.Popen. It is the file itself, except in a drill that stops programs."""
+
+    def __get__(self, process, _=None):
+        if process is None:
+            return self
+        try:
+            file = process.__dict__["stdin"]
+        except KeyError:
+            raise AttributeError("stdin") from None
+        guard = _rules()
+        return file if file is None or guard is None or guard.programs else _Input(file)
+
+    def __set__(self, process, file):
+        process.__dict__["stdin"] = file
+
+
 def _install():
     """Puts the checks in once and leaves them there. Outside a drill they pass everything on."""
     global _hooked
@@ -222,11 +286,36 @@ def _install():
         return found
 
     socket.getaddrinfo = getaddrinfo
+    def program(guard, _):
+        guard.check("subprocess.Popen", ())
+
+    # A pool is asked before it takes a job. Refused later, the job would never end.
+    _checked(ProcessPoolExecutor, "submit", program)
+    _checked(_Pool, "_check_running", lambda guard, args: isinstance(args[0], _ThreadPool) or program(guard, args))
+    # A pool wakes its own threads this way. Without it, the pool would hang, also after the drill.
+    nothing = (b"", bytes(_ForkingPickler.dumps(None)))
+
+    def message(guard, args):
+        if bytes(args[1]) not in nothing:
+            program(guard, args)
+
     # multiprocessing starts programs without an audit event.
-    _checked(_processes, "spawnv_passfds", lambda guard, args: guard.check("subprocess.Popen", args))
+    _checked(_processes, "spawnv_passfds", program)
+    # A program that runs already can do the real thing too, such as an MCP server or a worker process.
+    _checked(_Connection, "_send_bytes", message)
+    _checked(subprocess.Popen, "communicate", program)
+    subprocess.Popen.stdin = _ProgramInput()
+    pipes = getattr(getattr(asyncio, "unix_events", None), "_UnixWritePipeTransport", None)
+    if pipes:
+        _checked(pipes, "write", program)
     for kind in (socket.socket, ssl.SSLSocket):
-        for name in ("send", "sendall"):
-            _checked(kind, name, lambda guard, args: guard.check_open(args[0]))
+        # asyncio uses sendmsg when it has several pieces to send, since Python 3.12. Windows doesn't have it.
+        for name in ("send", "sendall", "sendmsg", "sendfile", "write"):
+            if hasattr(kind, name):
+                _checked(kind, name, lambda guard, args: guard.check_open(args[0]))
+    for name in ("write", "writev", "sendfile"):
+        if hasattr(os, name):
+            _checked(os, name, lambda guard, args: args and guard.check_file(args[0]))
     start = threading.Thread.start
 
     def start_thread(thread):

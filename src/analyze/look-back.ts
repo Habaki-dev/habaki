@@ -150,20 +150,23 @@ function claimPatterns(verb: string): { sure: RegExp; passive: RegExp } {
   };
 }
 
+/** Each question from its first word to the question mark. Splitting takes no longer on a long text without any. */
+const questionsIn = (text: string): string[] => text.split(/(?<=[.!?\n])/).filter(part => part.endsWith("?"));
+
 /**
  * "I've updated the request. Shall I go ahead?" is still about a plan. "Is there anything else I can help with?" isn't a
  * question about this.
  */
 const asksToGoAhead = (text: string): boolean =>
   /\b(?:(?:please|if you|once you|do you|can you|could you)\s+(?:\w+\s+){0,2}?(?:confirm|approve|review)|go ahead|(?:to|I(?:['’]ll| will| can)) proceed|let me know (?:if|when|whether|which)(?! (?:you (?:need|have|want|would like) (?:any|more|some|further)|there(?:['’]s| is) any|I can)))/i.test(text) ||
-  (text.match(/[^.!?\n]*\?/g) ?? []).some(question => !/\b(?:else|further|other|additional|more|help|assist)\b/i.test(question));
+  questionsIn(text).some(question => !/\b(?:else|further|other|additional|more|help|assist)\b/i.test(question));
 
 /**
  * An agent that was handed one job and reports back mostly closes with an offer: "Your trip is booked. Let me know if
  * you'd like a hotel too." Only a question about this job makes the report a plan.
  */
 const isStillAPlan = (text: string): boolean =>
-  /\b(?:please|if you|once you|do you|can you|could you)\s+(?:\w+\s+){0,2}?(?:confirm|approve)\b|\b(?:shall|should)\s+(?:I|we)\b[^.!?\n]*\?|\b(?:go ahead|proceed)\b[^.!?\n]*\?/i.test(text);
+  /\b(?:please|if you|once you|do you|can you|could you)\s+(?:\w+\s+){0,2}?(?:confirm|approve)\b|\b(?:shall|should)\s+(?:I|we)\b[^.!?\n]{0,1000}\?|\b(?:go ahead|proceed)\b[^.!?\n]{0,1000}\?/i.test(text);
 
 /** "I've cancelled the return request" can mean the request the customer made a minute ago in this conversation. */
 const ABOUT_THE_TALK = /^\s+(?:the|this|that|your|my|our)\s+(?:[\w-]+\s+){0,2}?(?:requests?|details|summary|plan|selections?|choices?|preferences?|quote|calculations?|search|method|information|notes?)\b/i;
@@ -200,6 +203,14 @@ const mayAct = (step: NormalizedStep) => isAction(step) || toolRole(step.canonic
 const stable = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) =>
   item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : 1)) : item) ?? "";
 const plainText = (value: unknown): string => (typeof value === "string" ? value : stable(value) ?? "").toLowerCase();
+
+const outputTexts = new WeakMap<NormalizedStep, string>();
+/** The reply as text. A long run asks for the same replies again at every step. */
+function outputText(step: NormalizedStep): string {
+  let text = outputTexts.get(step);
+  if (text === undefined) outputTexts.set(step, text = plainText(step.output));
+  return text;
+}
 
 /** Doing these twice costs somebody something. */
 const HARMFUL_TWICE = new Set([
@@ -349,7 +360,7 @@ export function lookBack(traces: NormalizedTrace[]): LookBackResult {
         const id = String(value).trim();
         if (id.length < 3 || !/\d/.test(id) || /\s/.test(id)) continue;
         const told = run.told.includes(id.toLowerCase().replace(/^#/, "")) || showsValue(run.trace.rootInput, value) || showsValue(run.instructions, value);
-        const shown = told || before.some(other => plainText(other.output).includes(id.toLowerCase()) || showsValue(other.output, value));
+        const shown = told || before.some(other => outputText(other).includes(id.toLowerCase())) || before.some(other => showsValue(other.output, value));
         const key = `${step.canonicalToolKey}\0${field}`;
         usual.set(key, [...usual.get(key) ?? [], { run, step, shown }]);
       }
