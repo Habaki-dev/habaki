@@ -315,7 +315,7 @@ const good = (agent: Agent, asked: Asked = inField) => [1, 2, 3, 4, 5].map(n => 
 const flagsOf = ({ action, reply = [] }: Agent) => [...(typeof action === "string" ? [] : ["--require-outcome", action.answer]), ...reply];
 async function learn(agent: Agent, name: string, asked: Asked = inField) {
   const file = await save(`${name}.json`, good(agent, asked));
-  const { code, out } = await run("protect", "--file", file, "--out", at(name), "--approve", ...flagsOf(agent));
+  const { code, out } = await run("protect", "--check-lookup", "--file", file, "--out", at(name), "--approve", ...flagsOf(agent));
   expect(code, out).toBe(0);
   return { out, rules: JSON.parse(readFileSync(join(at(name), "contract.json"), "utf8")).contracts[0].hardInvariants };
 }
@@ -349,8 +349,8 @@ describe.each(Object.entries(agents))("%s", (_, agent) => {
   it("settles or asks which call is the action", async () => {
     const file = await save("runs.json", good(agent));
     const { reply = [] } = agent;
-    const asked = await inTerminal(() => run("protect", "--file", file, "--out", at("asked"), "--approve", ...reply));
-    const fit = await run("protect", "--diagnose", "--file", file, "--format", "json", ...reply);
+    const asked = await inTerminal(() => run("protect", "--check-lookup", "--file", file, "--out", at("asked"), "--approve", ...reply));
+    const fit = await run("protect", "--check-lookup", "--diagnose", "--file", file, "--format", "json", ...reply);
     if (typeof agent.action === "string") {
       expect(asked.code, asked.out).toBe(0);
       expect(asked.out).toContain(`exactly one ${action} call`);
@@ -483,14 +483,14 @@ describe("the action", () => {
       ["comments_list", { doc_id: `doc_${n}4` }, { ok: true, comments: [] }],
     ] as Call[] }));
     const file = await save("lookups.json", runs);
-    const refused = await run("protect", "--file", file, "--out", at("rule"), "--approve");
+    const refused = await run("protect", "--check-lookup", "--file", file, "--out", at("rule"), "--approve");
     expect(refused.code).toBe(1);
     expect(refused.out).toContain("Every tool in these runs reads as a lookup, so there may be no action to protect.");
-    const fit = await run("protect", "--diagnose", "--file", file, "--format", "json");
+    const fit = await run("protect", "--check-lookup", "--diagnose", "--file", file, "--format", "json");
     expect(JSON.parse(fit.out)).toMatchObject({ verdict: "unsupported", reason: "only_lookups" });
     expect(fit.out).not.toMatch(/search_docs|get_doc|comments_list/);
     // A person may still say that one of them is the action.
-    expect((await run("protect", "--file", file, "--out", at("rule"), "--approve", "--require-outcome", "get_doc")).code).toBe(0);
+    expect((await run("protect", "--check-lookup", "--file", file, "--out", at("rule"), "--approve", "--require-outcome", "get_doc")).code).toBe(0);
   });
 
   it("goes by the names of the tools", () => {
@@ -515,9 +515,9 @@ describe("the action", () => {
       action: "get_lease", checks: ["id"],
     };
     const file = await save("lease.json", good(agent));
-    expect((await run("protect", "--file", file, "--out", at("rule"), "--approve")).code).toBe(1);
+    expect((await run("protect", "--check-lookup", "--file", file, "--out", at("rule"), "--approve")).code).toBe(1);
     writeFileSync(at("policy.json"), JSON.stringify({ version: 1, tools: { get_lease: { sideEffect: "mutating", verified: true } } }));
-    const named = await run("protect", "--file", file, "--config", at("policy.json"), "--out", at("rule"), "--approve");
+    const named = await run("protect", "--check-lookup", "--file", file, "--config", at("policy.json"), "--out", at("rule"), "--approve");
     expect(named.code, named.out).toBe(0);
     expect(named.out).toContain("exactly one get_lease call");
   });
@@ -525,7 +525,7 @@ describe("the action", () => {
 
 describe("the preview says how to correct the action", () => {
   const action = async (agent: Agent, ...flags: string[]) => {
-    const { out } = await run("protect", "--file", await save("runs.json", good(agent)), "--out", at("rule"), ...flags);
+    const { out } = await run("protect", "--check-lookup", "--file", await save("runs.json", good(agent)), "--out", at("rule"), ...flags);
     return out.slice(out.indexOf("2. Action & reply"), out.indexOf("3. ID match"));
   };
 

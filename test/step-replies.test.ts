@@ -243,7 +243,7 @@ const good = (agent: Agent, odd: Record<number, (calls: Call[]) => unknown> = {}
 const load = () => JSON.parse(readFileSync(join(at("rule"), "contract.json"), "utf8"));
 const store = (file: unknown) => writeFileSync(join(at("rule"), "contract.json"), JSON.stringify(file));
 async function learn(agent: Agent, odd: Record<number, (calls: Call[]) => unknown> = {}) {
-  const { code, out } = await run("protect", "--file", await save("good.json", good(agent, odd)), "--out", at("rule"), "--approve", ...agent.flags ?? []);
+  const { code, out } = await run("protect", "--check-lookup", "--file", await save("good.json", good(agent, odd)), "--out", at("rule"), "--approve", ...agent.flags ?? []);
   return { code, out, notChecked: out.slice(out.indexOf("Not checked by this contract")) };
 }
 async function check(agent: Agent, change: (calls: Call[]) => unknown = () => undefined, ...flags: string[]) {

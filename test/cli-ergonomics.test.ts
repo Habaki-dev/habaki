@@ -189,7 +189,7 @@ describe("Markdown, Prompt, PR Comment & HTML emitters", () => {
   it("separates blocking unverified vs soft warnings, renders Affected Cases with zero PII, and produces prompt & PR comment", async () => {
     save("train.json", [1, 2, 3, 4].map(n => makeTicketTrace(n)));
     expect(await runCli([
-      "protect", "--file", file("train.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("train.json"), "--out", file("rev"),
       "--selector-tag", "route-required", "--forbid-tag", "draft", "--approve",
     ])).toBe(0);
     const contract = await readContractFile(file("rev/contract.json"));
@@ -271,7 +271,7 @@ describe("Markdown, Prompt, PR Comment & HTML emitters", () => {
   it("renders Copy PR Markdown button in HTML and enforces symlink-safe --force overwrite", async () => {
     save("train.json", [1, 2, 3, 4].map(n => makeTicketTrace(n)));
     expect(await runCli([
-      "protect", "--file", file("train.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("train.json"), "--out", file("rev"),
       "--all-traces", "--approve",
     ])).toBe(0);
     const contract = await readContractFile(file("rev/contract.json"));
@@ -311,7 +311,7 @@ describe("Unified check gate, multi-workflow --dir, --force, --open, rebaseline 
   it("runs unified habaki check --baseline with --max-total-usd, --allow-performance-drift, --format prompt|pr-comment, and --force", async () => {
     save("suite.json", [1, 2, 3, 4].map(n => makeTicketTrace(n)));
     expect(await runCli([
-      "protect", "--file", file("suite.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("suite.json"), "--out", file("rev"),
       "--selector-tag", "route-required", "--approve",
     ])).toBe(0);
 
@@ -436,7 +436,7 @@ describe("Unified check gate, multi-workflow --dir, --force, --open, rebaseline 
     });
 
     const pRes = await runSub([
-      "protect", "--file", file("suite.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("suite.json"), "--out", file("rev"),
       "--selector-tag", "route-required", "--open", "--approve",
     ]);
     expect(pRes.code, pRes.err).toBe(0);
@@ -464,11 +464,11 @@ describe("Unified check gate, multi-workflow --dir, --force, --open, rebaseline 
     mkdirSync(file("reviews"));
 
     expect(await runCli([
-      "protect", "--file", file("tickets.json"), "--out", file("reviews/tickets"),
+      "protect", "--check-lookup", "--file", file("tickets.json"), "--out", file("reviews/tickets"),
       "--selector-tag", "route-required", "--approve",
     ])).toBe(0);
     expect(await runCli([
-      "protect", "--file", file("billing.json"), "--out", file("reviews/billing"),
+      "protect", "--check-lookup", "--file", file("billing.json"), "--out", file("reviews/billing"),
       "--selector-tag", "billing-required", "--approve",
     ])).toBe(0);
 
@@ -512,7 +512,7 @@ describe("Unified check gate, multi-workflow --dir, --force, --open, rebaseline 
   it("refreshes baseline via habaki rebaseline only when check passes and enforces overwrite/symlink safety", async () => {
     save("suite.json", [1, 2, 3, 4].map(n => makeTicketTrace(n)));
     expect(await runCli([
-      "protect", "--file", file("suite.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("suite.json"), "--out", file("rev"),
       "--selector-tag", "route-required", "--approve",
     ])).toBe(0);
 
@@ -655,7 +655,7 @@ describe("Diagnose updates, protect confirmation prompt, brief focus, demo paths
     save("suite.json", [1, 2, 3, 4].map(n => makeTicketTrace(n)));
     const cli = pathToFileURL(path.resolve("dist/cli.js")).href;
     const reviewDir = file("cancelled-review");
-    const args = ["protect", "--file", file("suite.json"), "--out", reviewDir, "--selector-tag", "route-required"];
+    const args = ["protect", "--check-lookup", "--file", file("suite.json"), "--out", reviewDir, "--selector-tag", "route-required"];
 
     const child = spawn(process.execPath, [
       "--input-type=module", "--eval", `
@@ -687,7 +687,7 @@ describe("Diagnose updates, protect confirmation prompt, brief focus, demo paths
   it("suppresses workflow-compilation nags on contract-backed scans and eliminates <tools.json> placeholders in habaki demo", async () => {
     save("suite.json", [1, 2, 3, 4].map(n => makeTicketTrace(n)));
     expect(await runCli([
-      "protect", "--file", file("suite.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("suite.json"), "--out", file("rev"),
       "--selector-tag", "route-required", "--approve",
     ])).toBe(0);
     const contract = await readContractFile(file("rev/contract.json"));
@@ -789,6 +789,20 @@ describe("MCP server autonomous self-heal tools", () => {
     expect(diagRes.structuredContent.verdict).toBe("eligible");
     expect(JSON.stringify(diagRes)).not.toMatch(/zqx|TK-SECRET|PRIVATE-PROMPT|raw-secret-trace/i);
 
+    // It judges the plain rule first, as the command does.
+    const diagnose = async (more: Record<string, unknown>) => {
+      const response = await handleMcpRequest({ jsonrpc: "2.0", id: 12, method: "tools/call", params: {
+        name: "habaki_protect_diagnose", arguments: { file: file("zqxtrain.json"), holdout: file("zqxheld.json"), ...more },
+      } });
+      return JSON.stringify(response);
+    };
+    const plain = await diagnose({});
+    expect(plain).toContain("not part of the plain rule");
+    expect(await diagnose({ checkLookup: true })).not.toContain("plain rule");
+    expect(await diagnose({ idSeenEarlier: true })).toContain("somewhere earlier in the run");
+    expect(await diagnose({ idSeenEarlier: true, requiredArg: "ticket_id" })).toContain("somewhere earlier in the run");
+    expect(await diagnose({ idSeenEarlier: true, checkLookup: true })).toContain("idSeenEarlier is an extra check for the plain rule");
+
     // 3. habaki_doctor (read-only)
     const docResp = await handleMcpRequest({
       jsonrpc: "2.0",
@@ -804,7 +818,7 @@ describe("MCP server autonomous self-heal tools", () => {
     // 4. Upgraded habaki_check with format="prompt" and sanitized caseDetails in structuredContent
     save("suite.json", [1, 2, 3, 4].map(n => makeTicketTrace(n)));
     expect(await runCli([
-      "protect", "--file", file("suite.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("suite.json"), "--out", file("rev"),
       "--selector-tag", "route-required", "--approve",
     ])).toBe(0);
     save("bugs.json", [
@@ -880,7 +894,7 @@ describe("MCP server autonomous self-heal tools", () => {
 
     stdout.length = 0;
     expect(await runCli([
-      "protect", "--file", file("tickets.json"), "--out", file("reviews/tickets"),
+      "protect", "--check-lookup", "--file", file("tickets.json"), "--out", file("reviews/tickets"),
       "--selector-tag", "route-required", "--approve",
     ])).toBe(0);
     const protectOut = stdout.join("\n");
@@ -889,7 +903,7 @@ describe("MCP server autonomous self-heal tools", () => {
     expect(protectOut).toContain("--contract review/contract.json --baseline review/baseline.json");
 
     expect(await runCli([
-      "protect", "--file", file("billing.json"), "--out", file("reviews/billing"),
+      "protect", "--check-lookup", "--file", file("billing.json"), "--out", file("reviews/billing"),
       "--selector-tag", "billing-required", "--approve",
     ])).toBe(0);
 
@@ -1015,7 +1029,7 @@ describe("MCP server autonomous self-heal tools", () => {
 
     mkdirSync(file("p1-reviews"));
     expect(await runCli([
-      "protect", "--file", file("p1-base.json"), "--out", file("p1-reviews/tickets"),
+      "protect", "--check-lookup", "--file", file("p1-base.json"), "--out", file("p1-reviews/tickets"),
       "--selector-tag", "route-required", "--forbid-tag", "draft", "--approve",
     ])).toBe(0);
 
@@ -1234,7 +1248,7 @@ describe("MCP server autonomous self-heal tools", () => {
     save("checked-suite.json", [1, 2, 3, 4].map(n => makeTicketTrace(n)));
     stdout.length = 0;
     expect(await runCli([
-      "protect", "--file", file("checked-suite.json"), "--out", file("rev-clarity"),
+      "protect", "--check-lookup", "--file", file("checked-suite.json"), "--out", file("rev-clarity"),
       "--all-traces", "--approve",
     ])).toBe(0);
     expect(stdout.join("\n")).toContain("Learned an offline regression test");

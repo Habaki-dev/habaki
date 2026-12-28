@@ -439,7 +439,7 @@ function runSingleReplay(runner, opts) {
 
     // 1. Infer & approve contract from --train + --holdout
     const protectArgs = [
-      "protect",
+      "protect", "--check-lookup",
       "--offline",
       ...(opts.configPath ? ["--config", opts.configPath] : ["--no-config"]),
       "--file",

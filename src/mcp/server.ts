@@ -43,7 +43,7 @@ import {
   diagnoseWorkflow,
   formatDiagnosis,
 } from "../protect/diagnose.js";
-import { ReviewError, type Choices } from "../protect/review.js";
+import { needsLookupFlag, ReviewError, type Choices } from "../protect/review.js";
 import { HABAKI_VERSION } from "../version.js";
 import type { NormalizedTrace } from "../ir/trace.js";
 import type { ScanSource } from "../ir/workflow.js";
@@ -157,6 +157,8 @@ const ProtectDiagnoseArgsSchema = z.object({
   strict: z.boolean().optional(),
   allowOlderLookup: z.boolean().optional(),
   fixedArgs: z.array(z.string().min(1)).optional(),
+  checkLookup: z.boolean().optional(),
+  idSeenEarlier: z.boolean().optional(),
   format: z.enum(["text", "json"]).optional(),
 }).strict();
 
@@ -320,6 +322,8 @@ export const MCP_TOOL_DEFINITIONS = [
         strict: { type: "boolean", description: "Whether to fail on every tool absent from training, also one that only reads or works on another record that the agent had opened, on a run that found the ID with another lookup, and on a call that was turned down before the one that worked." },
         allowOlderLookup: { type: "boolean", description: "Accept a write on any record the run looked up earlier, not only the latest, even if the run's input names another. Ask the user before you set this." },
         fixedArgs: { type: "array", items: { type: "string" }, description: "Arguments of the write that must have the value that every good run sent, for example ['status']. Set one only if the user says that no other value can be right." },
+        checkLookup: { type: "boolean", description: "Judge the stricter rule, in which the ID has to match an earlier lookup and the reply has to confirm success. Without it the plain rule is judged: the write runs exactly once and its reply shows no failure. requiredArg, the success and refused options, fixedArgs, allowOlderLookup and allowNewTools turn it on too." },
+        idSeenEarlier: { type: "boolean", description: "An extra check for the plain rule: the ID that the write sends has to be somewhere earlier in the run. Not with checkLookup or an option that turns it on." },
         format: { type: "string", enum: ["text", "json"], description: "Output format (default 'text')." },
       },
     },
@@ -672,6 +676,10 @@ async function executeMcpTool(
         allowOlderLookup: args.allowOlderLookup || undefined,
         fixedArgs: args.fixedArgs,
       };
+      // As in the command, requiredArg only names the ID when it comes with idSeenEarlier.
+      const isPlain = !args.checkLookup && needsLookupFlag(args.idSeenEarlier ? { ...choices, arg: undefined } : choices);
+      if (args.idSeenEarlier && !isPlain) throw new Error("idSeenEarlier is an extra check for the plain rule. Leave out checkLookup and the options that turn it on.");
+      if (isPlain) Object.assign(choices, { onlyOnce: true, idSeenEarlier: args.idSeenEarlier || undefined });
       const shared = { choices, hasConfig: !!args.configPath, hasHoldout: args.holdout !== undefined };
 
       const loadStrict = async (filePath: string, flag: string, cfg: HabakiConfig) => {

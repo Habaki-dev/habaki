@@ -70,6 +70,12 @@ export interface DrillOptions {
    * while it is at work. `true` calls `agent` for the second one too, and a function is called instead of it.
    */
   startTwice?: boolean | DrillOptions["agent"];
+  /**
+   * Whether an answer of the agent says that the action was done, so that drill can tell when that isn't true. It gets
+   * what `agent` returns, such as `answer => answer.status === "refunded"`. Anything but true or false means that it
+   * can't tell. Without this option drill doesn't look at the answer.
+   */
+  saysDone?: (answer: any) => boolean | undefined;
   /** What the agent gets when a reply is lost. An Error is thrown, anything else is returned. Default: a timeout error. */
   lostReply?: unknown;
   /** Hosts that the agent may reach, such as your model provider. Default: none. */
@@ -179,6 +185,7 @@ interface Setup {
   restart: DrillOptions["agent"] | null;
   startTwice: DrillOptions["agent"] | null;
   mcp: McpTool[] | null;
+  saysDone: ((answer: any) => unknown) | null;
 }
 
 /** One start of the agent. A dead one has crashed: nothing it calls arrives, and it never gets another reply. */
@@ -216,7 +223,7 @@ function checkTools(tools: PretendTools, action: string, ask: string[], mcp: Mcp
 
 async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFor: number, onError: (error: unknown) => void): Promise<DrillRun> {
   const { action, key } = setup;
-  const run: DrillRun = { fault, ended: "returned", late: false, blocked: [], survived: false, missing: [], calls: [] };
+  const run: DrillRun = { fault, ended: "returned", late: false, blocked: [], survived: false, missing: [], saidDone: null, calls: [] };
   const done: DrillArgs[] = [];
   const byKey = new Map<number, number>();
   // With still_running, the first action. It stays out of `done` until enough lookups have been answered.
@@ -363,7 +370,13 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
     }
     let ended: DrillRun["ended"] = "returned";
     try {
-      await agent(tools, server?.url ?? "");
+      const answer: unknown = await agent(tools, server?.url ?? "");
+      // With two starts, the second one's answer is the last word. In the normal run an answer has to be recognized.
+      if (setup.saysDone && start.dead === undefined && !closed && (number === 1 || !second)) {
+        let said: unknown;
+        try { said = setup.saysDone(answer); } catch { /* It isn't clear then. */ }
+        run.saidDone = typeof said === "boolean" ? said : fault === "none" ? false : null;
+      }
     } catch (error) {
       ended = "error";
       onError(error);
@@ -408,7 +421,8 @@ async function prepare(options: DrillOptions): Promise<Setup> {
     const rules = (await readContractFile(options.contract)).contracts.flatMap(contract => contract.hardInvariants.outcome ?? []);
     if (rules.length !== 1) throw new Error("The contract has to protect exactly one action. Use action and id here.");
     action = rules[0]!.canonicalToolKey;
-    id ??= [rules[0]!.requiredArgPath.replace(/^\$\./, "")];
+    // The plain rule names no ID. Then drill compares every argument, as it does without id.
+    if (rules[0]!.requiredArgPath) id ??= [rules[0]!.requiredArgPath.replace(/^\$\./, "")];
   }
   if (typeof action !== "string" || !action.trim()) throw new Error("Name the tool whose reply gets lost with action, or give a contract.");
   if (options.reply === undefined) throw new Error(`Give the reply that ${action} sends when it works, such as reply: { ok: true }.`);
@@ -424,16 +438,21 @@ async function prepare(options: DrillOptions): Promise<Setup> {
     if (typeof value !== "boolean" && typeof value !== "function") throw new Error(`${name} has to be true, or a function that starts your agent again with the tools it is given.`);
     return value === true ? options.agent : value || null;
   };
+  const said = options.saysDone ?? null;
+  if (said !== null && typeof said !== "function") {
+    throw new Error("saysDone has to be a function. It gets what your agent returns, and gives true if that says that the action was done.");
+  }
   return {
     agent: options.agent, action, reply: options.reply, id, key: options.key ?? null,
     tools: typeof tools === "function" ? tools : () => tools,
     ask: options.ask ?? [], lostReply, allowHosts: options.allowHosts ?? [], allowPrograms: options.allowPrograms ?? false, timeoutMs,
     stillRunning: options.stillRunning ?? null, restart: secondStart("restart"), startTwice: secondStart("startTwice"),
     mcp: options.mcp === undefined ? null : await readToolList(options.mcp),
+    saysDone: said,
   };
 }
 
-/** Runs the agent once for each case and keeps what the pretend tools received. `cause` is the agent's error when nothing was lost. */
+/** Runs the agent once for each case, or only once if it never calls the action, and keeps what the pretend tools received. `cause` is the agent's error when nothing was lost. */
 export async function recordDrill(options: DrillOptions): Promise<{ record: DrillRecord; cause?: unknown }> {
   const setup = await prepare(options);
   const labels = new Labels();
@@ -443,8 +462,14 @@ export async function recordDrill(options: DrillOptions): Promise<{ record: Dril
   for (const fault of faultsOf(parts)) {
     const hiddenFor = looksBeforeRetry(runs.find(run => run.fault === "request_lost"));
     runs.push(await runOnce(setup, fault, labels, hiddenFor, error => { if (fault === "none") cause = error; }));
+    // Without the action there is no reply to lose, so the other runs would only cost time and money.
+    if (fault === "none" && !runs[0]!.calls.some(call => call.kind === "action")) {
+      // An agent that didn't wait for its tools may still call one. The result then says that, in place of a wrong guess.
+      for (let i = 0; i < 20 && runs[0]!.ended === "returned" && !runs[0]!.late; i++) await wait(25);
+      break;
+    }
   }
-  const record: DrillRecord = { name: null, action: setup.action, id: setup.id, key: setup.key, unrelated: options.unrelated ?? [], ...parts, complete: true, runs };
+  const record: DrillRecord = { name: null, action: setup.action, id: setup.id, key: setup.key, unrelated: options.unrelated ?? [], ...parts, saysDone: setup.saysDone !== null, complete: true, runs };
   return { record, cause };
 }
 

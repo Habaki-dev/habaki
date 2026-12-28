@@ -489,13 +489,13 @@ function renderRuleSection(
         <div class="flow-node flow-write">
           <span class="flow-role">2 · Call once</span>
           <code>${esc(writeTool)}</code>
-          <span class="flow-sub">matching "${esc(outcome.requiredArgPath)}"</span>
+          <span class="flow-sub">${outcome.onlyOnce && !outcome.idSeenEarlier ? "any input" : outcome.idSeenEarlier ? `"${esc(outcome.requiredArgPath)}" seen earlier in the run` : `matching "${esc(outcome.requiredArgPath)}"`}</span>
         </div>
         <span class="flow-arrow" aria-hidden="true">→</span>
         <div class="flow-node flow-ack">
           <span class="flow-role">3 · Confirm reply</span>
           <code>${esc(ackLabel)}</code>
-          <span class="flow-sub">${outcome.successText !== undefined ? "the same words" : outcome.successArg !== undefined ? "the value that was sent" : outcome.successPresent ? "not empty, not 0" : "exact value &amp; type"}</span>
+          <span class="flow-sub">${outcome.onlyOnce ? "not proof that it worked" : outcome.successText !== undefined ? "the same words" : outcome.successArg !== undefined ? "the value that was sent" : outcome.successPresent ? "not empty, not 0" : "exact value &amp; type"}</span>
         </div>
       </div>`
     : "";

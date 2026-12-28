@@ -505,13 +505,13 @@ describe("on the command line", () => {
     expect(await runCli(["contract", id, "--report", report, "--no-config", "--all-traces", "--require-outcome", "tickets_route",
       "--required-arg", "ticket_id", "--success-path", "$.ok", "--out", join(dir, "contract.json")])).toBe(0);
     const note = "Note: any \"ticket_id\" in the list from tickets_search passes, even if the agent opened another record with tickets_get. " +
-      "To check that too, learn the rule from the recorded runs with habaki protect.";
+      "To check that too, learn the rule from the recorded runs with habaki protect --check-lookup.";
     expect(output.includes(note)).toBe(warns);
   });
 
   it.each([["has the order in a field", false], ["names the order in a sentence", true]])("protect says that the lookup may fetch the wrong record only when that passes: the input %s", async (named, says) => {
     await record([1, 2, 3, 4].map(agents[`look up by ID, act: the input ${named}`]!.good)).writeFile(join(dir, "runs.json"));
-    expect(await runCli(["protect", "--file", join(dir, "runs.json"), "--no-config", "--out", join(dir, "review")])).toBe(0);
+    expect(await runCli(["protect", "--check-lookup", "--file", join(dir, "runs.json"), "--no-config", "--out", join(dir, "review")])).toBe(0);
     expect(output.join("\n").includes("Which record was requested")).toBe(says);
   });
 });

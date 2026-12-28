@@ -1,5 +1,7 @@
 # Pull request triage: the review that was never requested
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/examples/pr-triage/README.md).
+
 An agent reads a pull request and asks the team that owns the code to review it. A one-word setting makes it skip the request on some pull requests, while its summary still says it asked. All seven tests still pass.
 
 It is a [PydanticAI](https://ai.pydantic.dev/) agent tested with pytest. The pull requests are synthetic, GitHub is mocked and the model is a script. Nothing uses the network after the install.
@@ -86,7 +88,7 @@ Habaki learned it from seven runs of the released version. To make it again, fro
 
 ```bash
 habaki capture --out .habaki/good.jsonl --require-traces -- python -m pytest -q --agent released
-habaki protect --file .habaki/good.jsonl --out .habaki/review --approve \
+habaki protect --check-lookup --file .habaki/good.jsonl --out .habaki/review --approve \
   --selector-tag review-required --forbid-tag no-review
 ```
 

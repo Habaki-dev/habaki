@@ -7,8 +7,7 @@ import type { NormalizedStep, NormalizedTrace } from "../ir/trace.js";
 import {
   acknowledgementPaths, diagnoseMissingAcknowledgement, eligible, ReviewError, reviewRuns, reviewWorkflow, splitAutoHoldout, uncoveredTools,
   type Choices, type ReviewCode,
-  describePlaces, inputNamesRecord,
-} from "./review.js";
+  describePlaces, inputNamesRecord, needsLookupFlag } from "./review.js";
 
 type CheckId = "export" | "samples" | "workflow" | "correlation" | "write";
 type CheckStatus = "pass" | "needs_flags" | "fail" | "not_checked";
@@ -56,6 +55,10 @@ function outsideScopeFor(choices: Choices, approved?: BehavioralContractFile): s
   return [
     ...(approved?.contracts.some(c => uncoveredTools(c).length)
       ? ["Other tools that these runs call. A run that skips one still passes, so give each action you need its own rule"] : []),
+    ...(approved?.contracts.some(c => c.hardInvariants.outcome?.onlyOnce)
+      ? ["Everything but the count and the reply of one tool. A wrong amount or a skipped lookup passes, and so does harm by another tool"] : []),
+    ...(approved?.contracts.some(c => c.hardInvariants.outcome?.idSeenEarlier)
+      ? ["Whether the action used the right ID. Any ID that the run shows before the action passes, and so does a run that skips a lookup"] : []),
     ...(writePreconditions.some(p => p.allowUnseenValue)
       ? ["An ID that the agent makes up and gives to both the lookup and the action. These runs don't show where the ID comes from"] : []),
     ...(writePreconditions.some(p => p.sameRequest)
@@ -140,6 +143,8 @@ const VERIFICATION: Array<[CheckId, RegExp, finding: string, action: string]> = 
   ["write", /./, "a run's reply doesn't show that the action worked", "If the action failed there, take that run out. If it worked, let habaki learn from that run too."],
 ];
 
+const PLAIN_WAY_OUT = "Or leave out --check-lookup and the flags for the ID and the reply. The plain rule only checks that the action runs once and that its reply shows no failure.";
+
 const FLAG_NOTES: Record<string, string> = {
   "--selector-tag": "Use a tag that your test gives, before the run, to every run that must act.",
   "--forbid-tag": "Use a tag that your test gives to every run that must not act.",
@@ -199,6 +204,7 @@ function flagsOf(choices: Choices): string[] {
     ...FLAG_KEYS.filter(([key]) => choices[key] !== undefined).map(([, flag]) => flag),
     ...(choices.forbidExcluded ? ["--forbid-excluded"] : []),
     ...(choices.allowOlderLookup ? ["--allow-older-lookup"] : []),
+    ...(choices.idSeenEarlier ? ["--id-seen-earlier"] : []),
     ...(choices.acceptCalls?.length ? ["--accept-call"] : []),
     ...(choices.fixedArgs?.length ? ["--fixed-arg"] : []),
   ];
@@ -243,6 +249,8 @@ function command(choices: Choices, { hasConfig, hasHoldout }: Shared, preview: b
     ...(choices.refusedPath === undefined || (choices.refusedEquals ?? true) === true ? []
       : [`--refused-equals ${choices.refusedEquals === false ? "false" : "VALUE"}`]),
     ...(choices.allowOlderLookup ? ["--allow-older-lookup"] : []),
+    ...(choices.idSeenEarlier ? ["--id-seen-earlier"] : []),
+    ...(needsLookupFlag(choices) ? ["--check-lookup"] : []),
     ...(choices.fixedArgs?.length ? ["--fixed-arg FIELD"] : []),
     // The kinds are a closed set, so they may be shown. The tool may not.
     ...[...new Set(choices.acceptCalls?.map(call => call.kind))].map(kind => `--accept-call TOOL=${kind}`),
@@ -449,9 +457,10 @@ export function diagnoseWorkflow(input: Shared & { config: HabakiConfig; train: 
       ? `habaki learns from ${training.length} (needs 3) and tests the rule on ${eligible(held.traces, effective.selectorTags, effective.forbidTags).length} (needs 1)`
       : autoSplitSummary,
     workflow: "every run does the same job" + (optional ? ` · ${plural(optional, "tool")} ${optional === 1 ? "runs" : "run"} in only some of them` : ""),
-    correlation: approved?.contracts.some(c => c.hardInvariants.writePreconditions.some(p => p.sameRequest)) && (!error || resolved)
+    correlation: choices.onlyOnce ? choices.idSeenEarlier ? "the ID that the action sends was somewhere earlier in the run" : "not part of the plain rule (add --id-seen-earlier or --check-lookup to check it)"
+      : approved?.contracts.some(c => c.hardInvariants.writePreconditions.some(p => p.sameRequest)) && (!error || resolved)
       ? "the lookup was asked for the ID that the action sends" : "the action sends what an earlier lookup returned",
-    write: "one action per run, and its reply says that it worked",
+    write: choices.onlyOnce ? "one action per run, and its reply shows no failure" : "one action per run, and its reply says that it worked",
   };
 
   const order = CHECKS.map(([id]) => id);
@@ -496,7 +505,7 @@ export function diagnoseWorkflow(input: Shared & { config: HabakiConfig; train: 
     ].filter(Boolean).join(" ")
     : error.code === "skipped_action" && (choices.selectorTags || choices.forbidTags)
       ? "Correct the tag if that run must not act. If it must, fix the agent. Then record the runs again."
-      : cause!.action + behind();
+      : cause!.action + behind() + (error.onlyOnce ? ` ${PLAIN_WAY_OUT}` : "");
   const untagged = !resolved && error?.code === "skipped_action" && !choices.selectorTags && !choices.forbidTags;
   const includeHoldoutInCmd = hasHoldout || (!resolved && (error?.code === "too_few_cases" || error?.code === "no_training_cases"));
   return {

@@ -6,6 +6,8 @@ order: 4
 
 # Contract file
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/reference/contract.md).
+
 `contract.json` is the rule that `check` applies. `protect` writes one from your good runs, and `contract` writes one from a scan report. It is plain JSON, so you can read it in a pull request and edit it by hand. `check` refuses a file with a missing or invalid value.
 
 This is a rule for a ticket-routing agent. Every run tagged `route-required` must call `tickets_route` once, with the ID that `tickets_lookup` returned, and get a reply with `receipt.acknowledged` set to `true`. Runs tagged `draft` must not call it.
@@ -115,6 +117,7 @@ A rule with an `outcome` needs either `tagsAny` or `allTraces`.
 | `failOnHighSeveritySecurity` | Fail on a [security finding](results.md#security-findings) of high severity |
 | `failOnRepeatLoops` | Fail when a tool is called with the same input more often than `maxExactRepeats` |
 | `warnOnRepeatedLookups` | `true` warns, instead of failing, about a [lookup that runs too often](../protect-design.md#when-a-lookup-runs-twice), up to 10 times. Left out with `--strict` and in rules from 1.0.0-rc.1 |
+| `ignoreRefusalsBeside` | `true` doesn't count a call of another tool than the action if it was [clearly turned down](#calls-that-the-tool-turns-down), the agent did something about it, and the request then went through. Left out with `--strict` and in rules from 1.0.0-rc.1 |
 | `failOnUnverifiedRetry` | Fail when a tool that may change something is called again after an error |
 
 ### outcome
@@ -138,6 +141,8 @@ A rule with an `outcome` needs either `tagsAny` or `allTraces`.
 | `ignoreClearRefusals` | Optional. `true` leaves out a call whose reply only says what was wrong with the request, if the agent then sent another one. See [below](#calls-that-the-tool-turns-down). Left out with `--strict` and in rules from 1.0.0-rc.1 |
 | `retryKeyPath` | Optional. The argument by which the service recognizes a second try, such as `idempotency_key`. The same request sent again with the same key then counts as one call. See [below](#the-same-request-with-the-same-key) |
 | `allowOlderLookup` | Optional. `true` accepts a write on any record that the run looked up before it, not only the latest, and even if the run's input names another. If the rule also matches the ID with the run's input (`correlatedRootInputPath`), the ID still has to match that. See [How protect works](../protect-design.md#when-the-agent-looks-at-more-than-one-record). Set by `--allow-older-lookup` |
+| `idSeenEarlier` | Optional, and only with `onlyOnce`. `true` wants the value of `requiredArgPath` somewhere earlier in the run: in its input, in what the model was told or in an earlier reply. See [The plain rule](../protect-design.md#the-plain-rule). Set by `--id-seen-earlier`. 1.0.0-rc.1 and 1.0.0-rc.2 refuse a rule with this key |
+| `onlyOnce` | Optional. `true` makes the plain rule, which `protect` learns first: the action runs exactly once and its reply shows no failure. The rule then has no `requiredArgPath`, `successPath` or `writePreconditions`, and `enforceApprovedTools` is `false`. It can have `ignoreClearRefusals` and `retryKeyPath`. With `idSeenEarlier` it also has `requiredArgPath`. See [The plain rule](../protect-design.md#the-plain-rule). 1.0.0-rc.1 and 1.0.0-rc.2 refuse a rule with this key |
 
 #### How a reply proves success
 
@@ -232,9 +237,17 @@ An agent sends a refund with the wrong card, the tool replies `Error: card not v
 - Nothing in it leaves open what happened. A timeout, a lost connection, a server error, too many requests, "already refunded", "in progress", "cannot be confirmed", "held for review", "cannot be undone" and an error without a reason all count. So does an error about something beside the action, such as an email, a webhook, a file or a database table.
 - The agent sent a different request afterwards. The same request again counts, and so does any call after the one that worked.
 
-A run where every call was turned down fails with `outcome_failed`. The line under the verdict shows `Calls: 1 refused, not counted`.
+**Tools that the rule isn't about** follow nearly the same rules, with `ignoreRefusalsBeside`. `close_card` replies `The card cannot be closed. Only ACTIVE cards can be closed`, the agent unfreezes the card and sends the same request again. The first call doesn't count, if
 
-**What you lose:** Habaki believes the reply. If a tool does the work and then only reports an error about something else, such as `Error: address not found`, a second call after it isn't noticed. If your tool can do that, save the rule with `habaki protect --strict`, which counts every call.
+- another tool that isn't a lookup worked between the refusal and the call that went through, or the agent sent a different request
+- the request hadn't gone through before
+- the same request was turned down 10 times at most
+
+If the card is then closed twice, the run still fails. A tool that runs whatever it is given, such as `bash`, isn't covered.
+
+A run where every call of the action was turned down fails with `outcome_failed`. The line under the verdict shows `Calls: 1 refused, not counted`.
+
+**What you lose:** Habaki believes the reply. If a tool does the work and then only reports an error about something else, such as `Error: address not found`, a second call after it isn't noticed. If your tool can do that, save the rule with `habaki protect --check-lookup --strict`, which counts every call.
 
 #### The same request with the same key
 
@@ -249,7 +262,7 @@ The first try may have done the work, so everything that has to come before the 
 
 `protect` saves the setting if the argument's name has `idempot` or `dedup` in it and every good run sent another key. The preview says so. A `request_id` isn't taken for a key, because it is often a new one for each try. If your service goes by an argument with another name, add `"retryKeyPath": "request_id"` to the `outcome` of the rule, and run [`rebaseline`](commands.md#rebaseline).
 
-**What you lose:** Habaki can't know whether the service really honors the key. If it ignores the key, a second refund isn't noticed. Habaki also looks at one run at a time, so it doesn't notice two runs that use one key for different refunds. Leave the setting out then, or save the rule with `habaki protect --strict`. If your traces hide the key, Habaki can't compare it and the second call fails the run.
+**What you lose:** Habaki can't know whether the service really honors the key. If it ignores the key, a second refund isn't noticed. Habaki also looks at one run at a time, so it doesn't notice two runs that use one key for different refunds. Leave the setting out then, or save the rule with `habaki protect --check-lookup --strict`. If your traces hide the key, Habaki can't compare it and the second call fails the run.
 
 #### Calls your code refuses
 
@@ -377,7 +390,7 @@ These entries need `schemaVersion` 3. You can add one by hand, for example for a
 | --- | --- |
 | `canonicalToolKey` | The tool's name |
 | `sideEffect`, `verified` | Same as in [`habaki.config.json`](config.md#tool-entries) |
-| `maxExactRepeats` | How many times a run may make the same call with the same input. `protect` takes the number from the good runs, and it [can be too high](../limits.md#when-another-tool-repeats-a-call) for a tool that ran several times with different inputs. You can lower it by hand. When this is `1`, a second identical call is still allowed for a [lookup](../protect-design.md#which-tools-count-as-lookups). Unless your config marks the tool as read-only, both replies must be the same if the second call came [before the action](../protect-design.md#when-a-lookup-runs-twice). Status checks that [wait for a job](../protect-design.md#when-the-agent-waits-for-a-job) don't count until the job is done |
+| `maxExactRepeats` | How many times a run may make the same call with the same input. `protect` saves the highest number that it saw in one good run. In a rule from 1.0.0-rc.2 or older it [can be too high](../limits.md#when-another-tool-repeats-a-call). When this is `1`, a second identical call is still allowed for a [lookup](../protect-design.md#which-tools-count-as-lookups). Unless your config marks the tool as read-only, both replies must be the same if the second call came [before the action](../protect-design.md#when-a-lookup-runs-twice). Status checks that [wait for a job](../protect-design.md#when-the-agent-waits-for-a-job) don't count until the job is done |
 | `maxTransientRetries` | How many times a call may be tried again after an error. `2` for verified read-only tools, otherwise `0`. `check` allows a [lookup](../protect-design.md#which-tools-count-as-lookups) two retries even when this is `0`, unless `verified` and `read_only` were saved with it. The same goes for a tool that [only asks for approval](../protect-design.md#asking-again-after-a-timeout), if `stepReplies` has an entry for it |
 | `safeToRetry` | Optional. `true` says that a second call after an error does no harm, for example because the service recognizes it by an idempotency key. The tool may then be tried again twice, also if your config marks it as `mutating`. `protect` never writes it, so add it again after you learn the rule again. It can't be set for the write itself. Older versions skip the key and fail such a run |
 | `softMaxBytes` | Warn when an output is larger than this many bytes. `null` turns it off |

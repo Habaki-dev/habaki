@@ -45,7 +45,7 @@ async function cli(...args: string[]) {
   output = [];
   return runCli(args);
 }
-const protect = (name: string, ...flags: string[]) => cli("protect", "--file", file(name), "--out", file("review"), ...action, ...flags);
+const protect = (name: string, ...flags: string[]) => cli("protect", "--check-lookup", "--file", file(name), "--out", file("review"), ...action, ...flags);
 const check = (name: string, ...flags: string[]) => cli("check", "--contract", file("review/contract.json"), "--file", file(name), "--offline", ...flags);
 
 beforeEach(() => {
@@ -74,7 +74,7 @@ describe("protect says what it stopped and how to accept it", () => {
     for (const secret of [call[0], ...Object.values(call[1]).map(String)]) expect(text()).not.toContain(secret);
     expect(existsSync(file("review"))).toBe(false);
 
-    expect(await cli("protect", "--diagnose", "--file", file("good.json"), ...action)).toBe(1);
+    expect(await cli("protect", "--check-lookup", "--diagnose", "--file", file("good.json"), ...action)).toBe(1);
     expect(text()).toContain("Verdict: needs flags (flagged_call)");
     expect(text()).toContain(`--accept-call TOOL=${kind}`);
     expect(text()).not.toContain(call[0]);
@@ -88,7 +88,7 @@ describe("protect says what it stopped and how to accept it", () => {
     await save("good.json", shell, local);
     await protect("good.json", "--approve");
     expect(text()).toContain("--accept-call TOOL=shell-operators and --accept-call TOOL=localhost");
-    await cli("protect", "--diagnose", "--format", "json", "--file", file("good.json"), ...action);
+    await cli("protect", "--check-lookup", "--diagnose", "--format", "json", "--file", file("good.json"), ...action);
     expect(JSON.parse(text())).toMatchObject({ verdict: "needs_flags", reason: "flagged_call", next: { fix: "flags", flags: ["--accept-call"] } });
     expect(await protect("good.json", "--approve", ...acceptShell, "--accept-call", "http_get=localhost"), text()).toBe(0);
   });
@@ -96,7 +96,7 @@ describe("protect says what it stopped and how to accept it", () => {
   it("says where the calls are when another flag is missing too", async () => {
     // Without --require-outcome, habaki first asks which tool is the action.
     await save("good.json", shell, ["bash", { command: "curl http://localhost:3000/" }]);
-    expect(await cli("protect", "--diagnose", "--file", file("good.json"))).toBe(1);
+    expect(await cli("protect", "--check-lookup", "--diagnose", "--file", file("good.json"))).toBe(1);
     expect(text()).toContain("needs flags (ambiguous_target)");
     expect(text()).toContain("joins commands or uses a variable (first: run 1, call 2); an address on this computer (localhost) (first: run 1, call 3)");
   });
@@ -146,7 +146,7 @@ describe("one general tool for everything", () => {
       run.finish({ output: "Done." });
     }
     await recorder.writeFile(file("good.json"));
-    expect(await cli("protect", "--diagnose", "--file", file("good.json"))).toBe(1);
+    expect(await cli("protect", "--check-lookup", "--diagnose", "--file", file("good.json"))).toBe(1);
     expect(text()).toContain("one tool does both the lookup and the action");
     expect(text()).toContain("names of their own");
     expect(text()).not.toContain("Choose a workflow that looks up a record");
@@ -187,7 +187,7 @@ describe("what can't be accepted still fails, whatever is accepted", () => {
     expect(await protect("bad.json", "--approve", ...everything(tool))).toBe(1);
     expect(text()).toContain("can't be accepted");
     expect(text()).not.toContain("TOOL=");
-    expect(await cli("protect", "--diagnose", "--file", file("bad.json"), ...action, ...everything(tool))).toBe(1);
+    expect(await cli("protect", "--check-lookup", "--diagnose", "--file", file("bad.json"), ...action, ...everything(tool))).toBe(1);
     expect(text()).toContain("Verdict: unsupported");
   });
 

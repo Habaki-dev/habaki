@@ -65,7 +65,7 @@ describe("object keys that are recorded data", () => {
     const file = path.join(dir, "traces.json");
     await writeFile(file, exportText(mailMerge(run => people[run]!)));
     const html = path.join(dir, "review.html");
-    expect(await runCli(["protect", "--file", file, "--require-outcome", "send_email", "--required-arg", "customer_id",
+    expect(await runCli(["protect", "--check-lookup", "--file", file, "--require-outcome", "send_email", "--required-arg", "customer_id",
       "--success-path", "$.ok", "--out", path.join(dir, "review"), "--html", html, "--approve"])).toBe(0);
     const saved = await Promise.all(
       ["review/baseline.json", "review/contract.json", "review/ci.sh", "review.html"].map(f => readFile(path.join(dir, f), "utf8")),
@@ -160,7 +160,7 @@ describe("object keys that are recorded data", () => {
     await writeFile(good, exportText(lookup(run => `A-${run}00`)));
     await writeFile(bad, exportText(lookup(run => `A-${(run + 1) % 5}00`)));
     const out = path.join(dir, "review");
-    expect(await runCli(["protect", "--file", good, "--approve", "--out", out])).toBe(0);
+    expect(await runCli(["protect", "--check-lookup", "--file", good, "--approve", "--out", out])).toBe(0);
     const contract = await readFile(path.join(out, "contract.json"), "utf8");
     expect(contract).toContain("$.accounts[*].id");
     for (const person of people) expect(contract).not.toContain(person);
@@ -203,7 +203,7 @@ describe("object keys that are recorded data", () => {
     const good = path.join(dir, "good.json");
     await writeFile(good, exportText(runs("sent")));
     const out = path.join(dir, "review");
-    expect(await runCli(["protect", "--file", good, "--required-arg", "customer_id", "--success-path", "$.status",
+    expect(await runCli(["protect", "--check-lookup", "--file", good, "--required-arg", "customer_id", "--success-path", "$.status",
       "--success-equals", "sent", "--approve", "--out", out])).toBe(0);
     const comment = async (status: string): Promise<string> => {
       const file = path.join(dir, "bad.json");

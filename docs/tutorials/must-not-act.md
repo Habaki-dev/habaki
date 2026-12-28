@@ -6,6 +6,8 @@ order: 2
 
 # When the agent must not act
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/tutorials/must-not-act.md).
+
 Most agents have exceptions. A draft shouldn't be sent, spam shouldn't be routed, and an order past the return date shouldn't be refunded. By default Habaki expects the action in every run, so you have to say which runs are exceptions. It can then fail the build if the agent acts on one.
 
 This takes about five minutes. Start in the folder where you installed Habaki in the [quickstart](../quickstart.md), and make a new one inside it. If you opened a new terminal, run the `export` line from the quickstart again first.
@@ -66,7 +68,7 @@ export async function refund(order, tools) {
 
 ```bash
 node evals.mjs good.json
-habaki protect --file good.json --selector-tag refund-due --forbid-tag no-refund --out review --approve
+habaki protect --check-lookup --file good.json --selector-tag refund-due --forbid-tag no-refund --out review --approve
 ```
 
 - `--selector-tag refund-due`: runs with this tag must do the refund.
@@ -78,7 +80,7 @@ If you leave out both options, Habaki sees that one run did nothing and refuses 
 
 <!-- exit 1 -->
 ```bash
-habaki protect --file good.json --out review-all --approve
+habaki protect --check-lookup --file good.json --out review-all --approve
 ```
 
 <!-- output -->

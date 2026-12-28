@@ -436,8 +436,11 @@ Supply at least four independent known-good runs in one file (auto-splits ~25% a
 holdout), or supply separate --file (3+) and --holdout (1+) JSON/JSONL exports
 (Langfuse, OTLP resourceSpans, OpenInference, Phoenix or LangSmith, not a scan report).
 In a terminal, habaki guides you through ambiguous scopes, write tools, and receipts.
-Approval requires exactly one acknowledged write per eligible trace, including
-future traces without tool calls. No recorded calls or CI commands are run.
+No recorded calls or CI commands are run.
+
+The plain rule comes first: the action runs exactly once in every eligible trace, and its
+reply shows no failure. It doesn't see a wrong ID, a wrong amount or a skipped lookup. Add
+--id-seen-earlier to also find a made-up ID, or --check-lookup for the stricter rule.
 
   --file <path>                Export file (required; auto-splits holdout when >=4 runs)
   --holdout <path>             Optional independent validation export file
@@ -465,6 +468,13 @@ future traces without tool calls. No recorded calls or CI commands are run.
                                only the latest, even if the run's input names another. Without it,
                                habaki reports such a run as "can't tell" unless the input names the
                                record that was used
+  --id-seen-earlier            Opt-in, an extra check for the plain rule: the ID that the action sends
+                               has to be somewhere earlier in the run. Finds a made-up ID, not a wrong
+                               one that the run also shows
+  --check-lookup               Opt-in, a stricter rule: the ID has to come from an earlier lookup, the
+                               reply has to confirm success, and new tools and unsafe calls fail too.
+                               It fits fewer agents and stops more runs that were right. The flags
+                               for the ID, the reply, new tools and accepted calls turn it on too
   --fixed-arg <f1,f2>          Opt-in: these arguments of the write must have the value that every good
                                run sent, e.g. status. For a value that no correct run may change.
                                The rule then holds the value
@@ -484,7 +494,8 @@ future traces without tool calls. No recorded calls or CI commands are run.
                                used on another record that the agent had opened
   --strict                     Fail on every tool absent from training, unless your policy marks it
                                as verified and read-only, and on every repeated lookup. Accept no
-                               other lookup than the one that the good runs used, and count calls that were turned down
+                               other lookup than the one that the good runs used, and count calls that were turned down.
+                               In the plain rule it only counts those calls. New tools need --check-lookup
   --config <path>              Apply this private tool policy explicitly
   --html <file.html>           Write a local visual inspection report (0600, refuses overwrite)
   --open                       Open the visual inspection report in your browser (uses a private temp file if --html is omitted)

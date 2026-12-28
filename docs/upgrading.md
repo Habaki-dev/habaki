@@ -1,13 +1,15 @@
 ---
 title: Upgrade from 0.8
 nav: Upgrade from 0.8
-description: Move a project from 0.8 or 1.0.0-rc.1 to the newest version. What to change, which saved rules to learn again, and which results differ.
+description: Move a project from 0.8 or an earlier 1.0.0 candidate to the newest version. What to change, which saved rules to learn again, and which results differ.
 order: 8
 ---
 
 # Upgrade from 0.8
 
-Do you have 1.0.0-rc.1? Then go to [Upgrade from 1.0.0-rc.1](#upgrade-from-100-rc1). It is much shorter.
+> **This page is about the next version, which isn't on npm yet.** Do you want to upgrade to 1.0.0-rc.2? Read [the steps for that version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/upgrading.md).
+
+Do you have 1.0.0-rc.1 or 1.0.0-rc.2? Then go to [Upgrade from 1.0.0-rc.1](#upgrade-from-100-rc1) or [Upgrade from 1.0.0-rc.2](#upgrade-from-100-rc2). Both are much shorter.
 
 <!-- rename:keep-start -->
 **distr is now called Habaki.** The command is `habaki`, and the package is `habaki`. It is the same tool. It doesn't look for files, settings or variables with the old name, and it doesn't tell you when it finds them, so don't skip step 2.
@@ -118,6 +120,7 @@ We suggest learning all of them again, because a new rule checks more. Don't ski
 - **The tool replies in words,** or `contract.json` has `"successPresent": true` for a tool that also returns a status. The old rule can accept `Error: not found`, or a payment that is `PENDING`.
 - **`contract.json` has `"successEquals": "open"`,** or another status that the record already had before the action. The rule passes when nothing changed.
 - **The traces come from** the Vercel AI SDK, LangGraph, LangChain, CrewAI, LlamaIndex or the OpenAI Agents SDK. Habaki now unwraps their tool results, so field paths in an old rule may not exist any more.
+- **`maxExactRepeats` is above 1 for a tool that changes something,** and no good run made the same call twice. Old rules could count calls with other inputs too. They let a run repeat a payment or a dispute that many times.
 - **The rule protects a lookup.** If `canonicalToolKey` under `outcome` is a tool such as `get_payment`, Habaki took the wrong tool for the action.
 
 ## 4. Learn your rules again
@@ -126,8 +129,10 @@ Save each rule to a new folder, in a terminal. Habaki shows what the rule checks
 
 <!-- not run: needs your own runs -->
 ```bash
-habaki protect --file good.json --out review-new
+habaki protect --check-lookup --file good.json --out review-new
 ```
+
+`--check-lookup` gives you the kind of rule that you had. Without it, `protect` learns the [plain rule](protect-design.md#the-plain-rule), which checks no ID.
 
 If your old rule needed options, look them up in the old `contract.json`:
 
@@ -245,7 +250,7 @@ Your rules and baselines still load. Do this on a branch, in this order:
 
 1. **Install the new version everywhere that reads a rule** before you save any rule again: your project, CI, the file in `vendor/` and the team server. 1.0.0-rc.1 refuses a rule from the new version with `Invalid behavioral contract. It has a setting that this habaki doesn't know`.
 2. **Record your good runs and check them with your old rules.** Most results stay the same. [The table](#what-gives-another-result) names those that change: the rows about 7 to 12 levels, `preview.output.truncated` and a label in brackets.
-3. **Learn each rule again** with `habaki protect` in a new folder, as in [step 4](#4-learn-your-rules-again). Only a new rule stops failing correct runs for an unknown tool that only reads, another lookup, a lookup that runs too often, a request that the tool turned down, or a second try with the same idempotency key. In exchange it misses some mistakes that the old rule stopped. [How protect works](protect-design.md#when-a-run-uses-a-new-tool) says which. Add `--strict` to keep all of the old behavior.
+3. **Learn each rule again** with `habaki protect --check-lookup` in a new folder, as in [step 4](#4-learn-your-rules-again). Only a new rule stops failing correct runs for an unknown tool that only reads, another lookup, a lookup that runs too often, a request that the tool turned down, or a second try with the same idempotency key. In exchange it misses some mistakes that the old rule stopped. [How protect works](protect-design.md#when-a-run-uses-a-new-tool) says which. Add `--strict` to keep all of the old behavior.
 4. **Look at `successPath` in your old rules** if you keep them. 1.0.0-rc.1 could offer a field that the action doesn't change, such as part of an address. A tool that did nothing then passes. Learn such a rule again.
 5. **Take `ci.sh` from the new folder too, together with the new version.** The old script works with the new version, but it doesn't compare what each case sent. A difference is only a note, unless you add `--strict-values`. The new script doesn't work with 1.0.0-rc.1: it stops with `habaki check and scan (exit 1)`, and the log says `Unrecognized flag "--baseline" for scan`.
 6. **Change the version in copies of our GitHub workflows.** The pilot workflow and the one that comments on pull requests take the package file from the main branch, so [they fail once](#5-update-ci) on this pull request.
@@ -254,7 +259,21 @@ Your rules and baselines still load. Do this on a branch, in this order:
 
 `capture` now asks for `http/protobuf` instead of `http/json`. If your exporter reads `OTEL_EXPORTER_OTLP_PROTOCOL` and can send only JSON, set it back to `http/json` in your own script. `capture` still accepts both.
 
-If you have to go back, take the version, the rules, the baselines and `ci.sh` from the same commit. A rule saved with `--strict` loads in 1.0.0-rc.1, but every run is "can't tell" if the rule finds its ID in a text.
+If you have to go back, take the version, the rules, the baselines and `ci.sh` from the same commit. A rule saved with `--check-lookup --strict` loads in 1.0.0-rc.1, but every run is "can't tell" if the rule finds its ID in a text.
+
+## Upgrade from 1.0.0-rc.2
+
+This is for the version after 1.0.0-rc.2, which isn't on npm yet.
+
+1. **Install the new version everywhere that reads a rule** before you save any rule: your project, CI, the file in `vendor/` and the team server. 1.0.0-rc.2 refuses a plain rule. It loads a rule saved with `--check-lookup`, but it can fail a correct run there: it counts a call of another tool that was turned down.
+2. **Add `--check-lookup` to your `protect` commands** if you want the kind of rule that you had. Without it, `protect` now learns the [plain rule](protect-design.md#the-plain-rule), which checks no ID. A command with an option that only the old kind uses, such as `--success-path`, needs no change. `--strict`, `--require-outcome` and the options for tags are used by both kinds, so add `--check-lookup` there too. A plain rule with `--strict` still lets every new tool through.
+3. **Learn each rule again, or look at its repeat limits.** An old rule can let another tool than the action [repeat a call](limits.md#when-another-tool-repeats-a-call), such as a payment. A new rule can also fail correct runs that the old one passed, if they repeat a call that isn't a lookup.
+4. **Print `habaki_drill.py` again** if you drill a Python agent, and change scripts that search the output of `drill` for "lost reply of".
+5. **Change the version in copies of our GitHub workflows.** The pilot workflow and the one that comments on pull requests take the package file from the main branch, so [they fail once](#5-update-ci) on this pull request.
+
+`ci.sh` is the same as in 1.0.0-rc.2. If you learn a rule again, take its `baseline.json` too. With the old one, the comparison fails with `outcome_rules_changed`.
+
+Saved rules keep loading. They give the same results, except that a rule with `acceptOtherLookups` accepts another lookup in more cases, and a rule with `ignoreClearRefusals` takes a few more replies for a clear refusal.
 
 ## If you have to go back to 0.8
 

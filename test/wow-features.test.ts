@@ -142,7 +142,7 @@ describe("real-world acknowledgements, root_input_and_read, and list membership"
     save("stripe-all.json", [1, 2, 3, 4].map(n => stripeTrace(n)));
     // Single-file auto-holdout: no --holdout needed!
     expect(await runCli([
-      "protect", "--file", file("stripe-all.json"), "--out", file("stripe-review"), "--approve",
+      "protect", "--check-lookup", "--file", file("stripe-all.json"), "--out", file("stripe-review"), "--approve",
     ])).toBe(0);
     expect(stdout.join("\n")).toContain("auto-holdout from --file");
 
@@ -183,7 +183,7 @@ describe("real-world acknowledgements, root_input_and_read, and list membership"
   it("supports list-membership correlation ([*]) regardless of matched array index and rejects hallucinated IDs", async () => {
     save("list-all.json", [1, 2, 3, 4].map(n => listSearchTrace(n, { index: 0 })));
     expect(await runCli([
-      "protect", "--file", file("list-all.json"), "--out", file("list-review"), "--approve",
+      "protect", "--check-lookup", "--file", file("list-all.json"), "--out", file("list-review"), "--approve",
     ])).toBe(0);
     const contract = await readContractFile(file("list-review/contract.json"));
     expect(contract.contracts[0]!.hardInvariants.writePreconditions[0]).toMatchObject({
@@ -229,7 +229,7 @@ describe("real-world acknowledgements, root_input_and_read, and list membership"
     });
     save("zd.json", [1, 2, 3, 4].map(n => receiptTrace(n, { output: `cmt_${n}7` })));
     expect(await runCli([
-      "protect", "--file", file("zd.json"), "--out", file("zd-review"), "--success-present", "$.output", "--approve",
+      "protect", "--check-lookup", "--file", file("zd.json"), "--out", file("zd-review"), "--success-present", "$.output", "--approve",
     ])).toBe(0);
     const contract = await readContractFile(file("zd-review/contract.json"));
     expect(contract.contracts[0]!.hardInvariants.outcome).toMatchObject({
@@ -261,7 +261,7 @@ describe("forbidden-write protection (--forbid-tag / --forbid-excluded)", () => 
       routingTrace(5, { draft: true }), routingTrace(6, { draft: true }),
     ]);
     expect(await runCli([
-      "protect", "--file", file("suite.json"), "--out", file("route-review"),
+      "protect", "--check-lookup", "--file", file("suite.json"), "--out", file("route-review"),
       "--selector-tag", "route-required", "--forbid-tag", "draft", "--approve",
     ])).toBe(0);
 
@@ -376,7 +376,7 @@ describe("visual local HTML debugger for check and protect", () => {
     ]);
     const previewHtml = file("protect-preview.html");
     expect(await runCli([
-      "protect", "--file", file("base.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("base.json"), "--out", file("rev"),
       "--selector-tag", "route-required", "--forbid-tag", "draft",
       "--html", previewHtml, "--approve",
     ])).toBe(0);
@@ -452,7 +452,7 @@ describe("adversarial UX, soundness, and privacy overhaul", () => {
   it("marks unexpected-tool runs as FAIL everywhere (never PASS) and flags the offending step", async () => {
     save("base.json", [routingTrace(1), routingTrace(2), routingTrace(3), routingTrace(4)]);
     expect(await runCli([
-      "protect", "--file", file("base.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("base.json"), "--out", file("rev"),
       "--all-traces", "--approve",
     ])).toBe(0);
 
@@ -495,7 +495,7 @@ describe("adversarial UX, soundness, and privacy overhaul", () => {
   it("shows ephemeral A/B ID clues and context-aware zero-tool advice without leaking raw IDs", async () => {
     save("base.json", [routingTrace(1), routingTrace(2), routingTrace(3), routingTrace(4)]);
     expect(await runCli([
-      "protect", "--file", file("base.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("base.json"), "--out", file("rev"),
       "--all-traces", "--approve",
     ])).toBe(0);
 
@@ -546,7 +546,7 @@ describe("adversarial UX, soundness, and privacy overhaul", () => {
   it("reports --before repair verification and mismatches in default terminal mode", async () => {
     save("base.json", [routingTrace(1), routingTrace(2), routingTrace(3), routingTrace(4)]);
     expect(await runCli([
-      "protect", "--file", file("base.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("base.json"), "--out", file("rev"),
       "--all-traces", "--approve",
     ])).toBe(0);
 
@@ -582,7 +582,7 @@ describe("adversarial UX, soundness, and privacy overhaul", () => {
       routingTrace(5, { draft: true }), routingTrace(6, { draft: true }),
     ]);
     expect(await runCli([
-      "protect", "--file", file("base.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("base.json"), "--out", file("rev"),
       "--selector-tag", "route-required", "--forbid-tag", "draft", "--approve",
     ])).toBe(0);
 
@@ -612,7 +612,7 @@ describe("adversarial UX, soundness, and privacy overhaul", () => {
     save("base.json", [routingTrace(1), routingTrace(2), routingTrace(3), routingTrace(4)]);
     stdout.length = 0;
     expect(await runCli([
-      "protect", "--file", file("base.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("base.json"), "--out", file("rev"),
       "--all-traces", "--approve",
     ])).toBe(0);
     const protectOut = stdout.join("\n");
@@ -653,7 +653,7 @@ describe("adversarial UX, soundness, and privacy overhaul", () => {
   it("sanitizes raw URLs or paths in hand-edited v1 contracts when rendering check HTML", async () => {
     save("base.json", [routingTrace(1), routingTrace(2), routingTrace(3), routingTrace(4)]);
     expect(await runCli([
-      "protect", "--file", file("base.json"), "--out", file("rev"),
+      "protect", "--check-lookup", "--file", file("base.json"), "--out", file("rev"),
       "--all-traces", "--approve",
     ])).toBe(0);
     const contract = JSON.parse(readFileSync(file("rev/contract.json"), "utf8"));

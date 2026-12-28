@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-28T04:48:42.248Z",
+  "generatedAt": "2026-12-28T06:41:44.909Z",
   "showCaseNames": true,
   "contracts": [
     {
@@ -56,6 +56,7 @@
         "warnOnNewReads": true,
         "warnOnSeparateWork": true,
         "warnOnRepeatedLookups": true,
+        "ignoreRefusalsBeside": true,
         "acceptOtherLookups": true
       },
       "parallelGroups": [],

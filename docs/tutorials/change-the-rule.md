@@ -7,6 +7,8 @@ order: 6
 
 # When your agent is meant to change
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/tutorials/change-the-rule.md).
+
 A saved rule describes how the agent works today. When you change the agent on purpose, the check may fail, and you have to update what's saved. This page shows the smallest update for each kind of change.
 
 | What changed | What to do |
@@ -47,7 +49,7 @@ await recorder.writeFile(out, { overwrite: true });
 
 ```bash
 node evals.mjs good.json 4
-habaki protect --file good.json --out review --approve
+habaki protect --check-lookup --file good.json --out review --approve
 ```
 
 ## You added or removed test cases
@@ -135,7 +137,7 @@ If the agent has a new tool that changes something, or a different action is now
 
 ```bash
 node evals.mjs email.json 6 email_send
-habaki protect --file email.json --out review-new --require-outcome refunds_create --approve
+habaki protect --check-lookup --file email.json --out review-new --require-outcome refunds_create --approve
 ```
 
 ```bash
@@ -158,4 +160,4 @@ The first line keeps your edits to `ci.sh` and your config file. Leave out the s
 
 - **Don't save a new rule because the check failed and you're in a hurry.** If the runs are broken, the new rule may describe the broken behaviour.
 - **Don't run `habaki protect` in CI.** CI should check against the rule a person approved.
-- **Avoid `--allow-new-tools`.** It lets any new tool through with a warning, including tools that change the same record. If you want the opposite, save the rule with `--strict`: then every new tool fails.
+- **Avoid `--allow-new-tools`.** It lets any new tool through with a warning, including tools that change the same record. If you want the opposite, save the rule with `--check-lookup --strict`: then every new tool fails.

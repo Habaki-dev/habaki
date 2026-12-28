@@ -48,7 +48,7 @@ beforeAll(() => {
   write("held.json", { data: cases.holdout });
   write("before.json", { data: cases.before });
   write("one.json", { data: cases.train.slice(0, 1) });
-  const saved = habaki(["protect", "--file", "train.json", "--holdout", "held.json", "--selector-tag", "route-required",
+  const saved = habaki(["protect", "--check-lookup", "--file", "train.json", "--holdout", "held.json", "--selector-tag", "route-required",
     "--forbid-tag", "draft", "--out", "review", "--approve"]);
   expect(saved.code, saved.err).toBe(0);
 });
@@ -155,7 +155,7 @@ describe("what protect calls the files and replies it was given", () => {
 
   it("names the recorder in the fit check, and Langfuse only for a Langfuse export", () => {
     recorded("recorded.json", { ok: true });
-    const row = (name: string) => /1\. Export +(.*?) ·/.exec(habaki(["protect", "--diagnose", "--file", name]).out)?.[1];
+    const row = (name: string) => /1\. Export +(.*?) ·/.exec(habaki(["protect", "--check-lookup", "--diagnose", "--file", name]).out)?.[1];
     expect(row("recorded.json")).toBe("habaki recorder");
     expect(row("good.json")).toBe("Langfuse");
   });
@@ -163,7 +163,7 @@ describe("what protect calls the files and replies it was given", () => {
   it("calls a status word a status word, and a boolean a boolean", () => {
     const reply = (name: string, value: unknown) => {
       recorded(name, value);
-      return habaki(["protect", "--diagnose", "--file", name, "--require-outcome", "refunds_create"]).out;
+      return habaki(["protect", "--check-lookup", "--diagnose", "--file", name, "--require-outcome", "refunds_create"]).out;
     };
     const word = reply("word.json", { state: "refunded" });
     expect(word).toContain("the reply has a word instead of true or false");
@@ -173,9 +173,9 @@ describe("what protect calls the files and replies it was given", () => {
 
   it("names the file that was passed in a piped command, and the command works", () => {
     recorded("runs/recorded.json", { ok: true });
-    const command = (...args: string[]) => /^ *habaki (protect --file .*)$/m.exec(habaki(["protect", ...args, "--require-outcome", "refunds_create", "--out", "saved"]).out)?.[1];
+    const command = (...args: string[]) => /^ *habaki (protect --file .*)$/m.exec(habaki(["protect", "--check-lookup", ...args, "--require-outcome", "refunds_create", "--out", "saved"]).out)?.[1];
     const printed = command("--file", "runs/recorded.json")!;
-    expect(printed).toBe("protect --file runs/recorded.json --require-outcome email_send --out ./review-email_send");
+    expect(printed).toBe("protect --file runs/recorded.json --check-lookup --require-outcome email_send --out ./review-email_send");
     expect(habaki([...printed.split(" "), "--approve"])).toMatchObject({ code: 0 });
     // The same for a file named by its full path, if it is in this folder.
     expect(command("--file", file("runs/recorded.json"))).toBe(printed);
@@ -185,9 +185,9 @@ describe("what protect calls the files and replies it was given", () => {
     recorded("jane.doe@example.com.json", { ok: true });
     recorded("elsewhere/recorded.json", { ok: true });
     mkdirSync(file("here"), { recursive: true });
-    const text = (name: string, cwd = dir) => habaki(["protect", "--file", name, "--require-outcome", "refunds_create", "--out", "saved"], { cwd }).out;
+    const text = (name: string, cwd = dir) => habaki(["protect", "--check-lookup", "--file", name, "--require-outcome", "refunds_create", "--out", "saved"], { cwd }).out;
     for (const seen of [text("jane.doe@example.com.json"), text(file("elsewhere/recorded.json"), file("here")), text("../elsewhere/recorded.json", file("here"))]) {
-      expect(seen).toContain("habaki protect --file <export> --require-outcome email_send");
+      expect(seen).toContain("habaki protect --file <export> --check-lookup --require-outcome email_send");
       expect(seen).not.toMatch(/jane|elsewhere/);
     }
     // Phone numbers, customer IDs and trace IDs. A date is fine.
@@ -197,16 +197,16 @@ describe("what protect calls the files and replies it was given", () => {
       ["my runs/good runs.json", "<export>"], ["runs/good_v2-2026-12-24.json", "runs/good_v2-2026-12-24.json"],
     ] as const) {
       recorded(name, { ok: true });
-      expect(text(name), name).toContain(`habaki protect --file ${shown} --require-outcome email_send`);
+      expect(text(name), name).toContain(`habaki protect --file ${shown} --check-lookup --require-outcome email_send`);
     }
     // People send the fit check to others, so it never names a file.
-    expect(habaki(["protect", "--diagnose", "--file", "elsewhere/recorded.json"]).out).toMatch(/--file <export>(?![\s\S]*elsewhere)/);
+    expect(habaki(["protect", "--check-lookup", "--diagnose", "--file", "elsewhere/recorded.json"]).out).toMatch(/--file <export>(?![\s\S]*elsewhere)/);
   });
 });
 
 describe("the printed command that replaces a recording", () => {
   it("never names a file that is already there, such as the good runs the rule came from", () => {
-    const next = (source: string, out: string) => habaki(["protect", "--file", source, "--holdout", "held.json",
+    const next = (source: string, out: string) => habaki(["protect", "--check-lookup", "--file", source, "--holdout", "held.json",
       "--selector-tag", "route-required", "--forbid-tag", "draft", "--approve", "--out", out]).out;
     write("candidate.jsonl", readFileSync(file("train.json"), "utf8"));
     const text = next("candidate.jsonl", "from-candidate");
@@ -234,7 +234,7 @@ describe("errors that name the place", () => {
     expect(run.err).not.toContain(SECRET);
 
     write("cut.json", `{\n  "data": [\n    { "token": "${SECRET}" },\n    { "id": oops }\n  ]\n}\n`);
-    for (const args of [["scan"], ["check", "--contract", "review/contract.json"], ["locate", "--error", "any"], ["protect", "--out", "r2"]]) {
+    for (const args of [["scan"], ["check", "--contract", "review/contract.json"], ["locate", "--error", "any"], ["protect", "--check-lookup", "--out", "r2"]]) {
       const bad = habaki([...args, "--file", "cut.json"]);
       expect(bad.code, args[0]).toBe(1);
       expect(bad.err, args[0]).toContain("in --file (line 4)");
@@ -267,7 +267,7 @@ describe("errors that name the place", () => {
     for (const size of [560 * 1024 ** 2, 3 * 1024 ** 3]) {
       truncateSync(file("huge.json"), size);
       expect(habaki(["scan", "--file", "huge.json"]).err).toMatch(/^Error: --file is too large\. .*512 MB\. Split it into smaller files/);
-      expect(habaki(["protect", "--file", "huge.json", "--out", "r3"]).err).toContain("Export fewer runs");
+      expect(habaki(["protect", "--check-lookup", "--file", "huge.json", "--out", "r3"]).err).toContain("Export fewer runs");
     }
     rmSync(file("huge.json"));
   });
@@ -329,7 +329,7 @@ describe("habaki.config.json problems", () => {
     const json = habaki(["check", "--contract", file("review/contract.json"), "--file", file("good.json"), "--format", "json"], at);
     expect(json.err).toContain("Warning in habaki.config.json");
     expect(JSON.parse(json.out).passed).toBe(true);
-    expect(habaki(["protect", "--diagnose", "--file", file("train.json"), "--config", "habaki.config.json"], at).err).toContain('Warning in --config: ignored "toolAlias"');
+    expect(habaki(["protect", "--check-lookup", "--diagnose", "--file", file("train.json"), "--config", "habaki.config.json"], at).err).toContain('Warning in --config: ignored "toolAlias"');
   });
 
   it("has nothing to say about a correct config", async () => {
@@ -343,7 +343,7 @@ describe("habaki.config.json problems", () => {
     for (const run of [
       habaki(["scan", "--file", file("good.json")], at),
       habaki(["locate", "--error", "any", "--file", file("good.json")], at),
-      habaki(["protect", "--file", file("good.json"), "--out", "r", "--config", "habaki.config.json"], at),
+      habaki(["protect", "--check-lookup", "--file", file("good.json"), "--out", "r", "--config", "habaki.config.json"], at),
     ]) {
       expect(run.code).toBe(1);
       expect(run.err).toContain("tools.<name>.verified");

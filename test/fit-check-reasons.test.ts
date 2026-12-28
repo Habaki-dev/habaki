@@ -214,7 +214,7 @@ async function diagnose({ runs, held, flags = [], config, edit }: Export) {
   if (config) writeFileSync(at("policy.json"), JSON.stringify(config));
   const files = ["--file", await save("good.json", runs, 1, edit), ...(held ? ["--holdout", await save("held.json", held, 50)] : []), ...(config ? ["--config", at("policy.json")] : [])];
   output = [];
-  await runCli(["protect", "--diagnose", ...files, ...flags]);
+  await runCli(["protect", "--check-lookup", "--diagnose", ...files, ...flags]);
   const out = output.join("\n");
   const from = out.indexOf("Verdict: ");
   return { out, verdict: out.slice(from).split("\n")[0]!, message: out.slice(from, out.indexOf("\nNext: ")), next: out.slice(out.indexOf("\nNext: ") + 1) };

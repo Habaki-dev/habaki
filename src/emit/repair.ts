@@ -93,11 +93,11 @@ const repairs: Record<Finding["kind"], string> = {
   trusted_arg_violation: "Take the restricted argument from validated input. Test that tool output cannot override it.",
   byte_ceiling_regression: "Project only consumed fields or paginate large results. Verify that the consumer still receives each required field.",
   latency_ceiling_regression: "Use a timed mock to isolate stalls. Bound waits and test that a timeout leaves the task incomplete.",
-  unexpected_write: "Check in the trace whether this call was right. If it wasn't, fix the agent. To make such a call fail, learn the rule again with habaki protect --strict.",
+  unexpected_write: "Check in the trace whether this call was right. If it wasn't, fix the agent. To make such a call fail, learn the rule again with habaki protect --check-lookup --strict.",
   repeated_lookup: "Keep the first reply and use it again. Stop a loop after a fixed number of tries.",
   new_optional_tool: "Review why this path now uses another tool and whether its permissions are necessary.",
   first_step_unchecked: "Learn the rule again from the good runs, so that it also covers the tool that makes the record.",
-  list_items_unchecked: "Learn the rule again with habaki protect, so that it compares which item of the list each value comes from. Test a mock that returns two items.",
+  list_items_unchecked: "Learn the rule again with habaki protect --check-lookup, so that it compares which item of the list each value comes from. Test a mock that returns two items.",
   no_matching_traces: "Check the evaluation export, case selection and agent scope. Include a known eligible case.",
 };
 
@@ -434,7 +434,7 @@ function renderGroupedFindings(findings: readonly Finding[], privacy: ScanPrivac
     const tool = f.canonicalToolKey ? " on `" + privacy.sanitizeLabel(f.canonicalToolKey, "tool") + (arg ? `.${arg}` : "") + "`" : "";
     const action = `**${findingName(f)}**${tool}: ${repairs[f.kind]}`;
     // The checker aggregates outcome findings by rule. Legacy entries are individual events.
-    const count = typeof f.metadata.count === "number" && f.metadata.requiredArgPath ? f.metadata.count : 1;
+    const count = typeof f.metadata.count === "number" && f.metadata.requiredArgPath !== undefined ? f.metadata.count : 1;
     groups.set(action, (groups.get(action) ?? 0) + count);
   }
   const out: string[] = [];

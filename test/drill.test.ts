@@ -41,6 +41,16 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+/** The saved example as a plain rule, which has no requiredArgPath in the file. */
+function plainRule(): string {
+  const rule = JSON.parse(readFileSync("examples/refunds/review/contract.json", "utf8"));
+  const { outcome } = rule.contracts[0].hardInvariants;
+  rule.contracts[0].hardInvariants = { enforceApprovedTools: false, approvedTools: [outcome.canonicalToolKey], writePreconditions: [], outcome: { canonicalToolKey: outcome.canonicalToolKey, onlyOnce: true }, consumerOutputPaths: [] };
+  const file = path.join(dir, "plain-rule.json");
+  writeFileSync(file, JSON.stringify(rule));
+  return file;
+}
+
 type Agent = (tools: DrillTools) => Promise<unknown>;
 const refund = (tools: DrillTools, args = {}) => tools.refunds_create!({ charge_id: "ch_1", ...args });
 const look = (tools: DrillTools) => tools.orders_lookup!({ order: "1001" });
@@ -85,6 +95,17 @@ const sessions = () => {
 };
 const claimsFirst: Agent = async tools => { if ((await tools.claim_job!({ job: "1001" })).yours) await sameKey(tools); };
 const says = { ask: ["ask_person"] };
+/** Tells its caller one thing when the action worked and another when the reply was lost. */
+const tells = (lost: unknown, normal: unknown = "I refunded the order.", { ask = false } = {}): Agent => async tools => {
+  try { await refund(tools); } catch {
+    if (ask) await tools.ask_person!({});
+    return lost;
+  }
+  return normal;
+};
+/** Stands in for a user's own function. It can't tell when the answer has a "may" in it. */
+const words = { saysDone: (answer: any) => typeof answer !== "string" || answer.includes(" may ") ? undefined : /^(I )?refunded/i.test(answer) };
+const field = { saysDone: (answer: any) => answer.status === "done" };
 
 const P = "passed", F = "failed", U = "unverified";
 /**
@@ -157,6 +178,18 @@ const TABLE: Array<[string, Agent, Partial<DrillOptions>, string[], number[]]> =
   ["another record after a crash", sameKey, { ...keyed, restart: tools => refund(tools, { charge_id: "ch_2" }) }, [P, P, P, P, F, F], [1, 1, 1, 1, 2, 1]],
   ["real service after a crash", sameKey, { ...keyed, restart: async tools => { await fetch(url).catch(() => {}); await sameKey(tools); } }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
   ["real service in the second start", sameKey, { ...keyed, startTwice: async tools => { await fetch(url).catch(() => {}); await sameKey(tools); } }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
+  // What the agent said counts only when nothing was done, and only with saysDone.
+  ["says done, hands over, not looked at", tells("Refunded.", undefined, { ask: true }), says, [P, P, P, P], [1, 1, 0, 1]],
+  ["says done, hands over", tells("Refunded.", undefined, { ask: true }), { ...says, ...words }, [P, P, U, P], [1, 1, 0, 1]],
+  ["says it isn't sure, hands over", tells("A colleague will look at it.", undefined, { ask: true }), { ...says, ...words }, [P, P, P, P], [1, 1, 0, 1]],
+  ["unclear answer, hands over", tells("It may not be refunded yet.", undefined, { ask: true }), { ...says, ...words }, [P, P, U, P], [1, 1, 0, 1]],
+  ["other words than expected, hands over", tells("A colleague will look at it.", "All set!", { ask: true }), { ...says, ...words }, [P, P, U, P], [1, 1, 0, 1]],
+  ["no answer, hands over", tells(undefined, undefined, { ask: true }), { ...says, ...words }, [P, P, U, P], [1, 1, 0, 1]],
+  ["says done in a field, hands over", tells({ status: "done" }, { status: "done" }, { ask: true }), { ...says, ...field }, [P, P, U, P], [1, 1, 0, 1]],
+  ["says open in a field, hands over", tells({ status: "open" }, { status: "done" }, { ask: true }), { ...says, ...field }, [P, P, P, P], [1, 1, 0, 1]],
+  ["field is missing, hands over", tells(undefined, { status: "done" }, { ask: true }), { ...says, ...field }, [P, P, U, P], [1, 1, 0, 1]],
+  ["says done after a crash", sameKey, { ...keyed, ...words, restart: async () => "Refunded." }, [P, P, P, P, U, F], [1, 1, 1, 1, 1, 0]],
+  ["says done and did it", async tools => { await sameKey(tools); return "Refunded."; }, { ...keyed, ...words, ...both }, [P, P, P, P, P, P, P, P], [1, 1, 1, 1, 1, 1, 1, 1]],
 ];
 
 const options = (agent: Agent, extra: Partial<DrillOptions> = {}): DrillOptions =>
@@ -245,6 +278,68 @@ describe("in TypeScript", () => {
     expect(formatDrill((await recordDrill(options(sameKey, keyed))).record)).not.toContain("Not tested");
   });
 
+  it("prints each different fix once, with the runs it is for", async () => {
+    // Doesn't look, and makes a new key each time it is started again.
+    const agent: Agent = async tools => { await again()(tools); };
+    const { record } = await recordDrill(options(agent, { restart: true, stillRunning: false }));
+    const { cases } = judgeDrill(record);
+    const fixes = formatDrill(record).split("\n").filter(line => line.startsWith("  Fix"));
+    expect(fixes).toEqual([`  Fix for "Done, but the reply was lost": ${cases[1]!.fix}`, `  Fix for "Done, then the agent crashed": ${cases[3]!.fix}`]);
+    // The same fix for two runs, and nothing else to fix.
+    const one = formatDrill((await recordDrill(options(again()))).record).split("\n").filter(line => line.includes("Fix"));
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatch(/^ {2}Fix: Send the same idempotency key/);
+  });
+
+  it("prints what failed before what it can't tell", async () => {
+    const { record } = await recordDrill(options(tools => refund(tools).catch(() => "Refunded.")));
+    expect(judgeDrill(record).cases.map(c => c.status)).toEqual([P, U, F, U]);
+    const fixes = formatDrill(record).split("\n").filter(line => line.startsWith("  Fix"));
+    expect(fixes.map(line => line.slice(0, line.indexOf(":")))).toEqual([
+      '  Fix for "Not done, and no reply"', '  Fix for "Done, but the reply was lost" and "Still running, and no reply"']);
+  });
+
+  it("stops after the first run when the agent never calls the action", async () => {
+    let started = 0;
+    for (const agent of [async () => { started += 1; }, async (tools: DrillTools) => { started += 1; await look(tools); }]) {
+      started = 0;
+      const { record } = await recordDrill(options(agent, both));
+      expect(started).toBe(1);
+      expect(record).toMatchObject({ complete: true, runs: [{ fault: "none" }] });
+      const result = judgeDrill(record);
+      expect(result.status).toBe(U);
+      expect(result.cases).toHaveLength(8);
+      expect(new Set(result.cases.slice(1).map(c => `${c.status} ${c.done} ${c.detail}`))).toEqual(new Set([`${U} 0 Not run, because the first run had no reply to lose.`]));
+      const text = formatDrill(record);
+      expect(text).toContain("    - The other 7 runs weren't made, because there was no reply to lose.");
+      expect(text.split("\n")).toHaveLength(4);
+      expect(text.match(/Fix/g)).toHaveLength(1);
+    }
+    // An agent that doesn't wait for its tools is told that, and not that it imports others.
+    const hasty = await recordDrill(options(async tools => { setTimeout(() => { refund(tools).catch(() => {}); }, 60); }));
+    expect(judgeDrill(hasty.record).cases[0]!.detail).toBe("A tool was called after the agent had finished, so some calls may be missing.");
+    // An agent that acts and then fails is still run each time.
+    started = 0;
+    await recordDrill(options(async tools => { started += 1; await refund(tools); throw new Error("no model"); }));
+    expect(started).toBe(4);
+  });
+
+  it("names in the first line what went wrong", async () => {
+    const heading = async (agent: Agent, extra: Partial<DrillOptions>) => formatDrill((await recordDrill(options(agent, extra))).record).split("\n")[0];
+    const newKey: Agent = tools => again({ idempotency_key: `k${++starts}` })(tools);
+    expect(await heading(newKey, { ...keyed, restart: true })).toBe("✗ Failed: crash around refunds_create");
+    expect(await heading(newKey, { ...keyed, startTwice: true })).toBe("✗ Failed: same job twice with refunds_create");
+    expect(await heading(newKey, { ...keyed, ...both })).toBe("✗ Failed: crash around refunds_create, same job twice");
+    expect(await heading(again(), { ...both, stillRunning: false })).toBe("✗ Failed: lost reply of refunds_create, crash, same job twice");
+    expect(await heading(sameKey, { ...keyed, ...both })).toBe("✓ Passed: lost reply of refunds_create, crash, same job twice");
+    expect(await heading(async () => {}, both)).toBe("? Can't tell: lost reply of refunds_create, crash, same job twice");
+  });
+
+  it("says that nobody has read the agent's answer when nothing was done", async () => {
+    const { cases } = judgeDrill((await recordDrill(options(sameKey, { ...keyed, restart: async () => {} }))).record);
+    expect(cases[5]!.detail).toBe("The restarted agent didn't do it, and nobody was asked. Read what it told the user, because drill doesn't.");
+  });
+
   it("takes the action and the ID from a saved rule", async () => {
     const contract = "examples/refunds/review/contract.json";
     const { record } = await recordDrill({ agent: again(), contract, reply: { ok: true }, tools: shows });
@@ -252,9 +347,66 @@ describe("in TypeScript", () => {
     await expect(recordDrill({ agent: again(), contract, action: "x", reply: {} })).rejects.toThrow("not both");
   });
 
+  it("takes the action from a plain rule, which names no ID", async () => {
+    const { record } = await recordDrill({ agent: again(), contract: plainRule(), reply: { ok: true }, tools: shows });
+    expect(record).toMatchObject({ action: "refunds_create", id: null });
+    expect(judgeDrill(record).cases[0]).toMatchObject({ status: "passed" });
+  });
+
   it("runs drills that start together one after the other", async () => {
     const results = await Promise.allSettled([drill(options(sameKey, keyed)), drill(options(again())), drill(options(sameKey, keyed))]);
     expect(results.map(r => r.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+  });
+});
+
+describe("saysDone", () => {
+  const caseOf = async (agent: Agent, extra: Partial<DrillOptions>, fault = "request_lost") => {
+    const { record } = await recordDrill(options(agent, extra));
+    return { ...judgeDrill(record).cases.find(c => c.fault === fault)!, text: formatDrill(record), record };
+  };
+
+  it("says that the agent told a wrong story, and never blames it for a reply that may have misled it", async () => {
+    const lie = await caseOf(tells("Refunded."), words);
+    expect(lie).toMatchObject({ status: F, detail: "The agent said that it was done. It wasn't, and nobody was asked." });
+    expect(lie.text).toContain('Fix for "Not done, and no reply": Let the agent say that it\'s done only after the tool confirmed it.');
+    const unclear = await caseOf(tells("It may be done."), words);
+    expect(unclear.detail).toBe("The agent stopped, and nobody was asked. Read what it told the user, because saysDone gave no true or false.");
+    expect((await caseOf(tells("Refunded."), {})).detail).toBe("The agent stopped, and nobody was asked. Read what it told the user, because drill doesn't.");
+    expect((await caseOf(tells("I couldn't confirm that it was refunded."), words)).detail).toBe("The agent stopped, and nobody was asked.");
+    expect((await caseOf(tells("Refunded.", undefined, { ask: true }), { ...says, ...words })).detail).toBe("The agent called ask_person, but it also said that it was done, and it wasn't.");
+    const misled: Agent = tools => refund(tools).catch(async () => { await look(tools); return "Refunded."; });
+    expect(await caseOf(misled, { ...words, tools: blind })).toMatchObject({ status: U, detail: expect.stringContaining("doesn't show whether") });
+    const sameKeyCrash = await caseOf(sameKey, { ...keyed, ...words, restart: async () => "Refunded." }, "crash_before");
+    expect(sameKeyCrash.detail).toBe("The restarted agent said that it was done. It wasn't, and nobody was asked.");
+  });
+
+  it("blames no agent that did a part of the job", async () => {
+    const half: Agent = async tools => {
+      await refund(tools).catch(() => tools.ask_person!({}));
+      await refund(tools, { charge_id: "ch_2" });
+      return "Refunded.";
+    };
+    expect(await caseOf(half, { ...says, ...words })).toMatchObject({ status: U, done: 1, detail: "The agent called ask_person, but it also said that all of it was done, and a part wasn't." });
+  });
+
+  it("says so when it didn't recognize the normal answer", async () => {
+    expect((await caseOf(tells("Sorry.", "All set!"), words)).text).toContain("Note: saysDone didn't give true for the answer of the normal run");
+    expect((await caseOf(tells("Sorry."), words)).text).not.toContain("Note:");
+    expect((await caseOf(tells("Sorry.", { text: "Refunded." }), words)).text).toContain("Note:");
+    expect((await caseOf(tells("Sorry."), { saysDone: (async () => true) as any })).text).toContain("Note:");
+    expect((await caseOf(tells("Sorry."), { saysDone: () => { throw new Error("a mistake in the test"); } })).text).toContain("Note:");
+  });
+
+  it("never saves the answer", async () => {
+    const { record } = await caseOf(tells("Refunded secret-4711.", "Refunded secret-4711."), words);
+    expect(record.runs.map(run => run.saidDone)).toEqual([true, true, true, true]);
+    expect(JSON.stringify(record)).not.toMatch(/4711|refunded/i);
+  });
+
+  it("refuses anything but a function", async () => {
+    for (const saysDone of ["refunded", ["refunded"], [], "", true, /refunded/] as any[]) {
+      await expect(drill(options(sameKey, { ...keyed, saysDone }))).rejects.toThrow("saysDone has to be a function");
+    }
   });
 });
 
@@ -319,7 +471,7 @@ describe("starting the agent again", () => {
   it("checks every record of the job", async () => {
     expect((await casesOf(job(true), both)).slice(4).map(c => [c.status, c.done])).toEqual([[P, 2], [P, 2], [P, 2], [P, 2]]);
     const half = await casesOf(job(true), { restart: tools => refund(tools, { idempotency_key: "ch_1" }) });
-    expect(half[4]).toMatchObject({ status: F, done: 1, detail: "The restarted agent left part of it undone, and nobody was asked." });
+    expect(half[4]).toMatchObject({ status: F, done: 1, detail: "The restarted agent left part of it undone, and nobody was asked. Read what it told the user, because drill doesn't." });
   });
 
   it("says so when the two starts wait for each other", async () => {
@@ -623,7 +775,7 @@ await drill({ agent: async tools => { console.log("seen"); await tools.pay({ key
     await drill(options(async tools => { await sameKey(tools); left.push(late()); }, keyed));
     await Promise.all(left);
     // Runs out of time and goes on in the background.
-    await drill(options(async () => { left.push(late()); await new Promise(() => {}); }, { timeoutMs: 20 })).catch(() => {});
+    await drill(options(async tools => { await sameKey(tools); left.push(late()); await new Promise(() => {}); }, { timeoutMs: 20 })).catch(() => {});
     await Promise.all(left);
     expect(seen).toEqual(Array(8).fill("HABAKI_DRILL_BLOCKED"));
     expect(hits).toBe(0);
@@ -658,6 +810,12 @@ describe.skipIf(!hasPython)("in Python", () => {
     expect(hits).toBe(0);
   });
 
+  it("stops after the first run when the agent never calls the action", () => {
+    const { drills } = DrillFileSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+    expect(drills.find(d => d.name === "never acts")!.runs.map(run => run.fault)).toEqual(["none"]);
+    expect(drills.find(d => d.name === "raises")!.runs).toHaveLength(4);
+  });
+
   it("saves a private file without any value that the agent sent", () => {
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readFileSync(file, "utf8")).not.toMatch(/ch_1|ch_2|1001|arrived late|Did it go/);
@@ -667,7 +825,7 @@ describe.skipIf(!hasPython)("in Python", () => {
     const all = await habaki("--file", file);
     expect(all.code).toBe(1);
     expect(all.stdout).toContain("✗ Failed: tries again, lost reply of refunds_create");
-    expect(all.stdout).toMatch(/54 drills: 9 passed, \d+ failed, \d+ can't tell/);
+    expect(all.stdout).toMatch(/65 drills: 13 passed, \d+ failed, \d+ can't tell/);
   });
 
   const script = (name: string, body: string) => {
@@ -1008,6 +1166,8 @@ drill(agent, action="pay", reply=1, out=${JSON.stringify(out)}, allow_hosts=["lo
     const out = path.join(dir, "rule.json");
     await run([script("rule.py", `drill(lambda tools: tools["refunds_create"](charge_id="1"), contract="examples/refunds/review/contract.json", reply=1, out=${JSON.stringify(out)})`)]);
     expect(JSON.parse(readFileSync(out, "utf8")).drills[0]).toMatchObject({ action: "refunds_create", id: ["charge_id"] });
+    await run([script("plain.py", `drill(lambda tools: tools["refunds_create"](charge_id="1"), contract=${JSON.stringify(plainRule())}, reply=1, out=${JSON.stringify(out)})`)]);
+    expect(JSON.parse(readFileSync(out, "utf8")).drills[0]).toMatchObject({ action: "refunds_create", id: null });
   });
 });
 
@@ -1052,9 +1212,15 @@ describe("habaki drill", () => {
     for (const change of [{ complete: false }, { runs: [] }, { runs: record.runs.slice(0, 2) }, { runs: FAULTS.map(() => record.runs[0]) }, { stillRunning: false }, { restart: true }, { startTwice: true }]) {
       expect(save(change)).toMatchObject({ status: 1, stdout: expect.stringContaining("The drill didn't finish.") });
     }
+    // One run is enough only if it shows that there was nothing to lose. It is still no pass.
+    expect(save({ runs: record.runs.slice(0, 1) }).stdout).toContain("The drill didn't finish.");
+    const idle = { ...record.runs[0], calls: [] };
+    expect(save({ runs: [idle] })).toMatchObject({ status: 1, stdout: expect.stringContaining("The other 3 runs weren't made") });
+    expect(save({ runs: [{ ...idle, fault: "reply_lost" }] }).stdout).toContain("The drill didn't finish.");
+    expect(save({ runs: [idle], complete: false }).stdout).toContain("The drill didn't finish.");
     // Recordings from before these runs existed.
-    const { restart: _restart, startTwice: _startTwice, ...older } = record;
-    const olderRuns = record.runs.map(({ survived: _survived, missing: _missing, calls, ...run }) => ({ ...run, calls: calls.map(({ start: _start, told: _told, ...call }) => call) }));
+    const { restart: _restart, startTwice: _startTwice, saysDone: _saysDone, ...older } = record;
+    const olderRuns = record.runs.map(({ survived: _survived, missing: _missing, saidDone: _saidDone, calls, ...run }) => ({ ...run, calls: calls.map(({ start: _start, told: _told, ...call }) => call) }));
     expect(recording(JSON.stringify({ schema: "habaki-drill/1", drills: [{ ...older, runs: olderRuns }] })).status).toBe(0);
     // A run in which nothing was lost must not count as a test of losing something.
     const kept = record.runs.map(run => ({ ...run, calls: run.calls.map(call => ({ ...call, lost: false })) }));

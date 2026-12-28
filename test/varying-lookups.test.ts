@@ -30,7 +30,7 @@ const agent = (between: (n: number) => Call[]): Agent => ({
 
 /** Without --require-outcome, so that habaki has to find the action itself. */
 const learnUnnamed = async (made: Pick<Agent, "calls">, runs = [1, 2, 3, 4, 5, 6, 7, 8], ...flags: string[]) =>
-  run("protect", "--file", await save("many.json", runs.map(n => changed({ ...made, action: "" }, n, () => undefined))), "--out", `${await save("x.json", [])}-rule${Math.random()}`, "--approve", ...flags);
+  run("protect", "--check-lookup", "--file", await save("many.json", runs.map(n => changed({ ...made, action: "" }, n, () => undefined))), "--out", `${await save("x.json", [])}-rule${Math.random()}`, "--approve", ...flags);
 
 describe("runs of one job with other lookups", () => {
   it.each<[string, (n: number) => Call[]]>([

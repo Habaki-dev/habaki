@@ -336,7 +336,7 @@ async function exerciseInstalledReview(cwd: string, bin: string, env: NodeJS.Pro
   const { stdout } = await execFileAsync(process.execPath, [generator], { cwd, env });
   const dir = path.resolve(cwd, stdout.trim());
   const review = path.join(dir, "approved review");
-  const protect = ["protect", "--file", path.join(dir, "train.json"),
+  const protect = ["protect", "--check-lookup", "--file", path.join(dir, "train.json"),
     "--holdout", path.join(dir, "holdout.json"), "--out", review];
   const preview = await execFileAsync(bin, protect, { cwd, env });
   expect(preview.stdout).toContain("Preview only");

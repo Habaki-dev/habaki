@@ -6,6 +6,8 @@ order: 7
 
 # OpenInference
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/openinference.md).
+
 OpenInference is a set of names for OpenTelemetry attributes, used by Arize Phoenix and others. Habaki reads tool calls recorded with those names.
 
 This guide records your own Python functions with OpenInference's decorators. We ran it with `openinference-instrumentation` 0.1.86 on Python 3.13. If you use a framework, an OpenInference package may record it for you. [Supported frameworks](../support-matrix.md) lists the ones that were tried.
@@ -63,7 +65,7 @@ provider.shutdown()  # Sends what is still waiting.
 <!-- needs python -->
 ```bash
 habaki capture --out good.jsonl --require-traces -- python evals.py
-habaki protect --file good.jsonl --out review --approve
+habaki protect --check-lookup --file good.jsonl --out review --approve
 habaki capture --out new.jsonl --force --require-traces -- python evals.py --broken
 ```
 
@@ -91,7 +93,7 @@ Give each agent a Phoenix project of its own, and keep good and broken runs apar
 export PHOENIX_HOST=http://localhost:6006
 export PHOENIX_PROJECT=default
 npx @arizeai/phoenix-cli trace list --format raw --no-progress --limit 1000 > good.json
-habaki protect --file good.json --out review
+habaki protect --check-lookup --file good.json --out review
 ```
 
 This saves the runs of every agent in the project. `--limit` counts runs, newest first. Without it you get only 10. `--last-n-minutes` and `--since` pick a time range. Don't use `px span list`: it stops at 100 spans and doesn't say so.
@@ -223,7 +225,7 @@ Decide by what the run was asked to do, not by what the agent did. If you tag a 
 <!-- not run: needs a Phoenix server -->
 ```bash
 python tag_runs.py good.jsonl runs.txt > tagged.jsonl
-habaki protect --file tagged.jsonl --selector-tag refund-due --forbid-tag no-refund --out review
+habaki protect --check-lookup --file tagged.jsonl --selector-tag refund-due --forbid-tag no-refund --out review
 ```
 
 For two jobs, leave out `--forbid-tag` and make one rule for each tag. A run without a tag isn't learned from. Later runs need the same tags, or the check doesn't cover them.

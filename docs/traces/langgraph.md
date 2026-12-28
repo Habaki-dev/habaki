@@ -7,6 +7,8 @@ order: 8
 
 # LangGraph and LangChain
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/langgraph.md).
+
 LangGraph doesn't send OpenTelemetry traces by itself. Three packages do it for you, and you don't change any code.
 
 ## Record the agent you have
@@ -23,7 +25,7 @@ Put this in front of the command that runs your test cases. `python run_evals.py
 <!-- not run: needs your own agent -->
 ```bash
 habaki capture --out good.jsonl --require-traces -- opentelemetry-instrument python run_evals.py
-habaki protect --file good.jsonl
+habaki protect --check-lookup --file good.jsonl
 ```
 
 `opentelemetry-instrument` turns the tracing on when Python starts. Each `invoke` of your graph becomes one run. We tried this with an invented LangGraph agent, a scripted model, `opentelemetry-distro` 0.67b2 and `openinference-instrumentation-langchain` 0.1.94 on Python 3.13. It needs a Habaki version after 1.0.0-rc.1.
@@ -116,7 +118,7 @@ provider.shutdown()  # Sends what is still waiting.
 <!-- needs python -->
 ```bash
 habaki capture --out good.jsonl --require-traces -- python evals.py
-habaki protect --file good.jsonl --out review --approve
+habaki protect --check-lookup --file good.jsonl --out review --approve
 habaki capture --out new.jsonl --force --require-traces -- python evals.py --broken
 ```
 

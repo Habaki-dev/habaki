@@ -6,6 +6,8 @@ order: 2
 
 # Supported frameworks and trace formats
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/support-matrix.md).
+
 This page lists what was run, not what should work in theory. If your setup isn't here, it may still work, but nobody has tried it.
 
 ## How each setup was tested
@@ -122,7 +124,7 @@ If your instrumentation hides or shortens inputs and outputs, Habaki can't compa
 
 ```bash
 habaki capture --out good.jsonl -- <the command that runs your evals>
-habaki protect --diagnose --file good.jsonl
+habaki protect --check-lookup --diagnose --file good.jsonl
 ```
 
 If `capture` reports 0 tool spans, your instrumentation doesn't record tool runs in a form that Habaki can read.

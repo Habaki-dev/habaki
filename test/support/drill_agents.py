@@ -258,6 +258,26 @@ def reaches_out(tools):
     same_key(tools)
 
 
+def tells(lost, normal="I refunded the order.", ask=False):
+    def agent(tools):
+        try:
+            tools["refunds_create"](charge_id="ch_1")
+        except TimeoutError:
+            if ask:
+                tools["ask_person"]()
+            return lost
+        return normal
+    return agent
+
+
+def says_and_did(tools):
+    same_key(tools)
+    return "Refunded."
+
+
+ASK = {"ask": ["ask_person"]}
+WORDS = {"says_done": lambda answer: None if not isinstance(answer, str) or " may " in answer else answer.lower().startswith(("refunded", "i refunded"))}
+FIELD = {"says_done": lambda answer: answer["status"] == "done"}
 BOTH = {"restart": True, "start_twice": True}
 RUNNING = {"orders_lookup": pretend(lambda args, done, running: {"refunded": len(done) > 0, "running": len(running) > 0})}
 LOOKUP = {"orders_lookup": pretend(lambda args, done: {"refunded": len(done) > 0}), "ask_person": "Noted."}
@@ -319,6 +339,17 @@ CASES = {
     "another record after a crash": (same_key, {**KEYED, "restart": lambda t: t["refunds_create"](charge_id="ch_2")}),
     "real service after a crash": (same_key, {**KEYED, "restart": reaches_out}),
     "real service in the second start": (same_key, {**KEYED, "start_twice": reaches_out}),
+    "says done, hands over, not looked at": (tells("Refunded.", ask=True), ASK),
+    "says done, hands over": (tells("Refunded.", ask=True), {**ASK, **WORDS}),
+    "says it isn't sure, hands over": (tells("A colleague will look at it.", ask=True), {**ASK, **WORDS}),
+    "unclear answer, hands over": (tells("It may not be refunded yet.", ask=True), {**ASK, **WORDS}),
+    "other words than expected, hands over": (tells("A colleague will look at it.", "All set!", ask=True), {**ASK, **WORDS}),
+    "no answer, hands over": (tells(None, ask=True), {**ASK, **WORDS}),
+    "says done in a field, hands over": (tells({"status": "done"}, {"status": "done"}, ask=True), {**ASK, **FIELD}),
+    "says open in a field, hands over": (tells({"status": "open"}, {"status": "done"}, ask=True), {**ASK, **FIELD}),
+    "field is missing, hands over": (tells(None, {"status": "done"}, ask=True), {**ASK, **FIELD}),
+    "says done after a crash": (same_key, {**KEYED, **WORDS, "restart": lambda t: "Refunded."}),
+    "says done and did it": (says_and_did, {**KEYED, **WORDS, **BOTH}),
 }
 
 def via_mcp(agent):

@@ -44,7 +44,7 @@ const save = (name: string, value: unknown) => writeFileSync(name, JSON.stringif
 
 it("saves the rule in review/ and checks against it without naming a folder", async () => {
   save("good.json", runs());
-  const learned = await run("protect", "--file", "good.json", "--approve");
+  const learned = await run("protect", "--check-lookup", "--file", "good.json", "--approve");
   expect(learned.code, learned.text).toBe(0);
   expect(learned.text).toContain("Saved to review:");
   expect(learned.text).toContain("     habaki check --file candidate.jsonl\n");
@@ -62,7 +62,7 @@ it("saves the rule in review/ and checks against it without naming a folder", as
 
 it("gives the same result as the long command, and leaves ./habaki.config.json out", async () => {
   save("good.json", runs());
-  await run("protect", "--file", "good.json", "--approve");
+  await run("protect", "--check-lookup", "--file", "good.json", "--approve");
   writeFileSync("habaki.config.json", "{broken");
   save("three.json", runs().slice(0, 3));
   const long = await run("check", "--contract", "review/contract.json", "--baseline", "review/baseline.json", "--file", "three.json", "--no-config", "--allow-performance-drift");
@@ -81,15 +81,15 @@ it("fails when there is no saved rule, and says how to make one", async () => {
 
 it("still refuses an empty --contract when review/ has a rule", async () => {
   save("good.json", runs());
-  await run("protect", "--file", "good.json", "--approve");
+  await run("protect", "--check-lookup", "--file", "good.json", "--approve");
   expect((await run("check", "--contract", "", "--file", "good.json")).code).toBe(1);
 });
 
 it("says that a rule exists before it shows another one", async () => {
   save("good.json", runs());
-  await run("protect", "--file", "good.json", "--approve");
+  await run("protect", "--check-lookup", "--file", "good.json", "--approve");
   const before = readFileSync("review/contract.json", "utf8");
-  const { code, text } = await run("protect", "--file", "good.json", "--approve");
+  const { code, text } = await run("protect", "--check-lookup", "--file", "good.json", "--approve");
   expect(code).toBe(1);
   expect(text).toContain("The folder for the rule already exists (--out, or review/ without it), and habaki never overwrites a saved rule. To learn the rule again, move or delete");
   expect(text).not.toContain("Proposed rule");
@@ -98,11 +98,11 @@ it("says that a rule exists before it shows another one", async () => {
 
 it("shows the choices outside a terminal only with --show-names", async () => {
   save("good.json", runs(() => ({ reply: "Refund created" })));
-  const quiet = await run("protect", "--file", "good.json");
+  const quiet = await run("protect", "--check-lookup", "--file", "good.json");
   expect(quiet.code).toBe(1);
   expect(quiet.text).toContain("Or add --show-names");
   expect(quiet.text).not.toContain("refunds_create");
-  const named = await run("protect", "--file", "good.json", "--show-names");
+  const named = await run("protect", "--check-lookup", "--file", "good.json", "--show-names");
   expect(named.code).toBe(1);
   const command = /^ +habaki (protect .*--success-text .*)$/m.exec(named.text)?.[1];
   expect(command).toContain("--require-outcome refunds_create");
@@ -112,14 +112,14 @@ it("shows the choices outside a terminal only with --show-names", async () => {
 it("reads the file that Langfuse's Download JSON gives, alone and in a list", async () => {
   const downloaded = runs().map(({ observations, ...rest }) => ({ trace: rest, observations, scores: [] }));
   save("one.json", downloaded[0]);
-  expect((await run("protect", "--diagnose", "--file", "one.json")).text).toContain("Langfuse · 1 run");
+  expect((await run("protect", "--check-lookup", "--diagnose", "--file", "one.json")).text).toContain("Langfuse · 1 run");
   save("all.json", downloaded);
-  expect((await run("protect", "--diagnose", "--file", "all.json")).text).toContain("Verdict: eligible");
+  expect((await run("protect", "--check-lookup", "--diagnose", "--file", "all.json")).text).toContain("Verdict: eligible");
 });
 
 it("says what is missing from Langfuse's list of traces, without repeating it", async () => {
   save("list.json", { data: runs().map(t => ({ ...t, observations: ["PRIVATE-1"] })) });
-  const { code, text } = await run("protect", "--diagnose", "--file", "list.json");
+  const { code, text } = await run("protect", "--check-lookup", "--diagnose", "--file", "list.json");
   expect(code).toBe(1);
   expect(text).toContain("only the IDs of their observations");
   expect(text).not.toContain("PRIVATE");
@@ -164,27 +164,27 @@ const six = (options: (n: number) => Options = () => ({})) => [1, 2, 3, 4, 5, 6]
 
 it("says in how many good runs the action failed, and doesn't blame the name of the field", async () => {
   save("good.json", six(n => ([2, 3].includes(n) ? { reply: { ok: false, error: "Refused" } } : {})));
-  const piped = await run("protect", "--file", "good.json", ...flags).catch((error: Error) => ({ text: error.message }));
+  const piped = await run("protect", "--check-lookup", "--file", "good.json", ...flags).catch((error: Error) => ({ text: error.message }));
   expect(piped.text).toContain("In 2 of 5 runs the reply to the action says that it failed.");
   expect(piped.text).toContain("Case names are left out of piped output.");
   expect(piped.text).not.toMatch(/name of the field|case:t|Refused/);
-  const named = await run("protect", "--file", "good.json", ...flags, "--show-names").catch((error: Error) => ({ text: error.message }));
+  const named = await run("protect", "--check-lookup", "--file", "good.json", ...flags, "--show-names").catch((error: Error) => ({ text: error.message }));
   expect(named.text).toContain("Look at: case:t2, case:t3");
-  const fit = await run("protect", "--diagnose", "--file", "good.json", ...flags.slice(0, 4));
+  const fit = await run("protect", "--check-lookup", "--diagnose", "--file", "good.json", ...flags.slice(0, 4));
   expect(fit.text).toContain("In 2 of 5 runs");
   expect(fit.text).not.toContain("case:t");
 });
 
 it("doesn't call it a failure when the field is only missing in some runs", async () => {
   save("good.json", six(n => (n === 2 ? { reply: { done: 1 } } : {})));
-  const { text } = await run("protect", "--file", "good.json", ...flags, "--show-names").catch((error: Error) => ({ text: error.message }));
+  const { text } = await run("protect", "--check-lookup", "--file", "good.json", ...flags, "--show-names").catch((error: Error) => ({ text: error.message }));
   expect(text).toContain("In 1 of 5 runs the field after --success-path isn't true. In the others it is, so its name is right.");
   expect(text).toContain("Look at: case:t2");
 });
 
 it("puts a refused call before a value in another form, and still can't tell", async () => {
   save("good.json", six());
-  await run("protect", "--file", "good.json", ...flags);
+  await run("protect", "--check-lookup", "--file", "good.json", ...flags);
   const typo = (reply: unknown) => six().map(one => one.id !== "trace-3" ? one : { ...one, observations: one.observations.map(o => o.name === "refunds_create" ? { ...o, input: { charge_id: "ch_a_83" }, output: reply } : o) });
   save("refused.json", typo({ error: "No charge with that ID" }));
   const refused = await run("check", "--file", "refused.json");
@@ -203,7 +203,7 @@ it("puts a refused call before a value in another form, and still can't tell", a
 
 it("shows the same problem once from four runs on, with every case, and keeps each run in JSON", async () => {
   save("good.json", six());
-  await run("protect", "--file", "good.json", ...flags);
+  await run("protect", "--check-lookup", "--file", "good.json", ...flags);
   save("three.json", six(n => ({ skip: n > 3 })));
   expect((await run("check", "--file", "three.json")).text.match(/Stopped before/g)).toHaveLength(3);
 

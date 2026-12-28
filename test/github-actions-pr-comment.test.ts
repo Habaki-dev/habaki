@@ -70,7 +70,7 @@ beforeAll(() => {
   const habaki = (...args: string[]) => execFileSync(process.execPath, [path.resolve("dist/cli.js"), ...args],
     { cwd: file("candidate"), env, encoding: "utf8", stdio: "pipe" });
   habaki("capture", "--out", file("good.jsonl"), "--require-traces", "--quiet", "--", "node", "evals.mjs");
-  habaki("protect", "--file", file("good.jsonl"), "--approve", "--out", file("base/review"));
+  habaki("protect", "--check-lookup", "--file", file("good.jsonl"), "--approve", "--out", file("base/review"));
 }, 30_000);
 
 afterAll(() => rmSync(root, { recursive: true, force: true }));

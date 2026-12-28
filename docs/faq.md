@@ -7,11 +7,13 @@ order: 9
 
 # Frequently asked questions
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/faq.md).
+
 ## The basics
 
 ### What does Habaki do, in one sentence?
 
-It learns which action your agent must take from a few good runs, then fails your build when a later run skips that action, repeats it, or uses an ID that it didn't look up in that run.
+It learns which action your agent must take from a few good runs, then fails your build when a later run skips that action or repeats it. With an extra flag it also finds an ID that the agent didn't look up in that run.
 
 ### Does it notice every wrong ID?
 
@@ -42,7 +44,7 @@ Any that can export tool calls with inputs, outputs and times. The [support matr
 Record at least four good runs and ask:
 
 ```bash
-habaki protect --diagnose --file traces.jsonl
+habaki protect --check-lookup --diagnose --file traces.jsonl
 ```
 
 The workflow needs a lookup, then one write that uses the ID from the lookup. [Limits](limits.md#what-it-doesnt-fit) lists what doesn't fit.

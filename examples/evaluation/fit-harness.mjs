@@ -291,7 +291,7 @@ export function writeExports(archetype, dir) {
 
 function habaki(args) {
   const started = performance.now();
-  const result = spawnSync(process.execPath, [CLI, "protect", ...args], { encoding: "utf8", env: { PATH: process.env.PATH } });
+  const result = spawnSync(process.execPath, [CLI, "protect", "--check-lookup", ...args], { encoding: "utf8", env: { PATH: process.env.PATH } });
   if (result.error) throw result.error;
   return { exit: result.status, ms: Math.round(performance.now() - started), stdout: result.stdout, stderr: result.stderr };
 }

@@ -6,12 +6,14 @@ order: 5
 
 # Langfuse
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/langfuse.md).
+
 If your agent already sends its traces to Langfuse, put `habaki capture --langfuse` in front of the command that runs your test cases. You don't change any code:
 
 <!-- not run: needs your own agent -->
 ```bash
 habaki capture --out good.jsonl --langfuse --require-traces -- npm run eval
-habaki protect --file good.jsonl
+habaki protect --check-lookup --file good.jsonl
 ```
 
 `npm run eval` stands for your own command, such as `pytest` or `node evals.ts`. Use pretend tools, because Habaki records what happens and doesn't stop a real refund.
@@ -84,7 +86,7 @@ get_client().flush()  # Sends what is still waiting.
 <!-- needs python -->
 ```bash
 habaki capture --out good.jsonl --langfuse --require-traces -- python evals.py
-habaki protect --file good.jsonl --approve
+habaki protect --check-lookup --file good.jsonl --approve
 habaki capture --out new.jsonl --force --langfuse --require-traces -- python evals.py --broken
 ```
 
@@ -124,7 +126,7 @@ Either way, put the runs into one file. With [jq](https://jqlang.org), for downl
 <!-- not run: needs downloads from Langfuse -->
 ```bash
 jq -s . downloads/*.json > good.json
-habaki protect --diagnose --file good.json
+habaki protect --check-lookup --diagnose --file good.json
 ```
 
 For files from the API, use `jq -s 'map(.data[])' downloads/*.json > good.json`.
@@ -160,7 +162,7 @@ Habaki reads a JSON file with a list of traces, either `[...]` or `{"data": [...
 
 <!-- exit 1 -->
 ```bash
-habaki protect --diagnose --file one-run.json
+habaki protect --check-lookup --diagnose --file one-run.json
 ```
 
 <!-- output -->

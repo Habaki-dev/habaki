@@ -42,7 +42,7 @@ function cli(exit: number, command: string, ...args: string[]) {
 describe("synthetic ticket routing with one frozen v2 contract", () => {
   beforeAll(async () => {
     dir = execFileSync(process.execPath, ["examples/evaluation/ticket-routing.mjs"], { encoding: "utf8" }).trim();
-    cli(0, "protect", "--file", file("train.json"), "--holdout", file("holdout.jsonl"),
+    cli(0, "protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("holdout.jsonl"),
       "--selector-tag", "route-required", "--approve", "--out", file("review"));
     contract = await readContractFile(file("review/contract.json"));
   });

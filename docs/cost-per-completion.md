@@ -6,6 +6,8 @@ order: 5
 
 # Cost per completed action
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/cost-per-completion.md).
+
 Habaki divides the estimated model cost of **every run that had to act** by the number of runs that completed the action. Failed runs count towards the cost and not towards the completions, so an agent that skips its work never looks cheaper.
 
 [Compare a new prompt or model](./tutorials/compare-models.md) shows it in use.
@@ -44,7 +46,7 @@ await recorder.writeFile(out, { overwrite: true });
 ```bash
 node runs.mjs before.json 4000
 node runs.mjs after.json 8000
-habaki protect --file before.json --out review --approve
+habaki protect --check-lookup --file before.json --out review --approve
 habaki scan --contract review/contract.json --file before.json --offline --no-config --out before-report.json
 habaki scan --contract review/contract.json --file after.json --offline --no-config --out after-report.json
 ```

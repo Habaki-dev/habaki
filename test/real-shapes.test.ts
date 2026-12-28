@@ -181,7 +181,7 @@ describe("a recording that was cut short", () => {
       tool(n, 1, "find_messages", { query: `new ${n}` }, `Example text ${n}, and then`, marks),
       tool(n, 2, "save_note", save(n)[1], '{"ok":true}'),
     ]) }] }] }));
-    return run("protect", "--file", at("otlp.json"), "--out", at("rule"), "--approve", "--require-outcome", "save_note");
+    return run("protect", "--check-lookup", "--file", at("otlp.json"), "--out", at("rule"), "--approve", "--require-outcome", "save_note");
   };
   it("is named when the spans say so, whatever the length", async () => {
     const { code, out } = await exported({ "example.preview.output.truncated": true, "example.preview.output.original_chars": 4000 }, {}, n => `Job ${n}`);

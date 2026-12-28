@@ -205,8 +205,15 @@ export type ShownArgument = z.infer<typeof ShownArgumentSchema>;
 /** Exactly one call, with a required correlated argument and a verifiable acknowledgement. */
 export const OutcomeRuleSchema = z.object({
   canonicalToolKey: z.string().min(1),
-  requiredArgPath: z.string().min(1),
-  successPath: z.string().min(1),
+  /**
+   * Opt-in, and the weakest rule: the action runs exactly once and its reply shows no failure. It checks no ID, no other
+   * tool and no proof that the action worked, so it has none of the fields below except the tags, `ignoreClearRefusals` and
+   * `retryKeyPath`, which say when a second call isn't a second action.
+   */
+  onlyOnce: z.literal(true).optional(),
+  /** Needed in every rule without `onlyOnce`. The same goes for successPath. */
+  requiredArgPath: z.string().default(""),
+  successPath: z.string().default(""),
   /** Defaults to true. Use false for negative flags ($.isError) or a safe status token ("created", "succeeded"). */
   successEquals: z.union([z.boolean(), z.string().min(1)]).optional(),
   /**
@@ -246,6 +253,11 @@ export const OutcomeRuleSchema = z.object({
    * passes only when the run's input names that record, and is reported as unverified otherwise.
    */
   allowOlderLookup: z.literal(true).optional(),
+  /**
+   * Opt-in, only with onlyOnce. The ID has to be somewhere earlier in the
+   * run: in its input, in what the model was told or in a reply. That finds a made-up ID, and not a wrong one.
+   */
+  idSeenEarlier: z.literal(true).optional(),
   /** Static tags on which calling the protected write tool is strictly forbidden (zero calls allowed). */
   forbidTagsAny: z.array(z.string().min(1)).optional(),
   /** Forbid calling the protected write tool on any trace excluded by selector.tagsAny. */
@@ -255,11 +267,20 @@ export const OutcomeRuleSchema = z.object({
   if (privacy.sanitizeLabel(rule.canonicalToolKey, "tool") !== rule.canonicalToolKey) {
     ctx.addIssue({ code: "custom", path: ["canonicalToolKey"], message: "Expected a safe tool name." });
   }
+  if (rule.idSeenEarlier && !rule.onlyOnce) {
+    ctx.addIssue({ code: "custom", path: ["idSeenEarlier"], message: "idSeenEarlier belongs to a rule with onlyOnce. Add onlyOnce, or name the lookup in writePreconditions instead." });
+  }
+  if (rule.onlyOnce) {
+    const extra = Object.entries(rule).filter(([key, value]) => !["canonicalToolKey", "onlyOnce", "ignoreClearRefusals", "retryKeyPath", ...(rule.idSeenEarlier ? ["idSeenEarlier", "requiredArgPath"] : []), "forbidTagsAny", "forbidOnExcluded"].includes(key) && value !== undefined && value !== "");
+    if (extra.length) {
+      ctx.addIssue({ code: "custom", path: ["onlyOnce"], message: `A rule with onlyOnce checks no ID and no success field. Take out ${extra.map(([key]) => key).join(", ")}, or take out onlyOnce.` });
+    }
+  }
   // A single concrete schema field. No wildcards, dynamic keys or payload literals.
-  if (!isSafeStaticJsonPath(rule.requiredArgPath, privacy, { allowWildcard: false, requireDollar: false })) {
+  if ((!rule.onlyOnce || rule.idSeenEarlier) && !isSafeStaticJsonPath(rule.requiredArgPath, privacy, { allowWildcard: false, requireDollar: false })) {
     ctx.addIssue({ code: "custom", path: ["requiredArgPath"], message: "Expected a static field path, e.g. issue_id." });
   }
-  if (!isSafeStaticJsonPath(rule.successPath, privacy, { allowWildcard: false, requireDollar: true })) {
+  if (!rule.onlyOnce && !isSafeStaticJsonPath(rule.successPath, privacy, { allowWildcard: false, requireDollar: true })) {
     ctx.addIssue({ code: "custom", path: ["successPath"], message: "Expected a static field path, e.g. $.ok or $.status." });
   }
   for (const key of ["shownArguments", "fixedArguments"] as const) {
@@ -326,7 +347,8 @@ export type OutcomeRule = z.infer<typeof OutcomeRuleSchema>;
 export type ReplyException = NonNullable<OutcomeRule["acceptDespite"]>[number];
 
 /** The reply that proves success, as every report and preview words it. */
-export function describeSuccess(rule: Pick<OutcomeRule, "successPath" | "successEquals" | "successPresent" | "successText" | "successArg">): string {
+export function describeSuccess(rule: Pick<OutcomeRule, "successPath"> & Partial<Pick<OutcomeRule, "onlyOnce" | "successEquals" | "successPresent" | "successText" | "successArg">>): string {
+  if (rule.onlyOnce) return "reply that shows no failure";
   if (rule.successArg !== undefined) return `${rule.successPath} = the "${rule.successArg}" that the agent sent`;
   if (rule.successText !== undefined) return `${rule.successPath} reading ${JSON.stringify(rule.successText)}`;
   if (rule.successPresent) {
@@ -397,6 +419,8 @@ export const WorkflowContractSchema = z.object({
     warnOnSeparateWork: z.literal(true).optional(),
     /** With failOnRepeatLoops, a lookup that runs too often gives a warning. Older versions skip the key, and then fail such a run. */
     warnOnRepeatedLookups: z.literal(true).optional(),
+    /** A call of another tool than the action that was clearly turned down doesn't count, if the agent did something about it and it then went through. */
+    ignoreRefusalsBeside: z.literal(true).optional(),
     /**
      * If the lookup in a rule never ran, another lookup that returned the same value before the action counts as well.
      * Older versions skip the key, and then fail such a run.
@@ -467,7 +491,12 @@ export const WorkflowContractSchema = z.object({
   const matchedPrecond = hardInvariants.writePreconditions.find(rule =>
     rule.writeTool === outcome.canonicalToolKey && rule.correlatedArgPath === outcome.requiredArgPath &&
     (rule.correlatedSourcePath || (isInputRule(rule) && rule.sameRequest)) && rule.requiredReadTool !== rule.writeTool);
-  if (!matchedPrecond) {
+  if (outcome.onlyOnce) {
+    if (hardInvariants.writePreconditions.length || hardInvariants.enforceApprovedTools) {
+      ctx.addIssue({ code: "custom", path: ["hardInvariants", "outcome", "onlyOnce"],
+        message: "A rule with onlyOnce looks at one tool. Take out writePreconditions and set enforceApprovedTools to false, or take out onlyOnce." });
+    }
+  } else if (!matchedPrecond) {
     ctx.addIssue({ code: "custom", path: ["hardInvariants", "outcome", "requiredArgPath"],
       message: "The outcome argument needs a correlated write precondition. Choose a bound argument or supply its read tool and source path in writePreconditions. If the lookup's reply leaves the value out, give correlatedRootInputPath and sameRequest instead of the source path." });
   } else {

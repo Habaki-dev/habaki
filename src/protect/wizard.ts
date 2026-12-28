@@ -7,7 +7,7 @@ import type { BehavioralContractFile } from "../ir/contract.js";
 import type { NormalizedTrace } from "../ir/trace.js";
 import { isCountField, readCode } from "../analyze/reply-fields.js";
 import { describeSuccess } from "../ir/contract.js";
-import { describeFlagged, describeStopped, eligible, ReviewError, reviewWorkflow, splitAutoHoldout, type Choices, type SkippedAction } from "./review.js";
+import { describeFlagged, describeStopped, eligible, needsLookupFlag, ReviewError, reviewWorkflow, splitAutoHoldout, type Choices, type SkippedAction } from "./review.js";
 
 export interface WizardIo {
   ask: (question: string) => Promise<string>;
@@ -157,6 +157,18 @@ function summarizeLoadedRuns(traces: NormalizedTrace[]): string {
     parts.push(`${noTools} made no tool calls${sample}`);
   }
   return parts.join(" · ");
+}
+
+/** The plain rule with its extra step, or undefined if these runs don't show one ID that it could check. */
+function learnWithId(train: NormalizedTrace[], held: NormalizedTrace[], config: HabakiConfig, choices: Choices, log: (line: string) => void) {
+  const withId = { ...choices, idSeenEarlier: true };
+  try {
+    const contract = reviewWorkflow(train, held, config, withId, log);
+    return { contract, choices: withId, arg: contract.contracts[0]!.hardInvariants.outcome!.requiredArgPath };
+  } catch (error) {
+    if (error instanceof ReviewError) return undefined;
+    throw error;
+  }
 }
 
 /**
@@ -313,6 +325,20 @@ export async function runGuidedReview(params: {
           continue;
         }
 
+        if (error.onlyOnce) {
+          const accept = await pickFromList(
+            io,
+            `${error.message}\n\nhabaki can still learn the plain rule: ${error.onlyOnce} runs exactly once, and its reply shows no failure.\n` +
+              "It doesn't find a wrong ID, a wrong amount, a lookup that was skipped or another tool that did harm.",
+            [{ label: "Yes, learn the plain rule (without --check-lookup)", value: true }],
+          );
+          if (!accept) return null;
+          const { selectorTags, forbidTags, forbidExcluded, strict, showCaseNames } = choices;
+          choices = { selectorTags, forbidTags, forbidExcluded, strict, showCaseNames, tool: error.onlyOnce, onlyOnce: true };
+          usedWizard = true;
+          continue;
+        }
+
         // Unrecoverable error — let caller display the exact ReviewError message.
         throw error;
       }
@@ -363,6 +389,21 @@ export async function runGuidedReview(params: {
       }
     }
 
+    // The extra step of the plain rule. Enter leaves it out, and the rule still has to be approved.
+    if (choices.onlyOnce && !choices.idSeenEarlier) {
+      const lines: string[] = [];
+      const seen = learnWithId(train, held, params.config, choices, line => lines.push(line));
+      const answer = seen && (await io.ask(
+        `\nAlso fail a run if its "${seen.arg}" is nowhere earlier in the run? That finds an ID that the agent made up,\n` +
+        "but not a wrong one that the run also shows. (--id-seen-earlier) [y/N] > ")).trim().toLowerCase();
+      if (seen && (answer === "y" || answer === "yes")) {
+        choices = seen.choices;
+        contract = seen.contract;
+        previewLines.splice(0, previewLines.length, ...lines);
+        usedWizard = true;
+      }
+    }
+
     for (const line of previewLines) io.print(line);
     if (usedWizard) {
       const flags: string[] = [];
@@ -384,6 +425,8 @@ export async function runGuidedReview(params: {
       if (choices.refusedPath) flags.push(`--refused-path '${choices.refusedPath}'`);
       if (choices.refusedPath && choices.refusedEquals !== undefined && choices.refusedEquals !== true) flags.push(`--refused-equals ${choices.refusedEquals}`);
       if (choices.allowOlderLookup) flags.push("--allow-older-lookup");
+      if (needsLookupFlag(choices)) flags.push("--check-lookup");
+      if (choices.idSeenEarlier) flags.push("--id-seen-earlier");
       if (choices.fixedArgs?.length) flags.push(`--fixed-arg ${choices.fixedArgs.join(",")}`);
       if (choices.showCaseNames) flags.push("--show-case-names");
       for (const { tool, kind } of choices.acceptCalls ?? []) flags.push(`--accept-call ${quoteArg(`${tool}=${kind}`)}`);

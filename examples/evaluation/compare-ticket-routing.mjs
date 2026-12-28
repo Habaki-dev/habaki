@@ -466,7 +466,7 @@ export function runBenchmark() {
   try {
     const reviewDir = join(dir, "review");
     const protectRun = runHabakiCli([
-      "protect", "--offline", "--no-config",
+      "protect", "--check-lookup", "--offline", "--no-config",
       "--selector-tag", "route-required",
       "--file", join(dir, "train.json"),
       "--holdout", join(dir, "holdout.jsonl"),
@@ -610,7 +610,7 @@ export function runBenchmark() {
     // The same draft write against a rule that also guards drafts.
     const guardedDir = join(dir, "review-guarded");
     const guarded = runHabakiCli([
-      "protect", "--offline", "--no-config", "--selector-tag", "route-required", "--forbid-tag", "draft",
+      "protect", "--check-lookup", "--offline", "--no-config", "--selector-tag", "route-required", "--forbid-tag", "draft",
       "--file", join(dir, "train.json"), "--holdout", join(dir, "holdout.jsonl"), "--out", guardedDir, "--approve",
     ]);
     if (guarded.exitCode !== 0) throw new Error(`habaki protect --forbid-tag failed (${guarded.exitCode}): ${guarded.stderr || guarded.stdout}`);
