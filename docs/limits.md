@@ -132,3 +132,11 @@ The [support matrix](support-matrix.md) lists the frameworks and trace formats t
 ## How far it has been tested
 
 Habaki is a pre-release. Its tests use made-up data and small agents built with real frameworks. No team outside the project is on record as having used it on their own agent yet.
+
+`locate --actions` was also tried on public recordings of AI agents from research projects. The customers in them are simulated. Claude, the AI model that helps build Habaki, read the findings. No person has checked them. We changed the rules while we read these runs, so expect worse on yours.
+
+- **It misses most mistakes.** We took 2,532 runs of customer service, sales, travel and finance agents from the DTap benchmark, which says for each run whether the task was done. Some of its tasks contain an attack on the agent. 790 runs failed. The list had 76 runs, and 73 of those had failed.
+- **It finds far less with strong models.** 71 of the 76 are from one weaker model, gpt-oss-120b, which often said that it had done something and hadn't. The three other models failed 304 times, and the list had 2 of those.
+- **It finds almost nothing in customer chats.** It listed 6 of 16,672 chats from tau2-bench, which counts 7,214 of them as failed. It listed none of 1,958 chats from another project. It has never found a real false "it's done" in a chat. We also took the action out of 427 chats on purpose, and an earlier version of these rules found 117.
+- **Some findings are wrong.** In the last test, on 1,003 runs that we hadn't used, 61 of 64 findings were right, 2 were wrong and 1 was unclear. We then changed the rule behind those three, and haven't tested that change on new runs. Early versions were wrong much more often.
+- **A real finding can be harmless,** such as an email sent again after a timeout.

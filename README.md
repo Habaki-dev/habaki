@@ -260,7 +260,7 @@ These come with Habaki. You don't need them for the check above.
 
 - **`drill`** loses the reply of an action on purpose and says whether your agent then does it twice. See it with `habaki drill --demo`, then [try it on your agent](./docs/tutorials/lost-reply.md). It needs a version after 1.0.0-rc.1.
 - **`scan`** reports on coding agent sessions on your computer, from Claude Code, Codex, Cursor and [others](./docs/traces/coding-agents.md). `habaki` on its own scans the last 14 days.
-- **`locate`** finds the session and turn behind an error or a finding.
+- **`locate`** finds the session and turn behind an error or a finding. `locate --actions --file traces.json` lists [runs worth reading](./docs/reference/commands.md#runs-worth-reading-before-you-have-a-rule) in a file you already have, before you have a rule. `--actions` needs a version after 1.0.0-rc.1.
 - **`history`** compares saved snapshots of spend, tokens and tool use.
 - **`schema-audit`** grades MCP, OpenAI or Anthropic tool definitions on size and safety hints.
 - **`share`** makes a result card or badge from a saved check.

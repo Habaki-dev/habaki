@@ -373,7 +373,7 @@ describe("wording", () => {
   it("counts one of something in the singular", () => {
     expect([plural(1, "run"), plural(2, "run"), plural(1204, "run"), plural(2, "policy", "policies")]).toEqual(["1 run", "2 runs", "1,204 runs", "2 policies"]);
     const scan = ["scan", "--file", "one.json", "--no-config"];
-    expect(habaki(scan).out).toContain("This agent run looks clean");
+    expect(habaki(scan).out).toContain("stood out in this agent run. Whether the agent did its job wasn't checked.");
     const out = habaki(scan).out + habaki([...scan, "--verbose"]).out;
     expect(out).not.toMatch(/(?<![\d.,/])1 (?:\w+ )?(?:runs|sessions|calls|traces|steps|tools|cases)\b/);
   });

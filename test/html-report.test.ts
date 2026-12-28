@@ -257,7 +257,9 @@ describe("Single-file interactive HTML X-Ray report (--html & habaki html)", () 
     };
     const cleanBrief = buildExecutiveBrief(cleanReport);
     expect(cleanBrief.statusTone).toBe("ok");
-    expect(cleanBrief.statusLabel).toBe("Healthy Baseline");
+    // Without a rule nobody checked what the agent did.
+    expect(cleanBrief.statusLabel).toBe("Actions not checked");
+    expect(cleanBrief.headline).not.toMatch(/clean|healthy/i);
     expect(cleanBrief.actions[0]?.command).toContain("habaki check");
   });
 

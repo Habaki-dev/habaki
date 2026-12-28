@@ -19,11 +19,12 @@ A rule that finds an ID in a text needs this version, and 1.0.0-rc.1 refuses it.
 - A category that was [in a list only by chance](docs/protect-design.md#a-word-that-is-in-a-list-by-chance) is no longer checked, because a correct new one failed. The preview names it, and `--required-arg` brings the check back. Amounts, dates, codes, people, accounts and places stay checked. Saved rules keep the check until you learn them again.
 - `protect` says so when some of the runs are single tool calls with nothing around them. Before, it only said that some runs never called a tool. [What to do with a run in pieces](docs/troubleshooting.md#a-run-is-stored-in-pieces).
 - If only some replies were cut short, `protect` now says that too before it calls the runs different.
+- `scan` said that runs "look clean" when no slow, failing or risky call stood out, even if the agent had skipped its job. It now says that nobody checked whether the agent did its job. The label "Healthy Baseline" is "Actions not checked" unless you scan with a rule.
 
 ### New
 
 - `drill` loses the reply of an action on purpose and says whether your agent then does it twice. It works for agents in TypeScript, JavaScript and Python, with pretend tools. Start with `habaki drill --demo`, or read [the tutorial](docs/tutorials/lost-reply.md).
-
+- `habaki locate --actions --file traces.json` lists [runs worth reading](docs/reference/commands.md#runs-worth-reading-before-you-have-a-rule) before you have a rule: the agent said it did something and no call did it, it made the same call twice, or it used an ID that the run never showed. These are leads, and an empty list is no pass. It [misses most mistakes](docs/limits.md#how-far-it-has-been-tested).
 - `protect` can use an ID that a lookup returns [inside a text](docs/protect-design.md#when-the-id-is-inside-a-text), such as one line for each message. Any ID in that text passes, and the preview says so.
 - Habaki reads [files from Arize Phoenix](docs/traces/openinference.md#runs-from-arize-phoenix): its REST API, Python client, `px` command and download button. The guide shows how to save one agent's runs and how to tag runs that are already recorded.
 - Habaki reads `preview.input.truncated` and `preview.output.truncated` on OpenTelemetry spans, also with a prefix.
