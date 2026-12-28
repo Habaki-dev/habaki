@@ -92,6 +92,7 @@ import { runMcpStdioServer } from "./mcp/server.js";
 import { handleProtect } from "./protect/command.js";
 import { runShowcase } from "./protect/showcase.js";
 import { CAPTURE_HELP, handleCapture } from "./capture/command.js";
+import { DRILL_HELP, handleDrill } from "./drill/command.js";
 import { SHARE_HELP, handleShare } from "./emit/share-command.js";
 import {
   badgeMarkdownSnippet,
@@ -124,6 +125,7 @@ Protect, check, diff
   check          Check new traces against a contract (add --baseline for a single-command gate)
   diff           Compare two scan reports for completion, cost, or safety regressions
   rebaseline     Refresh baseline.json after verifying candidate traces pass the contract
+  drill          Lose an action's reply on purpose and see whether the agent does it twice
   capture        Capture OTLP traces offline via a loopback receiver while running a command
 
 Scan & Configure
@@ -532,6 +534,7 @@ Check local coding-agent sessions instead of a file:
   --gemini-cli | --opencode | --cursor | --sessions-dir <path>
   --since <window> | --limit <n> | --match <substr> | --session-id <ids>
 `,
+  drill: DRILL_HELP,
   capture: CAPTURE_HELP,
   share: SHARE_HELP,
   rebaseline: `habaki rebaseline: Safely refresh baseline.json after verifying candidate traces pass
@@ -956,6 +959,9 @@ export async function runCli(argv: string[]): Promise<number> {
     }
     if (command === "capture") {
       return await handleCapture(rest);
+    }
+    if (command === "drill") {
+      return await handleDrill(rest);
     }
     if (command === "share") {
       return await handleShare(rest);

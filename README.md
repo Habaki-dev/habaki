@@ -258,6 +258,7 @@ There is no account, no server and no telemetry. `showcase`, `protect` and `chec
 
 These come with Habaki. You don't need them for the check above.
 
+- **`drill`** loses the reply of an action on purpose and says whether your agent then does it twice. See it with `habaki drill --demo`, then [try it on your agent](./docs/tutorials/lost-reply.md). It needs a version after 1.0.0-rc.1.
 - **`scan`** reports on coding agent sessions on your computer, from Claude Code, Codex, Cursor and [others](./docs/traces/coding-agents.md). `habaki` on its own scans the last 14 days.
 - **`locate`** finds the session and turn behind an error or a finding.
 - **`history`** compares saved snapshots of spend, tokens and tool use.

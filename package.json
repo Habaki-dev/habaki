@@ -57,6 +57,7 @@
   },
   "files": [
     "dist",
+    "python/habaki_drill.py",
     "examples/demo-traces.json",
     "examples/demo-mcp-catalog.json",
     "examples/evaluation/ticket-routing.mjs",

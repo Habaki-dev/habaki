@@ -21,6 +21,11 @@ export type {
   TraceRecorderOptions,
 } from "./sdk/recorder.js";
 
+// Lose the reply of an action on purpose, and check what the agent does next.
+export { drill, HabakiDrillError, pretend } from "./drill/run.js";
+export type { DrillArgs, DrillOptions, DrillTools, PretendTool } from "./drill/run.js";
+export type { DrillCaseResult, DrillFault, DrillResult, DrillStatus } from "./drill/judge.js";
+
 // Learn a contract in memory from known-good runs.
 export { ReviewError, reviewWorkflow } from "./protect/review.js";
 export type { Choices as ReviewChoices, ReviewCode, ReviewTraceInput } from "./protect/review.js";
