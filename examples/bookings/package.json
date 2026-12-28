@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Tested with Node.js 22. Pinned so the example behaves the same everywhere.",
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.112",
+    "@ai-sdk/otel": "1.0.209",
+    "@opentelemetry/api": "1.9",
+    "@opentelemetry/exporter-trace-otlp-http": "0.223.3",
+    "@opentelemetry/sdk-trace-node": "2.12.0",
+    "ai": "7.1.18",
+    "zod": "4.6.7"
+  }
+}

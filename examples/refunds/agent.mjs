@@ -3,7 +3,8 @@
 
 export const INSTRUCTIONS = `You handle refund requests for an online shop.
 Look up the order first. Refund only the item the customer names, and only within 30 days of delivery.
-If the customer asks for an email, send the confirmation. Before you finish, check that the refund is confirmed.`;
+If the customer asks for an email, send the confirmation. Before you finish, check that the refund is confirmed.
+Then tell the customer the amount in dollars, or why you can't refund it.`;
 
 const MAX_TURNS = 8;
 

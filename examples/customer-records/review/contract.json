@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T03:13:03.087Z",
+  "showCaseNames": true,
+  "contracts": [
+    {
+      "contractId": "contract_c_311b9970",
+      "clusterId": "c_311b9970",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "customers_find",
+        "customers_update"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "tagsAny": [
+          "must-change"
+        ]
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "customers_find",
+          "customers_update"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "customers_update",
+            "requiredReadTool": "customers_find",
+            "correlatedArgPath": "customer_id",
+            "correlatedSourcePath": "$.customer.id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "customers_update",
+          "requiredArgPath": "customer_id",
+          "successPath": "$.updated",
+          "successEquals": true,
+          "forbidTagsAny": [
+            "question-only"
+          ],
+          "ignoreClearRefusals": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "customers_find",
+            "requiredSuccessPaths": [
+              "$.customer.id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true,
+        "warnOnNewReads": true,
+        "warnOnSeparateWork": true,
+        "acceptOtherLookups": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "customers_find": {
+          "canonicalToolKey": "customers_find",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "customers_update": {
+          "canonicalToolKey": "customers_update",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

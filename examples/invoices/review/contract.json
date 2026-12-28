@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 3,
+  "generatedAt": "2026-12-28T03:13:26.913Z",
+  "showCaseNames": true,
+  "contracts": [
+    {
+      "contractId": "contract_c_3abcfbdb",
+      "clusterId": "c_3abcfbdb",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "jobs_get",
+        "invoices_create",
+        "invoices_send"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "tagsAny": [
+          "must-send"
+        ]
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "invoices_create",
+          "invoices_send",
+          "jobs_get"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "invoices_create",
+            "requiredReadTool": "jobs_get",
+            "correlatedArgPath": "amount_cents",
+            "correlatedSourcePath": "$.job.amount_cents"
+          },
+          {
+            "writeTool": "invoices_create",
+            "requiredReadTool": "jobs_get",
+            "correlatedArgPath": "customer_id",
+            "correlatedSourcePath": "$.job.customer_id"
+          },
+          {
+            "writeTool": "invoices_create",
+            "requiredReadTool": "jobs_get",
+            "correlatedArgPath": "job_id",
+            "correlatedSourcePath": "$.job.id"
+          },
+          {
+            "writeTool": "invoices_send",
+            "requiredReadTool": "invoices_create",
+            "correlatedArgPath": "invoice_id",
+            "correlatedSourcePath": "$.invoice.id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "invoices_send",
+          "requiredArgPath": "invoice_id",
+          "successPath": "$.sent",
+          "successEquals": true,
+          "forbidTagsAny": [
+            "not-finished"
+          ],
+          "ignoreClearRefusals": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "invoices_create",
+            "requiredSuccessPaths": [
+              "$.invoice.id"
+            ],
+            "emptyArrayTolerant": true
+          },
+          {
+            "canonicalToolKey": "jobs_get",
+            "requiredSuccessPaths": [
+              "$.job.amount_cents",
+              "$.job.customer_id",
+              "$.job.id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true,
+        "preparingSteps": [
+          {
+            "tool": "invoices_create",
+            "resultPath": "$.invoice.id",
+            "inputArguments": [],
+            "once": true
+          }
+        ],
+        "stepReplies": [
+          {
+            "tool": "invoices_create",
+            "fields": []
+          }
+        ],
+        "warnOnNewReads": true,
+        "warnOnSeparateWork": true,
+        "acceptOtherLookups": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "jobs_get": {
+          "canonicalToolKey": "jobs_get",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "invoices_create": {
+          "canonicalToolKey": "invoices_create",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "invoices_send": {
+          "canonicalToolKey": "invoices_send",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

@@ -262,7 +262,7 @@ There is no account, no server and no telemetry. `showcase`, `protect` and `chec
 | You want to | Read |
 | --- | --- |
 | Learn it step by step | [Quickstart](./docs/quickstart.md) and [tutorials](./docs/tutorials/README.md) |
-| See three small agents with a hidden bug | [Examples](./examples/README.md) |
+| See six small agents with a hidden bug, and what a real model got wrong in three of them | [Examples](./examples/README.md) |
 | Compare what each completed action costs | [Cost per completion](./docs/cost-per-completion.md) |
 | Look up a command, setting, result or function | [Reference](./docs/reference/README.md) |
 | Understand an error | [Troubleshooting](./docs/troubleshooting.md) |
