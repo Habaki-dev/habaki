@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { drill, HabakiDrillError, pretend, type DrillOptions, type DrillTools } from "../src/index.js";
 import { DrillFileSchema, FAULTS, formatDrill, judgeDrill } from "../src/drill/judge.js";
 import { recordDrill } from "../src/drill/run.js";
+import { createMcpHttpClient } from "../src/index.js";
 
 // Invented agents and data. Every row runs in TypeScript and in Python, and both have to get the same result.
 const python = process.platform === "win32" ? "python" : "python3";
@@ -22,11 +23,13 @@ let dir: string;
 let server: http.Server;
 let url: string;
 let hits = 0;
+let connections = 0;
 
 beforeAll(async () => {
   dir = mkdtempSync(path.join(os.tmpdir(), "habaki-drill-"));
   // Stands in for a real payment service. Nothing in this file may ever reach it.
   server = http.createServer((_request, response) => { hits += 1; response.end("{}"); });
+  server.on("connection", () => { connections += 1; });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/refunds`;
 });
@@ -352,6 +355,128 @@ describe("starting the agent again", () => {
   });
 });
 
+const mcpTools = ["refunds_create", "orders_lookup", "ask_person", "claim_job", "refund_history"].map(name => ({ name, description: `About ${name}`, inputSchema: { type: "object" } }));
+/** The same agent, with an MCP client in place of the tools. */
+const viaMcp = (agent: Agent) => async (_tools: DrillTools, url: string) => {
+  const client = createMcpHttpClient({ serverName: "shop", url });
+  expect(await client.listTools()).toEqual(mcpTools);
+  return agent(Object.fromEntries(mcpTools.map(({ name }) => [name, args => client.callTool(name, args ?? {})])));
+};
+/** These cover each kind of fault and each kind of tool. */
+const OVER_MCP = ["tries again", "looks first", "waits while it runs", "asks a person", "same key", "key with other values", "leaves out the ID", "raises",
+  "real service", "key from the job", "looks each time", "claims the job", "saved as done too early", "real service after a crash", "real service in the second start"];
+
+describe("over MCP", () => {
+  const post = (url: string, body: unknown, headers = {}) => fetch(url, { method: "POST", body: JSON.stringify(body), headers });
+  const call = (name: string, args = {}) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
+  const overMcp = (agent: Agent, extra: Partial<DrillOptions> = {}) => ({ ...options(agent, extra), agent: viaMcp(agent), mcp: mcpTools });
+
+  it.each(TABLE.filter(([name]) => OVER_MCP.includes(name)))("%s", async (_name, agent, extra, statuses, done) => {
+    const starts = Object.fromEntries((["restart", "startTwice"] as const).filter(key => typeof extra[key] === "function").map(key => [key, viaMcp(extra[key] as Agent)]));
+    const { cases } = judgeDrill((await recordDrill({ ...overMcp(agent, extra), ...starts })).record);
+    expect(cases.map(c => c.status)).toEqual(statuses);
+    expect(cases.map(c => c.done)).toEqual(done);
+    expect(hits).toBe(0);
+  });
+
+  it("stops the agent from using another server on this computer, and is gone afterwards", async () => {
+    let used = "";
+    connections = 0;
+    const agent = async (_tools: DrillTools, mcpUrl: string) => {
+      used = mcpUrl;
+      await post(url, call("refunds_create")).catch(() => {});
+      await post(mcpUrl, call("refunds_create", { charge_id: "ch_1" }));
+    };
+    const message = await drill({ ...overMcp(sameKey), agent }).catch(e => e.message);
+    expect(message).toContain('tried to reach "127.0.0.1"');
+    expect(connections).toBe(0);
+    await expect(fetch(used)).rejects.toThrow();
+  });
+
+  it("stops a local socket, also when it is used with the address of the pretend server", async () => {
+    const file = path.join(dir, "real.sock");
+    let reached = 0;
+    const real = http.createServer((_request, response) => { reached += 1; response.end("{}"); });
+    await new Promise<void>(resolve => real.listen(file, resolve));
+    const agent = async (_tools: DrillTools, mcpUrl: string) => {
+      await post(mcpUrl, call("refunds_create", { charge_id: "ch_1" }));
+      await new Promise(resolve => http.request(mcpUrl, { method: "POST", socketPath: file }, r => resolve(r.resume())).on("error", resolve).end("{}"));
+    };
+    const message = await drill({ ...overMcp(sameKey), agent }).catch(e => e.message);
+    real.close();
+    expect(message).toContain('tried to reach "a local socket"');
+    expect(reached).toBe(0);
+  });
+
+  it("leaves out the shape of a reply, because clients refuse a reply that doesn't fit it", async () => {
+    let listed: any;
+    const agent = async (_tools: DrillTools, mcpUrl: string) => {
+      listed = await (await post(mcpUrl, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json();
+    };
+    await recordDrill({ ...overMcp(sameKey), agent, mcp: mcpTools.map(tool => ({ ...tool, outputSchema: { type: "object", required: ["id"] } })) });
+    expect(listed.result.tools).toEqual(mcpTools);
+  });
+
+  it("answers only at the address that the agent was given", async () => {
+    const seen: number[] = [];
+    const agent = async (_tools: DrillTools, mcpUrl: string) => {
+      const { port, origin } = new URL(mcpUrl);
+      seen.push((await post(`${origin}/mcp`, call("refunds_create"))).status, (await fetch(mcpUrl)).status);
+      // What a web page that points its own name at this computer would send.
+      seen.push(await new Promise<number>(resolve => http.request(mcpUrl, { method: "POST", headers: { host: `evil.example:${port}` } }, r => resolve(r.resume().statusCode!)).end("{}")));
+      seen.push((await fetch(mcpUrl, { method: "POST", body: "{" })).status);
+    };
+    const { record } = await recordDrill({ ...overMcp(sameKey), agent });
+    expect(seen.slice(0, 4)).toEqual([404, 405, 404, 400]);
+    expect(record.runs[0]!.calls).toEqual([]);
+  });
+
+  it("can't tell when the agent uses a tool that has no reply", async () => {
+    const error = await drill(overMcp(async tools => { await tools.refund_history!({}).catch(() => {}); await sameKey(tools); }, keyed)).catch(e => e.message);
+    expect(error).toContain('The agent called "refund_history", and drill has no reply for it.');
+    expect(error).toContain('Fix: Add "refund_history" to tools');
+  });
+
+  it("counts a call that the agent didn't wait for", async () => {
+    await expect(drill(overMcp(async tools => { refund(tools).catch(() => refund(tools)); }))).rejects.toThrow("done twice");
+  });
+
+  it("sends a recorded MCP reply as it is, and can lose a reply the way the server itself reports it", async () => {
+    const seen: any[] = [];
+    const lost = { content: [{ type: "text", text: "Upstream timed out" }], isError: true };
+    const agent = async (_tools: DrillTools, mcpUrl: string) => {
+      const answer: any = await (await post(mcpUrl, call("refunds_create", { charge_id: "ch_1" }))).json();
+      seen.push(answer.result);
+      if (answer.result.isError) await post(mcpUrl, call("refunds_create", { charge_id: "ch_1" }));
+    };
+    const reply = { content: [{ type: "text", text: "Refunded" }] };
+    await expect(drill({ ...overMcp(sameKey), agent, reply, lostReply: lost })).rejects.toThrow("done twice");
+    expect(seen.slice(0, 2)).toEqual([reply, lost]);
+  });
+
+  it("refuses a list that doesn't fit, before the agent starts", async () => {
+    const refusal = (extra: Partial<DrillOptions>) => drill({ ...overMcp(async () => { throw new Error("started"); }), ...extra }).then(() => "ran", e => e.message as string);
+    for (const mcp of [[], {} as never, [{ name: "refunds_create" }], { tools: [] }]) expect(await refusal({ mcp })).toContain("mcp has to be a saved MCP tools/list reply");
+    expect(await refusal({ mcp: path.join(dir, "none.json") })).toContain("none.json");
+    expect(await refusal({ action: "refund" })).toContain("refund isn't in the list of MCP tools");
+    expect(await refusal({ tools: { order_lookup: {} } })).toContain("order_lookup isn't in the list of MCP tools");
+  });
+
+  it("reads the list that schema-audit saved", async () => {
+    const file = path.join(dir, "tools.json");
+    const audit = (...args: string[]) => spawnSync(process.execPath, [cli, "schema-audit", ...args], { encoding: "utf8", env: { ...process.env, HOME: dir } });
+    const saved = audit("--mcp-cmd", `"${process.execPath}" "${cli}" mcp`, "--save-tools", file);
+    expect(saved.stderr).toMatch(/Saved the list of \d+ tools to/);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    const { cases } = judgeDrill((await recordDrill({
+      agent: async (_tools, mcpUrl) => { await createMcpHttpClient({ serverName: "habaki", url: mcpUrl }).callTool("habaki_scan", { source: "local" }); },
+      mcp: file, action: "habaki_scan", reply: "ok",
+    })).record);
+    expect(cases[0]).toMatchObject({ status: P, done: 1 });
+    expect(audit("--catalog", file, "--save-tools", file).stderr).toContain("--save-tools needs");
+  });
+});
+
 describe("never runs a real tool by accident", () => {
   const real = async () => fetch(url, { method: "POST" });
 
@@ -474,18 +599,64 @@ describe.skipIf(!hasPython)("in Python", () => {
     return target;
   };
 
+  it("gives the same results over MCP", async () => {
+    const out = path.join(dir, "mcp.json");
+    await run(["test/support/drill_agents.py", out, url, JSON.stringify(OVER_MCP)]);
+    const { drills } = DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8")));
+    const got = drills.map(d => [d.name, judgeDrill(d).cases.map(c => c.status), judgeDrill(d).cases.map(c => c.done)]);
+    expect(got).toEqual(OVER_MCP.map(wanted => { const [name, , , statuses, done] = TABLE.find(row => row[0] === wanted)!; return [name, statuses, done]; }));
+    expect(hits).toBe(0);
+  });
+
+  it("stops an agent that never ends, a missing reply and another server over MCP", async () => {
+    const out = path.join(dir, "mcp-stops.json");
+    connections = 0;
+    await run([script("mcp_stops.py", `
+import json, urllib.request
+def post(url, name):
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": {"id": "1"}}}
+    return json.load(urllib.request.urlopen(url, json.dumps(body).encode(), timeout=5))
+def forever(tools, url):
+    while True:
+        try: post(url, "pay")
+        except OSError: return
+def unknown(tools, url): post(url, "history"); post(url, "pay")
+def elsewhere(tools, url):
+    try: post(${JSON.stringify(url)}, "pay")
+    except Exception: pass
+    post(url, "pay")
+mcp = {"tools": [{"name": name, "inputSchema": {}} for name in ("pay", "history")]}
+for agent in (forever, unknown, elsewhere):
+    drill(agent, action="pay", id="id", reply=1, mcp=mcp, out=${JSON.stringify(out)})
+try: drill(unknown, action="refund", reply=1, mcp=mcp, out=${JSON.stringify(out)})
+except ValueError as error: assert "refund isn't in the list" in str(error) or print(error)`)]);
+    const { drills } = DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8")));
+    expect(drills[0]!.runs.map(r => r.ended)).toEqual(["stopped", "stopped", "stopped", "stopped"]);
+    expect(judgeDrill(drills[1]!).cases[0]!.detail).toContain('called "history"');
+    expect(drills[2]!.runs.map(r => r.blocked)).toEqual(Array(4).fill(["127.0.0.1"]));
+    expect(connections).toBe(0);
+  });
+
   it("keeps this computer blocked after the agent has asked for its own address", async () => {
     const out = path.join(dir, "own-address.json");
+    connections = 0;
     await run([script("own_address.py", `
-import socket
-def own_address(tools):
+import json, socket, urllib.request
+def own_address(tools, url):
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "pay", "arguments": {}}}
+    urllib.request.urlopen(url, json.dumps(body).encode(), timeout=5).read()
     socket.getaddrinfo(None, 80)
-    try: socket.create_connection(("127.0.0.1", ${new URL(url).port}))
-    except PermissionError: pass
-    tools["pay"]()
-drill(own_address, action="pay", reply=1, out=${JSON.stringify(out)})`)]);
+    socket.getaddrinfo("127.0.0.1", 80)
+    for host in ("127.0.0.1", b"localhost"):
+        try: socket.create_connection((host, ${new URL(url).port}))
+        except PermissionError: pass
+mcp = [{"name": "pay", "inputSchema": {}, "outputSchema": {}}]
+drill(own_address, action="pay", reply=1, mcp=mcp, out=${JSON.stringify(out)})
+from habaki_drill import _tool_list
+assert _tool_list(mcp) == [{"name": "pay", "inputSchema": {}}]`)]);
     const { drills } = DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8")));
-    expect(drills[0]!.runs.map(r => r.blocked)).toEqual(Array(4).fill(["127.0.0.1"]));
+    expect(drills[0]!.runs.map(r => r.blocked)).toEqual(Array(4).fill(["127.0.0.1", "localhost"]));
+    expect(connections).toBe(0);
   });
 
   it("doesn't leave an old pass behind when the script crashes", async () => {
@@ -719,7 +890,7 @@ describe("habaki drill", () => {
     }
     // Recordings from before these runs existed.
     const { restart: _restart, startTwice: _startTwice, ...older } = record;
-    const olderRuns = record.runs.map(({ survived: _survived, calls, ...run }) => ({ ...run, calls: calls.map(({ start: _start, told: _told, ...call }) => call) }));
+    const olderRuns = record.runs.map(({ survived: _survived, missing: _missing, calls, ...run }) => ({ ...run, calls: calls.map(({ start: _start, told: _told, ...call }) => call) }));
     expect(recording(JSON.stringify({ schema: "habaki-drill/1", drills: [{ ...older, runs: olderRuns }] })).status).toBe(0);
     // A run in which nothing was lost must not count as a test of losing something.
     const kept = record.runs.map(run => ({ ...run, calls: run.calls.map(call => ({ ...call, lost: false })) }));

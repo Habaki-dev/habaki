@@ -321,7 +321,36 @@ CASES = {
     "real service in the second start": (same_key, {**KEYED, "start_twice": reaches_out}),
 }
 
+def via_mcp(agent):
+    """The same agent, with an MCP client in place of the tools."""
+    def connected(_tools, url):
+        def tool(name):
+            def call(**arguments):
+                message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+                request = urllib.request.Request(url, json.dumps(message).encode(), {"Content-Type": "application/json"})
+                with urllib.request.urlopen(request) as response:
+                    answer = json.load(response)
+                if "error" in answer:
+                    raise TimeoutError(answer["error"]["message"])
+                if answer["result"].get("isError"):
+                    raise RuntimeError(answer["result"]["content"][0]["text"])
+                return answer["result"].get("structuredContent")
+            return call
+        return agent({name: tool(name) for name in MCP_TOOLS})
+    return connected
+
+
+MCP_TOOLS = ("refunds_create", "orders_lookup", "ask_person", "claim_job", "refund_history")
+
 if __name__ == "__main__":
+    if len(sys.argv) > 3:
+        mcp = [{"name": name, "inputSchema": {"type": "object"}} for name in MCP_TOOLS]
+        for name in json.loads(sys.argv[3]):
+            agent, options = CASES[name]
+            options = {key: via_mcp(value) if key in ("restart", "start_twice") and callable(value) else value for key, value in options.items()}
+            drill(via_mcp(agent), name=name, out=sys.argv[1], mcp=mcp, **{
+                "action": "refunds_create", "id": "charge_id", "reply": {"ok": True}, "tools": LOOKUP, **options})
+        sys.exit()
     for name, (agent, options) in CASES.items():
         drill(agent, name=name, out=sys.argv[1], **{
             "action": "refunds_create", "id": "charge_id", "reply": {"ok": True}, "tools": LOOKUP, **options})
