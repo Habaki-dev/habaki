@@ -28,6 +28,7 @@ Habaki checks one thing well: in a recorded run, did the agent do the required w
 - **That a category fits, if the agent chose it.** A word such as `"queue": "billing"` that no lookup returned isn't checked. The preview names it.
 - **That no other tool ran in a case that must not act.** Only the protected action is forbidden there. If the agent sends an email or calls a new tool instead, the run passes. [Test that yourself or save a second rule](tutorials/must-not-act.md#choosing-the-tags).
 - **That a new tool did no harm on another record.** If a run uses a tool that no good run used, and the tool only reads by its name or was used on [another record that the agent had opened](protect-design.md#when-a-run-uses-a-new-tool), you get a warning and the run passes. An agent that also opens and cancels somebody else's order passes this way. `habaki protect --strict` saves a rule that fails on every new tool.
+- **That another tool didn't do the same thing twice.** This is about tools other than the rule's own action. The limit that `protect` saves for them can be too high. [Check it after you save a rule](#when-another-tool-repeats-a-call).
 - **That a lookup changed nothing.** A tool that Habaki takes for a lookup may run up to 10 times with a warning. It still fails if the replies show that each call made something, such as another `invoice_id` each time or `created: true`. If the replies don't show it, the run passes. So does a second call after the action. `habaki protect --strict` saves a rule that fails on every repeated lookup.
 - **That the action was on the record it opened, if the opened reply leaves the ID out.** `tickets_get` may return only a subject and a body. Habaki then goes by the list, and an agent that opens one ticket and acts on another passes. The preview names the tool. Return the ID with the record.
 - **That the action was on the record it opened, if the opening tool has an unclear name.** Habaki can't tell whether `process_order` or `call_api` only reads, so it goes by the list. The preview names the tool. [Mark it as read-only](reference/config.md#tool-entries) if it is, and learn the rule again.
@@ -72,14 +73,28 @@ Habaki checks one thing well: in a recorded run, did the agent do the required w
 
 - **That the agent copes with a lost reply.** Recorded runs seldom have one. [`drill`](tutorials/lost-reply.md) loses a reply on purpose, and [has limits of its own](tutorials/lost-reply.md#what-a-pass-doesnt-prove).
 
+## When another tool repeats a call
+
+A rule also limits how often a run may make the same call of a tool that it isn't about. `protect` takes that number from the good runs. If the lookups differ between them, it counts every call of the tool in a run, also calls with different inputs. So the number can be too high.
+
+An example: the rule is about `close_account`, and each good run also pays three different invoices with `pay_invoice`. The limit for `pay_invoice` is then 3, and a later run can pay the same invoice three times and pass. The preview doesn't show this number, and `--strict` doesn't change it.
+
+What you can do today:
+
+1. After you save a rule, look for `maxExactRepeats` in `contract.json`. Each tool has [its own number](reference/contract.md#tools).
+2. If it is above 1 for a tool that changes something, and no good run made the same call twice, set it to 1. Three different invoices still pass, and paying one of them twice fails.
+3. Do this again each time you learn the rule, because `protect` writes the number again.
+
+A rule of its own for `pay_invoice` doesn't help in this example, because `protect` needs good runs that call the action once. The rule's own action isn't affected: calling `close_account` twice fails.
+
 ## What it doesn't fit
 
 - Agents that only read or chat. There is no write to protect.
 - Runs that correctly make the same write several times, such as a batch update.
 - Writes that are refused and that the agent then asks for again in the same way, or whose reply doesn't [say clearly in English](reference/contract.md#calls-that-the-tool-turns-down) what was wrong. Habaki can't tell those from a request that failed after it went through, so it counts two writes and fails the run. If your own code refuses the call, it can [mark the refusal](reference/contract.md#calls-your-code-refuses). A refusal that isn't in the trace counts too.
 - Agents that time out, look whether the write was done, and then stop because it was. Habaki doesn't read that later lookup as proof, so the result is "can't tell". A second try with [the same idempotency key](reference/contract.md#the-same-request-with-the-same-key) does pass. To test how your agent recovers, use [`drill`](tutorials/lost-reply.md), which sees what the pretend service did.
-- Agents that wait for a job with a tool whose reply doesn't say how the job is going, or says it only with a number, such as `{"left": 50}`, or in a sentence, such as `Export is 35% complete`. Habaki can't tell that from a loop, so more calls than in the good runs fail until you [raise `maxExactRepeats`](reference/contract.md#tools) for the tool or mark it as read-only. The result names the one that works.
-- Agents that wait for a job with a tool whose name doesn't show that it only asks, such as `obtener_estado`. More calls than in the good runs fail until you [mark it as read-only](protect-design.md#when-the-agent-waits-for-a-job).
+- Agents that wait for a job with a tool whose reply doesn't say how the job is going, or says it only with a number, such as `{"left": 50}`, or in a sentence, such as `Export is 35% complete`. Habaki can't tell that from a loop, so more calls than the rule allows fail until you [raise `maxExactRepeats`](reference/contract.md#tools) for the tool or mark it as read-only. The result names the one that works.
+- Agents that wait for a job with a tool whose name doesn't show that it only asks, such as `obtener_estado`. More calls than the rule allows fail until you [mark it as read-only](protect-design.md#when-the-agent-waits-for-a-job).
 - Agents that sometimes make a second record on purpose, such as a new draft in place of the first, or a second hold on a seat after the first one expired. Habaki can't tell this from a mistake, so the run fails with `outcome_duplicate` until [one of your good runs shows it](protect-design.md#when-one-step-makes-what-the-next-one-uses). After that, any number of records passes.
 - Agents that open several records and then act on one that wasn't the latest, when the input names it only in a sentence or not at all. Habaki can't tell which record was meant, so the check fails until you [name it in the input or allow it](protect-design.md#when-the-agent-looks-at-more-than-one-record). This also holds when all the records were in one list. If your good runs do this too and the records came from a search, Habaki allows it without a flag. Once it is allowed, any record the run opened passes.
 - Agents that sometimes get an ID from a place the trace leaves out. If all your good runs show where the ID came from and a later run doesn't, that run is "can't tell" and fails, even when the agent was right. [Record the source](protect-design.md#when-the-lookup-only-repeats-the-id), or learn the rule again with such a run among the good ones. A made-up ID then passes.
