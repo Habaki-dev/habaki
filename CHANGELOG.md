@@ -2,13 +2,21 @@
 
 ## 1.0.0-rc.2, 28 December 2026
 
-This version can test what your agent does when a reply gets lost, needs shorter commands, and lets more kinds of correct runs pass. In our test on new recordings that last part made little difference to most agents, so try it on your own runs.
+This version can test what your agent does when a reply gets lost, needs shorter commands, and lets more kinds of correct runs pass. In our test on new recordings that last part made little difference to most agents, so try it on your own runs. It also closes three security problems.
 
 **Coming from 1.0.0-rc.1?** Follow [the six steps](docs/upgrading.md#upgrade-from-100-rc1). In short:
 
 - Update Habaki everywhere, also in CI, before you save a rule again. 1.0.0-rc.1 refuses rules from this version. A rule saved with `--strict` still loads there, but it can't tell if it finds an ID in a text, and the new `ci.sh` needs the new version in any case.
 - Your old rules still load, and most results stay the same. In a few cases the rules are stricter: an error 7 to 12 levels deep in a reply, or an internal address or a `dry_run` that deep in the arguments. A reply that starts with a label in brackets can now pass or fail. [The upgrade guide](docs/upgrading.md#what-gives-another-result) lists what changed.
 - Learn your rules again if you want the changes below in what passes. A new rule also misses some mistakes that the old one stopped. Each change says which, and `--strict` keeps the old behavior.
+
+### Security
+
+These three problems are in 1.0.0-rc.1, so please update. We found them ourselves, and we don't know of anyone who used them.
+
+- **A trace file could keep `check`, `scan` and `protect` busy for minutes.** A file with 20,000 spans nested in each other took between 33 and 103 seconds to read in our tests, so a CI job could time out. It now takes under a second.
+- **Text from a changed rule, or from the name of a review folder, could act as more than text.** In the pull request comment it could show as HTML, a link or a mention. In a GitHub Actions log it could run a [workflow command](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands), such as one that adds a false error. Someone needed write access to the rule or the folder. Such text now shows as plain text or code everywhere, and `check` refuses a rule with a line break or another control character in it. `protect` never writes one.
+- **Behind a proxy, `capture` could send your traces to that proxy.** If `HTTP_PROXY` was set and `NO_PROXY` didn't name `127.0.0.1`, some programs, mainly Python ones, sent their traces there instead of to Habaki, unencrypted and with prompts and tool data. Whoever runs or watches the proxy could read them. A sign of it is the message "No traces arrived". `capture` now adds `127.0.0.1` to `NO_PROXY` for your program. If you can't update yet, set `NO_PROXY=127.0.0.1` and `no_proxy=127.0.0.1` yourself.
 
 ### New
 
@@ -34,10 +42,7 @@ This version can test what your agent does when a reply gets lost, needs shorter
 - **The same request sent again with the same idempotency key is one call.** Before, `check` failed an agent that tried again after a timeout, also with the same key. `protect` now saves the name of the key if it finds one, and the preview says so. Another key, a key in only one of the calls, another argument, or a second call after the action had worked still fails. What you lose: if the service ignores the key, Habaki doesn't notice the second write. `protect --strict` leaves this out. A rule saved with 1.0.0-rc.1 counts every call until you learn it again or add [`retryKeyPath`](docs/reference/contract.md#the-same-request-with-the-same-key).
 - **`protect` uses a status that the action changed.** If the lookup returned `delivered` and every good run ends with `exchange requested` for the same record, that word proves success, and `protect` no longer asks you to choose. Later runs have to end with the same word.
 - **`protect` learns from good runs in which a call failed.** Before, one failed lookup could stop it. It now leaves out failed lookups and calls that a tool clearly turned down, and then tests the rule on the runs as they were. A call that may have done something still stops it, and so does `--strict`. [Which calls are left out](docs/protect-design.md#when-a-good-run-has-a-call-that-failed).
-- Traces with thousands of nested spans are read much faster, and so are long runs in `locate --actions`.
-- `check` refuses a rule with a line break or another control character in it. `protect` never writes one.
-- Names from a rule, a baseline, a drill recording or a review folder always show as plain text in results, logs and pull request comments.
-- `capture` adds `127.0.0.1` to `NO_PROXY` for your program when `HTTP_PROXY` or `ALL_PROXY` is set, so that its traces arrive.
+- Long runs are read much faster in `locate --actions`.
 - `drill` stops more ways to send on a connection that was open before it started, or to a program that ran before it.
 - `init` doesn't write `habaki.config.json` through a symbolic link, and only you can read the new file. Change its permissions if another account on the same machine needs it.
 - `schema-audit --mcp-cmd` stops when a server sends a message over 32 MB, and prints the server's errors without control characters.
