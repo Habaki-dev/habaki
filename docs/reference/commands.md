@@ -30,7 +30,7 @@ You need Node.js 22 or later. `habaki <command> --help` prints a shorter version
 
 **Errors.** When a command can't run, the reason goes to standard error. Results go to standard output. In a terminal, `check`, `protect`, `showcase` and errors wrap to the width of the window. In a pipe or a file, lines aren't wrapped.
 
-**Files it writes.** Rules, baselines, reports, pages, cards, recordings and generated code are readable only by you (mode `0600`). `init` writes an ordinary file that others on the computer can read. Habaki won't write any report through a symbolic link. The descriptions below say when a command refuses to replace a file. **Otherwise it replaces it**, so check the name you give `--out`.
+**Files it writes.** Rules, baselines, reports, pages, cards, recordings, generated code and the settings file from `init` are readable only by you (mode `0600`). Habaki won't write any of them through a symbolic link. The descriptions below say when a command refuses to replace a file. **Otherwise it replaces it**, so check the name you give `--out`.
 
 **Network.** Only two things use the network: `scan --langfuse` and `schema-audit --mcp-url`. Everything else reads local files. A program that you start through `capture` or `schema-audit --mcp-cmd` can still use the network itself.
 

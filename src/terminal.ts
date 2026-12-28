@@ -1,3 +1,5 @@
+import { ciLog } from "./safe-text.js";
+
 const ANSI = /\x1b\[[0-9;]*m/g;
 const visible = (text: string) => text.replace(ANSI, "");
 
@@ -50,7 +52,7 @@ export function fitTerminal(text: string, stream: { isTTY?: boolean; columns?: n
 }
 
 export function print(text: string): void {
-  console.log(fitTerminal(text));
+  console.log(fitTerminal(ciLog(text)));
 }
 
 /**

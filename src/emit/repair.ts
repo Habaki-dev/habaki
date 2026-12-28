@@ -3,6 +3,7 @@ import { unexpectedWrites } from "./unexpected-writes.js";
 import { describeAcceptedCalls } from "../analyze/accepted-calls.js";
 import { explainCaseLabels, isHiddenCaseLabel, isPublicCaseLabel, type CaseLabelNotes } from "../analyze/case-names.js";
 import { plural } from "../messages.js";
+import { markdownSentence, printable } from "../safe-text.js";
 import { formatUsd } from "../analyze/cost.js";
 import { isRedacted, ScanPrivacySession } from "../analyze/redact.js";
 import { canonicalJson } from "../analyze/retries.js";
@@ -616,7 +617,7 @@ export function formatCheckPrompt(
       tool: s => privacy.sanitizeLabel(s, "tool"),
       tag: s => privacy.sanitizeLabel(s, "scope"),
     });
-    lines.push(`Rule: ${rule}`);
+    lines.push(`Rule: ${printable(rule)}`);
   }
   if (current.outcomes) {
     const { eligible, succeeded, failed, unverified, forbidden } = current.outcomes;
@@ -747,7 +748,7 @@ export function formatPrComment(
       tool: s => privacy.sanitizeLabel(s, "tool"),
       tag: s => privacy.sanitizeLabel(s, "scope"),
     });
-    lines.push("", `**Rule:** ${rule}`);
+    lines.push("", `**Rule:** ${markdownSentence(rule)}`);
   }
 
   if (comparison && !noMatch) {

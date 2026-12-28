@@ -59,6 +59,14 @@ A rule that you save with this version also needs this version. 1.0.0-rc.1 refus
 - Three [example agents](examples/README.md) with the answers of a real model: bookings with the Vercel AI SDK, customer records with LangChain and invoices with the OpenAI Agents SDK. Each shows a changed prompt that loses actions, the check that fails, the fix and the setup for CI.
 - Habaki reads `preview.input.truncated` and `preview.output.truncated` on OpenTelemetry spans, also with a prefix.
 
+### Changed
+
+- Traces with thousands of nested spans are read much faster.
+- `check` refuses a rule with a line break or another control character in it. `protect` never writes one.
+- Names from a rule, a baseline or a review folder always show as plain text in results, logs and pull request comments.
+- `init` doesn't write `habaki.config.json` through a symbolic link, and only you can read the new file. Change its permissions if another account on the same machine needs it.
+- `schema-audit --mcp-cmd` stops when a server sends a message over 32 MB, and prints the server's errors without control characters.
+
 ## 1.0.0-rc.1, 27 December 2026
 
 The first release candidate. It checks much more of what an agent does, stops more correct agents from failing, and comes with guides, examples and a setup for CI. If you use 0.8, follow [Upgrade from 0.8](docs/upgrading.md).

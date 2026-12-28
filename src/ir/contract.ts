@@ -4,6 +4,7 @@ import { sharedLists } from "../analyze/json-path.js";
 import { ScanPrivacySession } from "../analyze/redact.js";
 import { isCodeField, isCountField, readCode } from "../analyze/reply-fields.js";
 import { successTextProblem } from "../analyze/success-text.js";
+import { hasUnsafeChars } from "../safe-text.js";
 
 export const ContractSelectorSchema = z.object({
   agentScopeId: z.string().min(1).optional(),
@@ -589,10 +590,20 @@ export const BehavioralContractFileSchema = z.object({
 
 export type BehavioralContractFile = z.infer<typeof BehavioralContractFileSchema>;
 
+const hasUnsafeText = (value: unknown): boolean => typeof value === "string" ? hasUnsafeChars(value)
+  : !!value && typeof value === "object" && Object.entries(value).some(([key, item]) => hasUnsafeChars(key) || hasUnsafeText(item));
+
 export function parseContract(file: unknown): BehavioralContractFile {
   assertKnownContractVersion(file);
   const parsed = BehavioralContractFileSchema.safeParse(file);
-  if (parsed.success) return parsed.data;
+  if (parsed.success) {
+    // Every report shows these names inside a line.
+    if (hasUnsafeText(parsed.data)) {
+      throw new ContractVersionError("Invalid behavioral contract. A name or a path in it has a line break or another control character. " +
+        "It should have none, so look at the last change to the file.");
+    }
+    return parsed.data;
+  }
   // Somebody added an entry by hand. "Invalid contract" wouldn't say which number to change.
   const version = parsed.error.issues.find(issue => issue.code === "custom" && issue.path[0] === "schemaVersion");
   const unknown = parsed.error.issues.flatMap(issue => issue.code === "unrecognized_keys" ? issue.keys.map(key => [...issue.path, key]) : [])[0];

@@ -4,6 +4,7 @@ import { readSchemaAuditReport } from "../analyze/schema-audit.js";
 import type { CheckCaseDetail, CheckReport } from "../ir/contract.js";
 import type { EfficiencySummary } from "../ir/workflow.js";
 import { describeError, readJsonInput } from "../messages.js";
+import { printableLines } from "../safe-text.js";
 import { readScanReport } from "./report.js";
 import {
   badgeMarkdownSnippet,
@@ -365,7 +366,7 @@ export async function handleShare(args: string[]): Promise<number> {
 
     return 0;
   } catch (err) {
-    console.error(`Error: ${describeError(err)}`);
+    console.error(printableLines(`Error: ${describeError(err)}`));
     return 1;
   }
 }

@@ -5,6 +5,7 @@ import type { ScanReport } from "./ir/workflow.js";
 import { buildExecutiveBrief } from "./emit/brief.js";
 import { parseLocalAgentList } from "./ingest/local-all.js";
 import { describeError } from "./messages.js";
+import { printableLines } from "./safe-text.js";
 
 export interface InteractiveMenuCallbacks {
   /** Resolves to false when no browser could be opened. The callback then says where the file is. */
@@ -186,7 +187,7 @@ async function finished(work: Promise<unknown>): Promise<boolean> {
     await work;
     return true;
   } catch (error) {
-    console.error(`Error: ${describeError(error)}`);
+    console.error(printableLines(`Error: ${describeError(error)}`));
     return false;
   }
 }
