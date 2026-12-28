@@ -127,13 +127,14 @@ Runs your agent four times with pretend tools and loses the reply of one action 
 
 | Option | Meaning |
 | --- | --- |
-| `agent` | A function that starts your agent with the tools it gets, and waits for it. It is called once for each case, so start from nothing each time |
+| `agent` | A function that starts your agent with the tools it gets, and waits for it. It is called once for each case, so start from nothing each time. With `mcp`, its second argument is the address of the server that drill plays. Otherwise that is an empty text |
 | `action` | The tool whose reply gets lost. Drill plays it and never calls yours |
 | `reply` | What the action replies when it works. Plain data only |
 | `id` | The argument, or a list of arguments, that says what the action is for. A path such as `refund.charge_id` works. Without it, all arguments are compared |
 | `key` | The argument with which your real service recognizes a repeat. The pretend service then ignores a second call with the same value. A path such as `options.idempotency_key` works |
 | `contract` | The path of a `contract.json` that protects one action. It takes the place of `action`, and of `id` if you don't give one |
 | `tools` | The other tools, by name: plain data, or a function in [`pretend`](#pretend). A function that returns them is called before each run |
+| `mcp` | For an agent whose tools come from an MCP server: the path of a saved `tools/list` reply, or the list itself. Drill plays the server on this computer and never connects to the real one. [The MCP tutorial](../tutorials/lost-reply-mcp.md) has an example |
 | `ask` | Names of tools that ask a person |
 | `unrelated` | Names of lookups whose real reply never shows whether the action happened |
 | `stillRunning` | What your real service does with a request when the connection is lost. `true`: it can go on with it, and a lookup doesn't show that. An agent that looks, sees nothing and acts again then fails. `false`: it always drops the request, so this isn't tested. Without it, that agent gets "can't tell" |
@@ -158,7 +159,7 @@ The result has `status`, `action` and `cases`. Each case has:
 
 Drills in one process run one after the other. The network block holds for the whole process while a drill runs, so other tests in it can't connect either.
 
-`habaki_drill.py` has the same options with Python names, such as `lost_reply` and `start_twice`, and also `name`, `out` and `async_tools`. It has no time limit, except that two starts that wait for each other are stopped after 60 seconds. With `restart` and `start_twice`, the agent can run in another thread than the main one.
+`habaki_drill.py` has the same options with Python names, such as `lost_reply` and `start_twice`, and also `name`, `out` and `async_tools`. It has no time limit, except that two starts that wait for each other are stopped after 60 seconds. With `restart`, `start_twice` and `mcp`, the agent can run in another thread than the main one.
 
 ## pretend
 

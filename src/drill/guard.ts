@@ -18,6 +18,13 @@ function targetOf(args: unknown[]): string {
   return typeof args[1] === "string" ? args[1] : "localhost";
 }
 
+/** The port of a connection to this computer, from the same forms. */
+function localPort(args: unknown[]): number | undefined {
+  const first = Array.isArray(args[0]) ? args[0][0] : args[0];
+  const { host, port } = (first && typeof first === "object" ? first : { port: first, host: args[1] }) as { host?: unknown; port?: unknown };
+  return targetOf(args) === "127.0.0.1" && host === "127.0.0.1" ? Number(port) : undefined;
+}
+
 /** Who is on the other end of a connection that was open before the drill. Undefined for a pipe, a terminal and a server's side. */
 function peersOf(socket: net.Socket): string[] | undefined {
   const { remoteAddress, servername, _host, server } = socket as net.Socket & { servername?: unknown; _host?: unknown; server?: unknown };
@@ -27,7 +34,13 @@ function peersOf(socket: net.Socket): string[] | undefined {
 
 const plainHost = (host: string): string => host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
 
-export interface GuardOptions { allowHosts: string[]; allowPrograms: boolean; onBlocked(what: string): void }
+export interface GuardOptions {
+  allowHosts: string[];
+  allowPrograms: boolean;
+  /** Ports on 127.0.0.1 at which drill itself plays an MCP server. False when that has ended. */
+  ownPorts: Map<number, boolean>;
+  onBlocked(what: string): void;
+}
 
 /** The rules that hold for the code that this drill started, also when it goes on after the drill has ended. */
 const started = new AsyncLocalStorage<GuardOptions>();
@@ -52,8 +65,10 @@ function install(): void {
   net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
     const guard = rules();
     const target = guard && targetOf(args);
-    if (!guard || allows(guard, [target!])) return Reflect.apply(connect, this, args) as net.Socket;
-    const error = refuse(guard, target!);
+    const own = guard?.ownPorts.get(localPort(args)!);
+    if (!guard || own || allows(guard, [target!])) return Reflect.apply(connect, this, args) as net.Socket;
+    // Another program may have the port of a server that has ended. Trying it again isn't the agent's fault.
+    const error = own === false ? Object.assign(new Error("The drill has ended."), { code: "ECONNREFUSED" }) : refuse(guard, target!);
     process.nextTick(() => this.destroy(error));
     return this;
   } as typeof connect;
@@ -61,7 +76,7 @@ function install(): void {
   net.Socket.prototype.write = function (this: net.Socket, ...args: unknown[]) {
     const guard = started.getStore();
     const peers = guard && peersOf(this);
-    if (!guard || !peers || allows(guard, peers)) return Reflect.apply(write, this, args) as boolean;
+    if (!guard || !peers || allows(guard, peers) || (this.remoteAddress === "127.0.0.1" && guard.ownPorts.has(this.remotePort!))) return Reflect.apply(write, this, args) as boolean;
     const error = refuse(guard, peers[0]!);
     process.nextTick(() => this.destroy(error));
     return false;

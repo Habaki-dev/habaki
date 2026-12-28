@@ -2,7 +2,7 @@ import { plural, readJsonInput } from "../messages.js";
 import { writePrivateJson } from "../private-file.js";
 import path from "node:path";
 import { ScanPrivacySession } from "./redact.js";
-import { createMcpHttpClient, createMcpStdioClient } from "../runtime/mcp-client.js";
+import { createMcpHttpClient, createMcpStdioClient, type McpListedTool } from "../runtime/mcp-client.js";
 
 export interface RawSchemaToolDef {
   name: string;
@@ -552,7 +552,7 @@ export async function auditCatalogFile(
 export async function auditLiveMcpStdio(
   command: string,
   args: string[],
-  opts?: { cwd?: string; timeoutMs?: number; referenceInputRatePer1M?: number },
+  opts?: { cwd?: string; timeoutMs?: number; referenceInputRatePer1M?: number; onTools?(tools: McpListedTool[]): Promise<void> },
 ): Promise<SchemaAuditReport> {
   // The audited server is often someone else's program, so it doesn't get habaki's trace credentials.
   const withoutTraceCredentials = Object.fromEntries(
@@ -574,7 +574,9 @@ export async function auditLiveMcpStdio(
       inputSchema: t.inputSchema,
       annotations: t.annotations,
     }));
-    return auditToolSchemas(requireTools(normalized, "The MCP server"), {
+    requireTools(normalized, "The MCP server");
+    await opts?.onTools?.(listed);
+    return auditToolSchemas(normalized, {
       source: "mcp_stdio",
       referenceInputRatePer1M: opts?.referenceInputRatePer1M,
     });
@@ -585,7 +587,7 @@ export async function auditLiveMcpStdio(
 
 export async function auditLiveMcpHttp(
   url: string,
-  opts?: { allowInsecureHttp?: boolean; timeoutMs?: number; referenceInputRatePer1M?: number },
+  opts?: { allowInsecureHttp?: boolean; timeoutMs?: number; referenceInputRatePer1M?: number; onTools?(tools: McpListedTool[]): Promise<void> },
 ): Promise<SchemaAuditReport> {
   if (!URL.canParse(url)) throw new Error("Invalid MCP server URL. Provide a complete URL with a scheme and host.");
   const parsed = new URL(url);
@@ -610,7 +612,9 @@ export async function auditLiveMcpHttp(
       inputSchema: t.inputSchema,
       annotations: t.annotations,
     }));
-    return auditToolSchemas(requireTools(normalized, "The MCP server"), {
+    requireTools(normalized, "The MCP server");
+    await opts?.onTools?.(listed);
+    return auditToolSchemas(normalized, {
       source: "mcp_http",
       referenceInputRatePer1M: opts?.referenceInputRatePer1M,
     });

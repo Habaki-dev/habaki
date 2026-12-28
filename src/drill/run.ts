@@ -2,6 +2,7 @@ import { setImmediate as nextTurn, setTimeout as wait } from "node:timers/promis
 import { readContractFile } from "../emit/contract.js";
 import { faultsOf, formatDrill, judgeDrill, type DrillCall, type DrillFault, type DrillRecord, type DrillResult, type DrillRun } from "./judge.js";
 import { guarded } from "./guard.js";
+import { LostReply, readToolList, standIn, type McpTool, type StandIn } from "./mcp.js";
 
 export type DrillArgs = Record<string, any>;
 export type DrillTools = Record<string, (args?: DrillArgs, ...rest: unknown[]) => Promise<any>>;
@@ -26,8 +27,11 @@ export function pretend(reply: (args: DrillArgs, done: readonly DrillArgs[], run
 type PretendTools = Record<string, unknown>;
 
 export interface DrillOptions {
-  /** Starts the agent with these tools and waits for it. It runs once for each case, so start from nothing each time. */
-  agent: (tools: DrillTools) => unknown;
+  /**
+   * Starts the agent with these tools and waits for it. It runs once for each case, so start from nothing each time. With
+   * `mcp`, connect the agent to `mcpUrl` in place of the real MCP server. The address is another one each time.
+   */
+  agent: (tools: DrillTools, mcpUrl: string) => unknown;
   /** The tool whose reply gets lost. Drill plays this tool itself. */
   action?: string;
   /** What the action replies when it works. Data only. */
@@ -40,6 +44,11 @@ export interface DrillOptions {
   contract?: string;
   /** The agent's other tools: plain data, or a function in `pretend()`. A function that returns them starts fresh each run. */
   tools?: PretendTools | (() => PretendTools);
+  /**
+   * For an agent whose tools come from an MCP server: what `tools/list` replied, or the path of a file with it. Drill
+   * plays that server at `mcpUrl`, and answers from `reply` and `tools`. It never connects to the real one.
+   */
+  mcp?: string | readonly object[] | { tools: readonly object[] };
   /** Tools that ask a person. */
   ask?: string[];
   /** Lookups whose real reply never shows whether the action happened. */
@@ -55,12 +64,12 @@ export interface DrillOptions {
    * started again. `true` calls `agent` again, as a job queue does. A function is called instead of it, for an agent
    * that goes on from what it saved. What the agent keeps in memory isn't lost, as it would be in a real crash.
    */
-  restart?: boolean | ((tools: DrillTools) => unknown);
+  restart?: boolean | DrillOptions["agent"];
   /**
    * Also test the same job coming twice, as queues and webhooks can send it: once after the first has finished, and once
    * while it is at work. `true` calls `agent` for the second one too, and a function is called instead of it.
    */
-  startTwice?: boolean | ((tools: DrillTools) => unknown);
+  startTwice?: boolean | DrillOptions["agent"];
   /** What the agent gets when a reply is lost. An Error is thrown, anything else is returned. Default: a timeout error. */
   lostReply?: unknown;
   /** Hosts that the agent may reach, such as your model provider. Default: none. */
@@ -86,6 +95,8 @@ export class HabakiDrillError extends Error {
 const MAX_CALLS = 200;
 /** How long the agent lives on after the action, before it crashes. What it was saving in the background gets saved. */
 const CRASH_AFTER_MS = 50;
+/** A request that the agent sent and didn't wait for needs a moment to arrive at the pretend MCP server. */
+const QUIET_MS = 30;
 
 /** The path to something in this value that isn't plain JSON data, such as a function or a client object. */
 function notData(value: unknown, at = ""): string | undefined {
@@ -167,6 +178,7 @@ interface Setup {
   /** What to call for the second start, for each kind that is tested. */
   restart: DrillOptions["agent"] | null;
   startTwice: DrillOptions["agent"] | null;
+  mcp: McpTool[] | null;
 }
 
 /** One start of the agent. A dead one has crashed: nothing it calls arrives, and it never gets another reply. */
@@ -183,7 +195,7 @@ function looksBeforeRetry(run: DrillRun | undefined): number {
   return Math.max(1, after.slice(0, retry < 0 ? 0 : retry).filter(call => call.sawDone || call.sawRunning).length);
 }
 
-function checkTools(tools: PretendTools, action: string, ask: string[]): void {
+function checkTools(tools: PretendTools, action: string, ask: string[], mcp: McpTool[] | null): void {
   if (!tools || typeof tools !== "object") throw new Error("tools has to be an object with one entry for each tool.");
   if (Object.hasOwn(tools, action)) {
     throw new Error(`Take ${action} out of tools. Drill plays that tool itself and never calls yours, so give only its reply.`);
@@ -196,12 +208,15 @@ function checkTools(tools: PretendTools, action: string, ask: string[]): void {
     const wrong = notData(tool);
     if (wrong) throw new Error(`tools.${name} has to be plain data or pretend(...). This isn't data: ${wrong}.`);
   }
+  for (const name of mcp ? [action, ...Object.keys(tools)] : []) {
+    if (!mcp!.some(tool => tool.name === name)) throw new Error(`${name} isn't in the list of MCP tools. Use the name that the server gives it.`);
+  }
   for (const name of ask) if (!Object.hasOwn(tools, name)) throw new Error(`ask names ${name}, which isn't in tools.`);
 }
 
 async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFor: number, onError: (error: unknown) => void): Promise<DrillRun> {
   const { action, key } = setup;
-  const run: DrillRun = { fault, ended: "returned", late: false, blocked: [], survived: false, calls: [] };
+  const run: DrillRun = { fault, ended: "returned", late: false, blocked: [], survived: false, missing: [], calls: [] };
   const done: DrillArgs[] = [];
   const byKey = new Map<number, number>();
   // With still_running, the first action. It stays out of `done` until enough lookups have been answered.
@@ -318,7 +333,9 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
   };
 
   const own = setup.tools();
-  checkTools(own, action, setup.ask);
+  checkTools(own, action, setup.ask, setup.mcp);
+  const servers: StandIn[] = [];
+  const guard = { allowHosts: setup.allowHosts, allowPrograms: setup.allowPrograms, ownPorts: new Map<number, boolean>(), onBlocked: (what: string) => { run.blocked.push(what); } };
   const begin = async (number: Start["number"], agent: DrillOptions["agent"]): Promise<DrillRun["ended"]> => {
     const start: Start = { number, pending: new Set() };
     const tools: DrillTools = Object.freeze({
@@ -328,18 +345,36 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
         return act(start, args);
       }),
     });
+    const server = setup.mcp && await standIn(setup.mcp, async (name, args) => {
+      const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;
+      if (!tool) {
+        if (start.dead === undefined && !closed) run.missing.push(name);
+        throw new Error("This tool has no reply in the drill.");
+      }
+      try {
+        return await tool(args as DrillArgs) as unknown;
+      } catch (error) {
+        throw isError(setup.lostReply) && error === setup.lostReply ? new LostReply((error as Error).message) : error;
+      }
+    });
+    if (server) {
+      servers.push(server);
+      guard.ownPorts.set(server.port, true);
+    }
     let ended: DrillRun["ended"] = "returned";
     try {
-      await agent(tools);
+      await agent(tools, server?.url ?? "");
     } catch (error) {
       ended = "error";
       onError(error);
     }
     // A call that the agent didn't wait for still arrives at the service.
+    let seen: number | undefined;
     do {
+      seen = server?.count().all;
       await Promise.all(start.pending);
-      await nextTurn();
-    } while (start.pending.size);
+      await (server ? wait(QUIET_MS) : nextTurn());
+    } while (start.pending.size || server?.count().open || server?.count().all !== seen);
     return ended;
   };
   const wholeRun = async (): Promise<DrillRun["ended"]> => {
@@ -351,12 +386,15 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
   };
 
   const timer = setTimeout(stop, setup.timeoutMs);
-  const guard = { allowHosts: setup.allowHosts, allowPrograms: setup.allowPrograms, onBlocked: (what: string) => run.blocked.push(what) };
   try {
     run.ended = await guarded(guard, () => Promise.race([stopped, wholeRun()]));
   } finally {
     clearTimeout(timer);
     closed = true;
+    for (const server of servers) {
+      server.close();
+      guard.ownPorts.set(server.port, false);
+    }
   }
   return run;
 }
@@ -391,6 +429,7 @@ async function prepare(options: DrillOptions): Promise<Setup> {
     tools: typeof tools === "function" ? tools : () => tools,
     ask: options.ask ?? [], lostReply, allowHosts: options.allowHosts ?? [], allowPrograms: options.allowPrograms ?? false, timeoutMs,
     stillRunning: options.stillRunning ?? null, restart: secondStart("restart"), startTwice: secondStart("startTwice"),
+    mcp: options.mcp === undefined ? null : await readToolList(options.mcp),
   };
 }
 

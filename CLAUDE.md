@@ -23,7 +23,7 @@ Run typecheck, build and test in that order before you call work done. Several t
 | --- | --- |
 | `src/cli.ts` | Every command except the five below: flags, help text (`COMMAND_HELP`), output, exit codes |
 | `src/protect/`, `src/capture/`, `src/emit/share-command.ts` | `protect`, `showcase`, `capture` and `share` |
-| `src/drill/`, `python/habaki_drill.py` | `drill`: loses a reply on purpose. Both runners write one record, and only `judge.ts` judges it |
+| `src/drill/`, `python/habaki_drill.py` | `drill`: loses a reply on purpose. Both runners write one record, and only `judge.ts` judges it. Both can play an MCP server on this computer, and never connect to a real one |
 | `src/ingest/` | Reads each trace format and turns it into one shape, `NormalizedTrace` |
 | `src/ir/` | Types and zod schemas for traces, contracts and reports |
 | `src/analyze/check.ts` | Decides pass, fail or can't tell |

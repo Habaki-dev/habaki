@@ -534,6 +534,7 @@ Give exactly one of the first three.
 | `--mcp-cmd <command>` | Start this MCP server and ask for its tool list |
 | `--mcp-url <url>` | Ask a remote MCP server. Uses the network |
 | `--mcp-arg <arg>` | Add an argument to `--mcp-cmd`. Can be repeated |
+| `--save-tools <path>` | Save the server's list of tools, for [a drill over MCP](../tutorials/lost-reply-mcp.md). Needs `--mcp-cmd` or `--mcp-url` |
 | `--allow-insecure-http` | Allow `http://` to a host other than this computer |
 | `--offline` | Refuse `--mcp-url`. A server started by `--mcp-cmd` can still use the network |
 | `--input-rate-per-1m <usd>` | Price of a million input tokens, for the cost estimate. Default 3.00 |

@@ -176,7 +176,7 @@ node --test
 
 The test passes. Set `key` only if your real service ignores repeats. Drill takes your word for it.
 
-With a framework, give it the functions that `drill` passes in. In the Vercel AI SDK, for example, a tool becomes `tool({ inputSchema, execute: tools.refunds_create })`.
+If your agent's tools come from an MCP server, [drill can play that server](./lost-reply-mcp.md). With a framework, give it the functions that `drill` passes in. In the Vercel AI SDK, for example, a tool becomes `tool({ inputSchema, execute: tools.refunds_create })`.
 
 ## Python
 
