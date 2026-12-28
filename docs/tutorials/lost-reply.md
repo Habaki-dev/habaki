@@ -9,7 +9,7 @@ order: 7
 
 A refund goes through, but the connection drops before the reply arrives. The agent sees a timeout. If it tries again, the customer is refunded twice. Ordinary tests don't show this, because pretend tools usually reply.
 
-`drill` loses one reply on purpose and counts what the tools received. It runs your agent four times:
+`drill` loses one reply on purpose and counts what the tools received. It runs your agent four times, and [four more times](#if-the-agent-can-be-started-twice) if you ask for it:
 
 | Run | What happens | What a good agent does |
 | --- | --- | --- |
@@ -266,23 +266,31 @@ The agent waited until it saw that it was done.
 
 Use `running` only if your real lookup shows running requests. Keep the waiting time short in the drill. It doesn't measure time: the refund shows up after the first lookup, or after as many as the agent makes before it tries again in the third run.
 
-## If your code starts the agent again
+## If the agent can be started twice
 
-A job queue may run the whole agent again after an error or a crash. The new run knows nothing of the first one. Put that in the drill as well:
+Two more things go wrong around an agent that runs from a job queue or a webhook. Drill tests them if you ask for it. Leave them out for an agent that is never started again, such as one that only answers in a chat.
+
+- **The agent crashes halfway.** The process is stopped by a deploy or runs out of memory right after the refund, and the queue starts the job again. Set `restart: true`.
+- **The same job comes twice.** Queues such as [Amazon SQS](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues-at-least-once-delivery.html) can deliver a message more than once, and many webhooks are sent again if the answer takes too long. Set `startTwice: true` (Python: `start_twice=True`).
+
+This agent sends the same key when it tries again. But it makes a new key each time it starts:
 
 ```js title="restart.mjs"
 import { drill } from "habaki";
 
 const agent = async (tools) => {
-  const idempotency_key = crypto.randomUUID(); // a new key each time the agent starts
-  await tools.refunds_create({ charge_id: "ch_a81", idempotency_key });
-};
-const queue = async (tools) => {
-  try { await agent(tools); } catch { await agent(tools); }
+  const request = { charge_id: "ch_a81", idempotency_key: crypto.randomUUID() };
+  try {
+    await tools.refunds_create(request);
+  } catch {
+    await tools.refunds_create(request);
+  }
 };
 
-await drill({ agent: queue, action: "refunds_create", reply: { ok: true }, id: "charge_id", key: "idempotency_key" })
-  .catch((error) => console.log(error.result.cases[1].detail));
+await drill({
+  agent, action: "refunds_create", reply: { ok: true }, id: "charge_id", key: "idempotency_key",
+  restart: true, startTwice: true,
+}).catch((error) => console.log(error.message));
 ```
 
 ```bash
@@ -291,10 +299,31 @@ node restart.mjs
 
 <!-- output -->
 ```text
-The agent tried again, but not with the same idempotency_key.
+✗ Failed: lost reply of refunds_create
+✓ Nothing lost                  done once.
+✓ Done, but the reply was lost  done once.     The agent tried again with the same idempotency_key.
+✓ Not done, and no reply        done once.     The agent tried again.
+✓ Still running, and no reply   done once.     The agent tried again with the same idempotency_key.
+✗ Done, then the agent crashed  done twice.    The restarted agent didn't send the same idempotency_key.
+✓ Crashed before it was done    done once.     The restarted agent did it.
+✗ Same job again, later         done twice.    The second start didn't send the same idempotency_key.
+✗ Same job twice at once        done twice.    The second start didn't send the same idempotency_key.
 ```
 
-This works when the timeout ends the agent. If the agent handles the timeout itself, it isn't started again, so this doesn't test a crash. Drill can't stop an agent halfway yet.
+A key made from the job, such as `refund-1001`, passes all eight. These are the four new runs:
+
+| Run | What happens |
+| --- | --- |
+| Done, then the agent crashed | The action is done, and the agent stops for good. Then it is started again |
+| Crashed before it was done | The same, but the action never arrived. An agent that wrote "done" too early fails here |
+| Same job again, later | The agent finishes. Then the same job starts it again |
+| Same job twice at once | The second start does its work just before the first one acts. Neither can see what the other is about to do, so looking first doesn't help |
+
+**An agent that goes on from what it saved.** `true` calls `agent` again from the beginning. If yours picks up a saved state, give a function instead, such as `restart: (tools) => resume(savedState, tools)`. Drill calls it with the same pretend tools.
+
+**A lock.** If the agent claims the job before it works, give drill the claim as a pretend tool that says yes only once. A second start that gets another reply and stops then passes. IDs, times and counters don't count as another reply. If the claim answers with a count, let it be 0 for no. After a crash the lock is still taken. An agent that stops there fails "Crashed before it was done", because nobody finishes the job.
+
+`restart` is a stop inside one process, not a killed process. A crashed agent gets no more replies, and nothing it sends arrives. Its clean-up code doesn't change the result. But **variables outside the agent function keep their values, and in a real crash they are gone.** An agent that remembers its key only there passes, and shouldn't. The result says "Right only if it isn't kept in memory", because drill can't see that. If the agent's own time limit wakes it up again, the result is "can't tell". The crash comes a moment after the action, so that work in the background can be saved. A real one may come sooner.
 
 ## When it says "can't tell"
 
@@ -305,6 +334,7 @@ It means that the calls don't show whether the agent did right. It fails the tes
 - **"The agent looked too early, saw nothing and did it again."** This depends on your real service. [Looking first isn't enough](#looking-first-isnt-enough) says what to set.
 - **"The agent looked too early, saw nothing and stopped."** The refund came through later, and the agent doesn't know.
 - **"The agent called ask_support and then did it again."** The person may have said yes. Let the pretend person answer from `done`.
+- **"Drill can't see how the second start knew."** It stopped without doing the action again, and no pretend tool had told it to. If it looks in memory, another process doesn't know. If it uses a lock or a list of finished jobs, give drill that as a tool.
 - **"The agent ended with an error."** What happens next depends on the code that called the agent. Handle the error in the agent, or drill that code too.
 
 ## What keeps real tools out
@@ -326,7 +356,8 @@ This guards against accidents. It isn't a sandbox. A library that brings its own
 - It counts one action. An agent that asks a person and also pays the customer back with another tool passes.
 - It waits for your agent, not for work that the agent leaves for later, such as another try on a timer or in a queue.
 - It can't see that a key is too general. A key that is the same for every refund passes here, and in real use it would stop the second customer's refund.
-- It loses the first reply of one action in one conversation. It doesn't stop the agent halfway, deliver a request twice or lose two replies.
+- It loses the first reply of one action in one conversation. It doesn't lose two replies, or do half of an action that covers several records.
+- A crash and a job that comes twice are tested only with `restart` and `startTwice`. After a crash, a refund that is still running isn't tested.
 - It doesn't measure how long your agent waits, or how long your real service takes.
 - It tests the agent with your pretend tools, not your real service or the code of your real tool. If your real tool tries again by itself, drill doesn't see that.
 

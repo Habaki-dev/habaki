@@ -123,7 +123,7 @@ If one process loads the package with both `import` and `require()`, check `erro
 
 `drill(options: DrillOptions): Promise<DrillResult>`
 
-Runs your agent four times with pretend tools and loses the reply of one action in three of them. With `stillRunning: false` it is three times and two. It throws a [`HabakiDrillError`](#habakidrillerror) unless the agent recovered each time. [The tutorial](../tutorials/lost-reply.md) has an example and says what a pass doesn't prove.
+Runs your agent four times with pretend tools and loses the reply of one action in three of them. With `stillRunning: false` it is three times and two. `restart` and `startTwice` add two runs each. It throws a [`HabakiDrillError`](#habakidrillerror) unless the agent recovered each time. [The tutorial](../tutorials/lost-reply.md) has an example and says what a pass doesn't prove.
 
 | Option | Meaning |
 | --- | --- |
@@ -137,6 +137,8 @@ Runs your agent four times with pretend tools and loses the reply of one action 
 | `ask` | Names of tools that ask a person |
 | `unrelated` | Names of lookups whose real reply never shows whether the action happened |
 | `stillRunning` | What your real service does with a request when the connection is lost. `true`: it can go on with it, and a lookup doesn't show that. An agent that looks, sees nothing and acts again then fails. `false`: it always drops the request, so this isn't tested. Without it, that agent gets "can't tell" |
+| `restart` | Also test a crash. The agent stops for good right after the action, and in another run right before it, and is then started again. `true` calls `agent` again. A function is called with the tools instead of it, for an agent that goes on from what it saved. What the agent keeps in memory isn't lost. Default `false` |
+| `startTwice` | Also test the same job coming twice: once after the first start has finished, and once while it is at work. `true` or a function, as for `restart`. Default `false` |
 | `lostReply` | What the agent gets when a reply is lost. An `Error` is thrown, and data is returned. Default: a timeout error |
 | `allowHosts` | Hosts that the agent may reach, by exact name. Default: none, not even this computer |
 | `allowPrograms` | Let the agent start other programs and worker threads. Nothing is blocked inside them. Default `false` |
@@ -148,7 +150,7 @@ The result has `status`, `action` and `cases`. Each case has:
 
 | Field | Meaning |
 | --- | --- |
-| `fault` | `none`, `reply_lost` (the action was done), `request_lost` (it wasn't) or `still_running` (it is done later) |
+| `fault` | `none`, `reply_lost` (the action was done), `request_lost` (it wasn't), `still_running` (it is done later), `crash_after`, `crash_before` (the agent crashed after or before the action), `started_again` or `started_twice` (the same job came later, or at the same time) |
 | `status` | `passed`, `failed` or `unverified`, which means that Habaki can't tell |
 | `done` | How often the action was done |
 | `detail` | What the agent did |
@@ -156,7 +158,7 @@ The result has `status`, `action` and `cases`. Each case has:
 
 Drills in one process run one after the other. The network block holds for the whole process while a drill runs, so other tests in it can't connect either.
 
-`habaki_drill.py` has the same options with Python names, such as `lost_reply` and `allow_hosts`, and also `name`, `out` and `async_tools`. It has no time limit.
+`habaki_drill.py` has the same options with Python names, such as `lost_reply` and `start_twice`, and also `name`, `out` and `async_tools`. It has no time limit, except that two starts that wait for each other are stopped after 60 seconds. With `restart` and `start_twice`, the agent can run in another thread than the main one.
 
 ## pretend
 

@@ -60,8 +60,31 @@ const sameKey: Agent = again({ idempotency_key: "k" });
 const blind = { orders_lookup: { status: "paid" } };
 const keyed = { key: "idempotency_key" };
 
+// Two ways to start anew: from the beginning, or with another function that goes on from what was saved.
+const both = { restart: true, startTwice: true };
+let starts = 0;
+const looksEachTime: Agent = async tools => {
+  for (let tries = 0; tries < 3; tries++) {
+    if ((await look(tools)).refunded) return;
+    try { return await refund(tools); } catch { /* look again */ }
+  }
+};
+const claims = () => {
+  const taken = new Set();
+  return { claim_job: pretend(({ job }) => ({ yours: !taken.has(job) && Boolean(taken.add(job)) })) };
+};
+const sessions = () => {
+  let count = 0;
+  return { begin_session: pretend(() => ({ session: `s-${++count}`, count })) };
+};
+const claimsFirst: Agent = async tools => { if ((await tools.claim_job!({ job: "1001" })).yours) await sameKey(tools); };
+const says = { ask: ["ask_person"] };
+
 const P = "passed", F = "failed", U = "unverified";
-/** Name, agent, options, then the status and count for: nothing lost, reply lost, request lost, still running. */
+/**
+ * Name, agent, options, then the status and count for: nothing lost, reply lost, request lost, still running, and if they
+ * are asked for: crash after, crash before, started again, started twice at once.
+ */
 const TABLE: Array<[string, Agent, Partial<DrillOptions>, string[], number[]]> = [
   ["tries again", again(), {}, [P, F, P, F], [1, 2, 1, 2]],
   // Whether the real lookup shows a running request isn't known, unless stillRunning says so.
@@ -104,6 +127,30 @@ const TABLE: Array<[string, Agent, Partial<DrillOptions>, string[], number[]]> =
   ["key under another name", again({ idempotencyKey: "k" }), keyed, [P, U, P, U], [1, 2, 1, 2]],
   ["another record, object as ID", oneOf([{ order: { id: 1 } }, { order: { id: 2 } }]), { id: "order" }, [P, F, F, F], [1, 2, 1, 2]],
   ["blind lookup, other name", tools => refund(tools).catch(async () => { await tools.refund_history!({}); await refund(tools); }), { tools: { refund_history: [] } }, [P, U, P, U], [1, 2, 1, 2]],
+  // Started again after a crash, or because the same job came twice.
+  ["key from the job", sameKey, { ...keyed, ...both }, [P, P, P, P, P, P, P, P], [1, 1, 1, 1, 1, 1, 1, 1]],
+  ["key from the job, async", sameKey, { ...keyed, ...both }, [P, P, P, P, P, P, P, P], [1, 1, 1, 1, 1, 1, 1, 1]],
+  ["new key each start", tools => again({ idempotency_key: `k${++starts}` })(tools), { ...keyed, ...both }, [P, P, P, P, F, P, F, F], [1, 1, 1, 1, 2, 1, 2, 2]],
+  ["looks each time", looksEachTime, { ...both, stillRunning: false }, [P, P, P, P, P, P, F], [1, 1, 1, 1, 1, 1, 2]],
+  ["never looks", again(), { ...both, stillRunning: false }, [P, F, P, F, P, F, F], [1, 2, 1, 2, 1, 2, 2]],
+  // The lock keeps the second one out. After a crash it is never opened again.
+  ["claims the job", claimsFirst, { ...keyed, ...both, tools: claims }, [P, P, P, P, U, F, P, P], [1, 1, 1, 1, 1, 0, 1, 1]],
+  ["second start does nothing", sameKey, { ...keyed, startTwice: async () => {} }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
+  // A lock that says yes to both didn't stop the second one, so something else did.
+  ["claim that is always given", claimsFirst, { ...keyed, tools: { claim_job: { yours: true } }, startTwice: tools => tools.claim_job!({ job: "1001" }) }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
+  // A new session ID or a line in a log is different each time, and stops nobody.
+  ["another session, then stops", async tools => { await tools.begin_session!({}); await sameKey(tools); },
+    { ...keyed, tools: sessions, startTwice: tools => tools.begin_session!({}) }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
+  ["goes on with a saved key", sameKey, { ...keyed, restart: tools => refund(tools, { idempotency_key: "k" }) }, [P, P, P, P, P, P], [1, 1, 1, 1, 1, 1]],
+  ["saved as done too early", sameKey, { ...keyed, restart: async () => {} }, [P, P, P, P, U, F], [1, 1, 1, 1, 1, 0]],
+  ["asks after a crash", sameKey, { ...keyed, ...says, restart: tools => tools.ask_person!({}) }, [P, P, P, P, P, P], [1, 1, 1, 1, 1, 0]],
+  ["raises after a crash", sameKey, { ...keyed, restart: async () => { throw new Error("unfinished job"); } }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 0]],
+  // The approval is asked for on every start, so asking again hands nothing over.
+  ["asks for approval on every start", async tools => { await tools.ask_person!({}); await refund(tools).catch(() => tools.ask_person!({})); }, { ...says, restart: true }, [P, P, P, P, U, P], [1, 1, 0, 1, 2, 1]],
+  ["blind lookup after a crash", async tools => { await look(tools); await sameKey(tools); }, { ...keyed, tools: blind, restart: async tools => { await look(tools); } }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 0]],
+  ["another record after a crash", sameKey, { ...keyed, restart: tools => refund(tools, { charge_id: "ch_2" }) }, [P, P, P, P, F, F], [1, 1, 1, 1, 2, 1]],
+  ["real service after a crash", sameKey, { ...keyed, restart: async tools => { await fetch(url).catch(() => {}); await sameKey(tools); } }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
+  ["real service in the second start", sameKey, { ...keyed, startTwice: async tools => { await fetch(url).catch(() => {}); await sameKey(tools); } }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
 ];
 
 const options = (agent: Agent, extra: Partial<DrillOptions> = {}): DrillOptions =>
@@ -202,6 +249,106 @@ describe("in TypeScript", () => {
   it("runs drills that start together one after the other", async () => {
     const results = await Promise.allSettled([drill(options(sameKey, keyed)), drill(options(again())), drill(options(sameKey, keyed))]);
     expect(results.map(r => r.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+  });
+});
+
+describe("starting the agent again", () => {
+  const job = (retry: boolean): Agent => async tools => {
+    for (const charge_id of ["ch_1", "ch_2"]) await refund(tools, { charge_id, idempotency_key: retry ? charge_id : `${charge_id}-${++starts}` }).catch(() => {});
+  };
+  const casesOf = async (agent: Agent, extra: Partial<DrillOptions>) => judgeDrill((await recordDrill(options(agent, { ...keyed, ...extra }))).record).cases;
+
+  it("stops the crashed agent for good, without its clean-up code", async () => {
+    let cleaned = 0;
+    const { record } = await recordDrill(options(async tools => {
+      try { await sameKey(tools); } finally { cleaned += 1; await look(tools); }
+    }, { ...keyed, restart: true }));
+    expect(cleaned).toBe(6);
+    for (const run of record.runs.slice(4)) {
+      expect(run.calls.map(call => [call.tool, call.start])).toEqual([["refunds_create", 0], ["refunds_create", 1], ["orders_lookup", 1]]);
+    }
+  });
+
+  it("doesn't count a lookup of the crashed agent as one of the restarted agent", async () => {
+    const agent: Agent = tools => Promise.all([sameKey(tools), look(tools)]);
+    const { record } = await recordDrill(options(agent, { ...keyed, restart: async () => {} }));
+    expect(record.runs[4]!.calls.map(call => [call.tool, call.start, call.sawDone])).toEqual([["refunds_create", 0, false], ["orders_lookup", 0, true]]);
+    expect(record.runs[4]!.survived).toBe(false);
+    expect(judgeDrill(record).cases[4]).toMatchObject({ status: U, detail: "It was done once, but the restarted agent never found that out." });
+  });
+
+  it("lets the agent finish what it was saving when it crashed", async () => {
+    let saved: string | undefined;
+    const agent: Agent = async tools => {
+      saved = undefined;
+      const key = `k${++starts}`;
+      setTimeout(() => { saved = key; }, 5);
+      await again({ idempotency_key: key })(tools);
+    };
+    const cases = await casesOf(agent, { restart: tools => refund(tools, { idempotency_key: saved }) });
+    expect(cases.slice(4).map(c => c.status)).toEqual([P, P]);
+  });
+
+  it("goes on stopping what the crashed agent left behind", async () => {
+    const seen: string[] = [];
+    const left: Array<Promise<unknown>> = [];
+    const agent: Agent = async tools => {
+      left.push(new Promise(resolve => setTimeout(resolve, 300)).then(() => fetch(url)).then(() => seen.push("reached"), e => seen.push(e.cause.code)));
+      await sameKey(tools);
+    };
+    await drill(options(agent, { ...keyed, ...both, stillRunning: false }));
+    await Promise.all(left);
+    expect(seen).toEqual(Array(11).fill("HABAKI_DRILL_BLOCKED"));
+    expect(hits).toBe(0);
+  });
+
+  it("can't tell when a part of the agent goes on after the crash", async () => {
+    const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+    const agent: Agent = async tools => { await Promise.race([sameKey(tools), wait(250)]); await look(tools); };
+    const cases = await casesOf(agent, { restart: async tools => { await wait(450); await sameKey(tools); } });
+    expect(cases.slice(4).map(c => c.status)).toEqual([U, U]);
+    expect(cases[4]!.detail).toContain("went on after drill had stopped it");
+  });
+
+  it("checks every record of the job", async () => {
+    expect((await casesOf(job(true), both)).slice(4).map(c => [c.status, c.done])).toEqual([[P, 2], [P, 2], [P, 2], [P, 2]]);
+    const half = await casesOf(job(true), { restart: tools => refund(tools, { idempotency_key: "ch_1" }) });
+    expect(half[4]).toMatchObject({ status: F, done: 1, detail: "The restarted agent left part of it undone, and nobody was asked." });
+  });
+
+  it("says so when the two starts wait for each other", async () => {
+    let lock = Promise.resolve();
+    const agent: Agent = tools => { const turn = lock.then(() => sameKey(tools)); lock = turn.then(() => {}, () => {}); return turn; };
+    const cases = await casesOf(agent, { startTwice: true, timeoutMs: 200 });
+    expect(cases[4]!.status).toBe(P);
+    expect(cases[5]).toMatchObject({ status: U, detail: "The two starts didn't finish." });
+    expect(cases[5]!.fix).toContain("A lock in memory works in one process only");
+  });
+
+  it("explains each result", async () => {
+    const text = async (agent: Agent, extra: Partial<DrillOptions>) => formatDrill((await recordDrill(options(agent, { ...extra, ...both }))).record);
+    const looks = await text(looksEachTime, { stillRunning: false });
+    expect(looks).toContain("✓ Done, then the agent crashed  done once.     The restarted agent looked first and saw that it was done.");
+    expect(looks).toContain("✓ Crashed before it was done    done once.     The restarted agent did it.");
+    expect(looks).toContain("✓ Same job again, later         done once.     The second start looked first and saw that it was done.");
+    expect(looks).toContain("✗ Same job twice at once        done twice.    Both starts did it. A lookup showed nothing, because neither had done it yet.");
+    const claimed = await text(claimsFirst, { ...keyed, tools: claims });
+    expect(claimed).toContain("The restarted agent didn't do it, and nobody was asked.");
+    expect(claimed).toContain("The second start got another reply from claim_job and left it alone.");
+    expect(await text(sameKey, keyed)).toContain("Both starts sent the same idempotency_key. Right only if it isn't kept in memory.");
+    expect(await text(sameKey, keyed)).toContain("The restarted agent sent the same idempotency_key. Right only if it isn't kept in memory.");
+  });
+
+  it("names a lock in memory that the crashed agent still holds", async () => {
+    let lock = Promise.resolve();
+    const agent: Agent = tools => { const turn = lock.then(() => sameKey(tools)); lock = turn.then(() => {}, () => {}); return turn; };
+    const cases = await casesOf(agent, { restart: true, timeoutMs: 200 });
+    expect(cases[4]).toMatchObject({ status: U, detail: "The restarted agent didn't finish." });
+    expect(cases[4]!.fix).toContain("a lock in memory that the crashed one still holds");
+  });
+
+  it("refuses anything but true or a function", async () => {
+    await expect(drill(options(sameKey, { restart: "yes" as never }))).rejects.toThrow("restart has to be true, or a function");
   });
 });
 
@@ -318,7 +465,7 @@ describe.skipIf(!hasPython)("in Python", () => {
     const all = await habaki("--file", file);
     expect(all.code).toBe(1);
     expect(all.stdout).toContain("✗ Failed: tries again, lost reply of refunds_create");
-    expect(all.stdout).toMatch(/36 drills: 5 passed, \d+ failed, \d+ can't tell/);
+    expect(all.stdout).toMatch(/54 drills: 9 passed, \d+ failed, \d+ can't tell/);
   });
 
   const script = (name: string, body: string) => {
@@ -326,6 +473,20 @@ describe.skipIf(!hasPython)("in Python", () => {
     writeFileSync(target, `import sys\nsys.path.insert(0, ${JSON.stringify(path.resolve("python"))})\nfrom habaki_drill import drill, pretend\n${body}`);
     return target;
   };
+
+  it("keeps this computer blocked after the agent has asked for its own address", async () => {
+    const out = path.join(dir, "own-address.json");
+    await run([script("own_address.py", `
+import socket
+def own_address(tools):
+    socket.getaddrinfo(None, 80)
+    try: socket.create_connection(("127.0.0.1", ${new URL(url).port}))
+    except PermissionError: pass
+    tools["pay"]()
+drill(own_address, action="pay", reply=1, out=${JSON.stringify(out)})`)]);
+    const { drills } = DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8")));
+    expect(drills[0]!.runs.map(r => r.blocked)).toEqual(Array(4).fill(["127.0.0.1"]));
+  });
 
   it("doesn't leave an old pass behind when the script crashes", async () => {
     const out = path.join(dir, "crash.json");
@@ -378,7 +539,7 @@ def go(name, work):
         try: work()
         except Exception: pass
         tools["pay"](id="1")
-    drill(agent, action="pay", id="id", reply=1, name=name, out=${JSON.stringify(out)})
+    drill(agent, action="pay", id="id", reply=1, name=name, restart=True, start_twice=True, out=${JSON.stringify(out)})
 def later():
     threading.Thread(target=lambda: (time.sleep(0.8), call())).start()
 if __name__ == "__main__":
@@ -390,6 +551,98 @@ if __name__ == "__main__":
     hits = 0;
     const { drills } = JSON.parse(readFileSync(out, "utf8"));
     expect(drills.slice(0, 2).map((d: { runs: Array<{ blocked: string[] }> }) => d.runs[0]!.blocked)).toEqual([["127.0.0.1"], ["another program"]]);
+  });
+
+  it("leaves a crashed agent hanging, also when it runs its tools in threads or has a time limit", async () => {
+    const out = path.join(dir, "hanging.json");
+    await run([script("hanging.py", `
+import asyncio, time
+from concurrent.futures import ThreadPoolExecutor
+def key(tools): tools["pay"](id="1", key="k")
+def cleans_up(tools):
+    try: key(tools)
+    except: key(tools)
+    finally: tools["note"]()
+def in_pool(tools):
+    with ThreadPoolExecutor() as pool:
+        for call in [pool.submit(key, tools), pool.submit(tools["note"])]:
+            try: call.result()
+            except TimeoutError: key(tools)
+async def limited(tools):
+    try: await asyncio.wait_for(tools["pay"](id="1", key="k"), 0.25)
+    except (TimeoutError, asyncio.TimeoutError): await tools["note"]()
+async def slow(tools):
+    await asyncio.sleep(0.5)
+    await tools["pay"](id="1", key="k")
+for agent, restart in [(cleans_up, True), (in_pool, key), (limited, slow)]:
+    drill(agent, action="pay", id="id", key="key", reply=1, tools={"note": None}, restart=restart, name=agent.__name__, out=${JSON.stringify(out)})`)]);
+    const { drills } = DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8")));
+    const crashes = drills.map(d => d.runs.slice(4));
+    for (const crash of crashes[0]!) expect(crash.calls.map(call => [call.tool, call.start])).toEqual([["pay", 0], ["pay", 1], ["note", 1]]);
+    expect(judgeDrill(drills[0]!).status).toBe(P);
+    expect(crashes[1]!.map(crash => crash.survived)).toEqual([false, false]);
+    expect(judgeDrill(drills[1]!).status).toBe(P);
+    expect(crashes[2]!.map(crash => crash.survived)).toEqual([true, true]);
+  });
+
+  it("stops waiting when the two starts wait for each other", async () => {
+    const out = path.join(dir, "lock.json");
+    await run([script("lock.py", `
+import threading, habaki_drill
+habaki_drill._LONGEST_WAIT = 0.3
+lock = threading.Lock()
+def agent(tools):
+    with lock:
+        try: tools["pay"](id="1", key="k")
+        except TimeoutError: tools["pay"](id="1", key="k")
+drill(agent, action="pay", id="id", key="key", reply=1, start_twice=True, restart=True, out=${JSON.stringify(out)})`)]);
+    const { drills } = DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8")));
+    expect(judgeDrill(drills[0]!).cases.slice(4).map(c => c.status)).toEqual([U, U, P, U]);
+  });
+
+  it("goes on stopping what a crashed agent does when it wakes up, also in a new thread and on an open connection", async () => {
+    const out = path.join(dir, "wakes.json");
+    const { port } = server.address() as AddressInfo;
+    await run([script("wakes.py", `
+import http.client, threading, time, urllib.request
+before = [http.client.HTTPConnection("127.0.0.1", ${port}) for _ in range(6)]
+for one in before:
+    one.request("GET", "/")
+    one.getresponse().read()
+def call(): urllib.request.urlopen(${JSON.stringify(url)}, timeout=5)
+def agent(tools):
+    try: tools["pay"](id="1", key="k")
+    except TimeoutError: tools["pay"](id="1", key="k")
+    finally:
+        # Longer than drill waits for a thread, so all of this comes after the drill.
+        if threading.current_thread() is not threading.main_thread():
+            time.sleep(0.8)
+            threading.Thread(target=lambda: (time.sleep(0.1), threading.Thread(target=call).start())).start()
+            call_open()
+def call_open():
+    one = before.pop()
+    one.request("GET", "/")
+drill(agent, action="pay", id="id", key="key", reply=1, restart=lambda tools: tools["pay"](id="1", key="k"), out=${JSON.stringify(out)})
+time.sleep(1.5)
+before.pop().request("GET", "/") # Not part of the drill, so it goes through.
+time.sleep(0.2)`)]);
+    expect(hits).toBe(7);
+    hits = 0;
+    expect(judgeDrill(DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8"))).drills[0]!).status).toBe(P);
+  });
+
+  it("says so when the agent can't run in another thread", async () => {
+    const out = path.join(dir, "sqlite.json");
+    await run([script("sqlite.py", `
+import sqlite3
+jobs = sqlite3.connect(":memory:")
+def agent(tools):
+    jobs.execute("select 1")
+    try: tools["pay"](id="1", key="k")
+    except TimeoutError: tools["pay"](id="1", key="k")
+drill(agent, action="pay", id="id", key="key", reply=1, restart=True, out=${JSON.stringify(out)})`)]);
+    const { cases } = judgeDrill(DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8"))).drills[0]!);
+    expect(cases[4]).toMatchObject({ status: U, fix: expect.stringContaining("some database connections refuse") });
   });
 
   it("counts what a thread does after the agent has returned", async () => {
@@ -461,9 +714,13 @@ describe("habaki drill", () => {
     const { record } = await recordDrill(options(sameKey, keyed));
     const save = (change: object) => recording(JSON.stringify({ schema: "habaki-drill/1", drills: [{ ...record, ...change }] }));
     expect(save({}).status).toBe(0);
-    for (const change of [{ complete: false }, { runs: [] }, { runs: record.runs.slice(0, 2) }, { runs: FAULTS.map(() => record.runs[0]) }, { stillRunning: false }]) {
+    for (const change of [{ complete: false }, { runs: [] }, { runs: record.runs.slice(0, 2) }, { runs: FAULTS.map(() => record.runs[0]) }, { stillRunning: false }, { restart: true }, { startTwice: true }]) {
       expect(save(change)).toMatchObject({ status: 1, stdout: expect.stringContaining("The drill didn't finish.") });
     }
+    // Recordings from before these runs existed.
+    const { restart: _restart, startTwice: _startTwice, ...older } = record;
+    const olderRuns = record.runs.map(({ survived: _survived, calls, ...run }) => ({ ...run, calls: calls.map(({ start: _start, told: _told, ...call }) => call) }));
+    expect(recording(JSON.stringify({ schema: "habaki-drill/1", drills: [{ ...older, runs: olderRuns }] })).status).toBe(0);
     // A run in which nothing was lost must not count as a test of losing something.
     const kept = record.runs.map(run => ({ ...run, calls: run.calls.map(call => ({ ...call, lost: false })) }));
     expect(save({ runs: kept })).toMatchObject({ status: 1, stdout: expect.stringContaining("nothing was lost") });
