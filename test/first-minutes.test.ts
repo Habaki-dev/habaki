@@ -158,3 +158,72 @@ it("says so when the agent used none of drill's tools", async () => {
   expect(String(error)).toContain("The agent called none of the tools that drill gave it");
   expect(String(error)).toContain("probably imports its own tools");
 });
+
+const flags = ["--require-outcome", "refunds_create", "--success-path", "$.ok", "--approve"];
+const six = (options: (n: number) => Options = () => ({})) => [1, 2, 3, 4, 5, 6].map(n => trace(n, options(n)));
+
+it("says in how many good runs the action failed, and doesn't blame the name of the field", async () => {
+  save("good.json", six(n => ([2, 3].includes(n) ? { reply: { ok: false, error: "Refused" } } : {})));
+  const piped = await run("protect", "--file", "good.json", ...flags).catch((error: Error) => ({ text: error.message }));
+  expect(piped.text).toContain("In 2 of 5 runs the reply to the action says that it failed.");
+  expect(piped.text).toContain("Case names are left out of piped output.");
+  expect(piped.text).not.toMatch(/name of the field|case:t|Refused/);
+  const named = await run("protect", "--file", "good.json", ...flags, "--show-names").catch((error: Error) => ({ text: error.message }));
+  expect(named.text).toContain("Look at: case:t2, case:t3");
+  const fit = await run("protect", "--diagnose", "--file", "good.json", ...flags.slice(0, 4));
+  expect(fit.text).toContain("In 2 of 5 runs");
+  expect(fit.text).not.toContain("case:t");
+});
+
+it("doesn't call it a failure when the field is only missing in some runs", async () => {
+  save("good.json", six(n => (n === 2 ? { reply: { done: 1 } } : {})));
+  const { text } = await run("protect", "--file", "good.json", ...flags, "--show-names").catch((error: Error) => ({ text: error.message }));
+  expect(text).toContain("In 1 of 5 runs the field after --success-path isn't true. In the others it is, so its name is right.");
+  expect(text).toContain("Look at: case:t2");
+});
+
+it("puts a refused call before a value in another form, and still can't tell", async () => {
+  save("good.json", six());
+  await run("protect", "--file", "good.json", ...flags);
+  const typo = (reply: unknown) => six().map(one => one.id !== "trace-3" ? one : { ...one, observations: one.observations.map(o => o.name === "refunds_create" ? { ...o, input: { charge_id: "ch_a_83" }, output: reply } : o) });
+  save("refused.json", typo({ error: "No charge with that ID" }));
+  const refused = await run("check", "--file", "refused.json");
+  expect(refused.code).toBe(1);
+  expect(refused.text).toContain(`? case:t3  Can't tell: refunds_create replied with an error, and got "charge_id" in another form`);
+  expect(refused.text).toContain("Fix: Read the reply in your trace first.");
+  expect(refused.text).not.toContain("No charge with that ID");
+  const comment = await run("check", "--file", "refused.json", "--format", "pr-comment");
+  expect(comment.text).toContain("Replied with an error, and `charge_id` is written in another form than its source");
+
+  save("worked.json", typo({ ok: true }));
+  const worked = await run("check", "--file", "worked.json");
+  expect(worked.code).toBe(1);
+  expect(worked.text).toContain(`? case:t3  Can't tell: refunds_create got "charge_id" in another form`);
+});
+
+it("shows the same problem once from four runs on, with every case, and keeps each run in JSON", async () => {
+  save("good.json", six());
+  await run("protect", "--file", "good.json", ...flags);
+  save("three.json", six(n => ({ skip: n > 3 })));
+  expect((await run("check", "--file", "three.json")).text.match(/Stopped before/g)).toHaveLength(3);
+
+  save("four.json", six(n => (n > 2 ? { skip: true } : n === 1 ? { reply: { ok: false } } : {})));
+  const { code, text } = await run("check", "--file", "four.json");
+  expect(code).toBe(1);
+  expect(text).toContain("  ✗ 4 runs  Stopped before refunds_create\n      case:t3, case:t4, case:t5, case:t6\n");
+  expect(text).toContain("  ✗ case:t1  refunds_create failed");
+  expect(text.match(/Fix: Check for an early return/g)).toHaveLength(1);
+  const comment = (await run("check", "--file", "four.json", "--format", "pr-comment")).text;
+  expect(comment).toContain("| **4 runs:** `case:t3`, `case:t4`, `case:t5`, `case:t6` | FAIL |");
+  expect(comment).toContain("4 runs [FAIL] Stopped before refunds_create (outcome_missing)\n   Runs: case:t3, case:t4, case:t5, case:t6\n");
+  const json = (await run("check", "--file", "four.json", "--format", "json")).text;
+  for (const n of [3, 4, 5, 6]) expect(json).toContain(`"caseLabel": "case:t${n}"`);
+});
+
+it("keeps the runs out of what Node.js prints for an error that nobody catches", async () => {
+  const { ReviewError } = await import("../src/protect/review.js");
+  const { inspect } = await import("node:util");
+  const error = new ReviewError("In 1 of 2 runs the action failed.").about([{ rootInput: "synthetic private text" } as never]);
+  expect(error.runs).toHaveLength(1);
+  expect(inspect(error, { depth: 9 }) + JSON.stringify(error)).not.toContain("synthetic private text");
+});

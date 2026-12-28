@@ -22,7 +22,7 @@ import type { EfficiencySummary } from "../ir/workflow.js";
 import type { ReportDiff } from "./diff.js";
 import { findingTitles } from "./labels.js";
 import {
-  describeAlsoWrong, describeComparisonGap, describeNoMatch, describeOtherFailures, describeRuleInPlainEnglish, overlapFix, plainCaseHeadline, plainExplanation,
+  describeAlsoWrong, describeComparisonGap, describeNoMatch, describeOtherFailures, describeRuleInPlainEnglish, ERROR_REPLY, errorReplyFix, groupSame, overlapFix, plainCaseHeadline, plainExplanation,
 } from "./plain-english.js";
 
 function hasMaskedInput(value: unknown): boolean {
@@ -395,6 +395,9 @@ export function sanitizeCaseSummary(
     } else if (reason === "outcome_argument_changed" && mismatchedArgs?.length && writeTool) {
       evidence = `\`${writeTool}\` got another value for ${mismatchedArgs.map(arg => `\`${arg}\``).join(" and ")} than every good run`;
       fix = repairs.outcome_argument_changed;
+    } else if (reason === "outcome_value_unclear" && observedReply === ERROR_REPLY && mismatchedArgs?.[0]) {
+      evidence = `Replied with an error, and \`${mismatchedArgs[0]}\` is written in another form than its source`;
+      fix = errorReplyFix(mismatchedArgs[0]);
     } else if (reason) {
       const unnamed = offendingTool && !headline.includes(offendingTool) ? `\`${offendingTool}\`: ` : "";
       evidence = unnamed + plainExplanation(reason).shortCause;
@@ -439,6 +442,9 @@ function renderGroupedFindings(findings: readonly Finding[], privacy: ScanPrivac
 
 /** A case name can hold underscores and square brackets, which Markdown would read as emphasis or a link. */
 const markdownText = (text: string): string => text.replace(/[_[\]]/g, "\\$&");
+
+/** Everything that a report says about a run, apart from which run it is. */
+const sameProblem = ({ caseLabel: _, traceIndex: __, ...rest }: SanitizedCaseSummary): string => JSON.stringify(rest);
 
 function escapeTableCell(text: string): string {
   return text.replaceAll("|", "\\|").replaceAll("\n", " ");
@@ -626,14 +632,16 @@ export function formatCheckPrompt(
 
   if (affected.length > 0) {
     lines.push("", "Failing / unverified cases:");
-    affected.forEach((c, idx) => {
+    groupSame(affected, sameProblem).forEach((group, idx) => {
+      const c = group[0]!;
       const tag = c.status === "unverified" ? "UNVERIFIED" : c.selection === "forbidden" ? "FORBIDDEN" : "FAIL";
       const plainEvidence = c.evidence?.replaceAll("`", "").replaceAll("**", "");
       // A coding agent must not get the advice to accept the call. Only a person can say that it is right.
       const plainFix = c.reason === "security_finding" ? undefined : c.fix?.replaceAll("`", "");
       // A coding agent can't look up a hidden name, but it can count the runs in the file.
-      const place = isHiddenCaseLabel(c.caseLabel) ? ` (run ${c.traceIndex + 1} in the trace file)` : "";
-      lines.push(`${idx + 1}. ${c.caseLabel}${place} [${tag}] ${c.headline}${c.reason ? ` (${c.reason})` : ""}`);
+      const names = group.map(({ caseLabel, traceIndex }) => caseLabel + (isHiddenCaseLabel(caseLabel) ? ` (run ${traceIndex + 1} in the trace file)` : ""));
+      lines.push(`${idx + 1}. ${group.length > 1 ? `${group.length} runs` : names[0]} [${tag}] ${c.headline}${c.reason ? ` (${c.reason})` : ""}`);
+      if (group.length > 1) lines.push(`   Runs: ${names.join(", ")}`);
       if (plainEvidence) lines.push(`   Evidence: ${plainEvidence}`);
       if (plainFix) lines.push(`   Fix: ${plainFix}`);
     });
@@ -765,11 +773,13 @@ export function formatPrComment(
       "| Case | Status | Issue | Evidence | Fix |",
       "| :--- | :--- | :--- | :--- | :--- |",
     );
-    for (const c of affected) {
+    for (const group of groupSame(affected, sameProblem)) {
+      const c = group[0]!;
       const badge = c.status === "unverified" ? "UNVERIFIED" : c.selection === "forbidden" ? "FORBIDDEN" : "FAIL";
+      const names = group.map(({ caseLabel }) => `\`${escapeTableCell(caseLabel)}\``).join(", ");
       const issue = c.reason ? `${c.headline} (\`${c.reason}\`)` : c.headline;
       lines.push(
-        `| \`${escapeTableCell(c.caseLabel)}\` | ${badge} | ${escapeTableCell(issue)} | ${escapeTableCell(c.evidence ?? "-")} | ${escapeTableCell(c.fix ?? "-")} |`,
+        `| ${group.length > 1 ? `**${group.length} runs:** ` : ""}${names} | ${badge} | ${escapeTableCell(issue)} | ${escapeTableCell(c.evidence ?? "-")} | ${escapeTableCell(c.fix ?? "-")} |`,
       );
     }
     const notes = explainCaseLabels(affected.map(c => c.caseLabel), { ...opts?.caseNotes, showCaseNames: current.showCaseNames });

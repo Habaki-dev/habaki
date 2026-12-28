@@ -102,7 +102,8 @@ habaki check --contract review/contract.json --baseline review/baseline.json --f
 
 <!-- output -->
 ```text
-  ✗ case:t1  Called unexpected tool policy_page
+  ✗ 6 runs  Called unexpected tool policy_page
+      case:t1, case:t2, case:t3, case:t4, case:t5, case:t6
 ```
 
 If you know the tool only reads, say so in a config file next to the rule:

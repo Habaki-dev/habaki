@@ -178,9 +178,15 @@ You passed `--baseline`, and something got worse than the saved runs. The line `
 
 Add `--allow-performance-drift`. Real failures, errors and cost still count.
 
+### One entry for many runs
+
+When four or more runs have the same problem and the same advice, the terminal and the pull request comment show them once, such as `10 runs  Stopped before refunds_create`, with the names of the cases below or beside it. `--format json` still has one entry for each run.
+
 ### `Can't tell: ... got "phone" in another form`
 
 The value is written in another form than in the lookup's reply or the input, and Habaki can't tell whether both mean the same. The message names the two forms, such as a time with and without its time zone. Have the agent send the value as it got it, or convert it in the tool's own code after the call is recorded. [Values written another way](protect-design.md#values-written-another-way) lists what counts as the same.
+
+If the message starts with "replied with an error", read the tool's reply first. The agent may have mistyped the ID, and the service turned it down. The result stays "can't tell", which fails the check.
 
 ### `Called unexpected tool`
 

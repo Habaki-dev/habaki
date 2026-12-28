@@ -476,7 +476,7 @@ future traces without tool calls. No recorded calls or CI commands are run.
   --show-case-names            Show every case name in results. Without it habaki shows names made of
                                everyday words, such as case:late-order, and hides the others.
                                An email address, a long number or a key stays hidden
-  --show-names                 Show names of tools and fields when a choice is needed, also in piped
+  --show-names                 Show names of tools, fields and cases when protect stops, also in piped
                                output. For a script or a coding assistant that can't use a terminal
   --allow-new-tools            Warn instead of fail on every tool absent from training. Without it,
                                a new tool only warns if its name says that it reads, or if it was

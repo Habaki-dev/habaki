@@ -113,6 +113,17 @@ export class ReviewError extends Error {
     this.name = "ReviewError";
   }
 
+  /**
+   * The runs that this error is about, when the others were fine. RAM only: their case names go to a terminal and nowhere
+   * else. A private field, because Node.js prints every other one when nobody catches the error.
+   */
+  #runs?: NormalizedTrace[];
+  get runs(): NormalizedTrace[] | undefined { return this.#runs; }
+  about(runs: NormalizedTrace[]): this {
+    this.#runs = runs;
+    return this;
+  }
+
   /** What the fit check says instead of the usual finding and next step for this code. Never holds a name or a value. */
   advice?: { finding: string; action: string };
 
@@ -1178,6 +1189,29 @@ export function acknowledgementPaths(replies: Replies, choices: Choices): string
   return acknowledgementOptions(replies, choices).map(o => o.successPath);
 }
 
+const saysItFailed = (write: NormalizedStep): boolean => contradictions(write, "$").some(kind => kind !== "no_change" && kind !== "dry_run");
+
+function failedActions(failed: NormalizedTrace[], runs: NormalizedTrace[]): ReviewError {
+  const one = failed.length === 1;
+  return new ReviewError(`In ${failed.length} of ${plural(runs.length, "run")} the reply to the action says that it failed. habaki learns from good runs only. Take ${one ? "that run" : "those runs"} out, or record ${one ? "it" : "them"} again after a fix.`, "divergent_cases")
+    .withAdvice("in some runs the action's reply says that it failed", "Take the runs in which the action failed out of the export, or record them again after a fix.").about(failed);
+}
+
+/** When the field after --success-path is right in some runs, its name is right too, and the other runs are the news. */
+function describeOddReplies(groups: Array<{ writes: NormalizedStep[] }>, runs: NormalizedTrace[], path: string, expected: boolean | string): ReviewError | undefined {
+  for (const { writes } of groups) {
+    const odd = writes.flatMap((write, i) => evaluateSanitizedJsonPath(write.output, path).values[0] === expected ? [] : [i]);
+    if (!odd.length || odd.length === writes.length) continue;
+    const oddRuns = odd.flatMap(i => runs[i] ?? []);
+    if (odd.every(i => saysItFailed(writes[i]!))) return failedActions(oddRuns, runs);
+    const one = odd.length === 1;
+    return new ReviewError(`In ${odd.length} of ${plural(runs.length, "run")} the field after --success-path isn't ${JSON.stringify(expected)}. In the others it is, so its name is right. ` +
+      `If the action failed in ${one ? "that run, take it" : "those runs, take them"} out, or record ${one ? "it" : "them"} again after a fix. If it worked there too, choose a field that every good reply has.`, "ack_path_mismatch", [{ successPath: undefined, successEquals: true }])
+      .withAdvice("the reply doesn't have what you asked for in every run", "Look at the runs without it first, because the action may have failed there. If it worked, choose a field that every good reply has.").about(oddRuns);
+  }
+  return undefined;
+}
+
 /** `runs` are the runs that the writes come from, in the same order. */
 export function diagnoseMissingAcknowledgement(groups: Array<{ writes: NormalizedStep[]; arg?: string }>, choices: Choices, runs: NormalizedTrace[]): ReviewError {
   const writeGroups = groups.map(group => group.writes);
@@ -1211,13 +1245,12 @@ export function diagnoseMissingAcknowledgement(groups: Array<{ writes: Normalize
     if (typeof expected === "boolean" && evalValues.some(vals => vals.some(v => v === "true" || v === "false"))) {
       return new ReviewError('The field after --success-path holds the word "true" or "false" as text. habaki needs a real true or false, because it won\'t guess what a text means. Have the tool return true without quotes.', "ack_path_string");
     }
+    const oddRuns = describeOddReplies(groups, runs, choices.successPath, expected);
+    if (oddRuns) return oddRuns;
     return new ReviewError(`In at least one good run the field after --success-path isn't ${JSON.stringify(expected)}. Check the name of the field, for example '$.ok' or '$.status', and the value after --success-equals.`, "ack_path_mismatch", [{ successPath: undefined, successEquals: true }]);
   }
-  const failed = Math.max(...writeGroups.map(writes => writes.filter(w => contradictions(w, "$").some(kind => kind !== "no_change" && kind !== "dry_run")).length));
-  if (failed) {
-    return new ReviewError(`In ${failed} of ${plural(runs.length, "run")} the reply to the action says that it failed. habaki learns from good runs only. Take ${failed === 1 ? "that run" : "those runs"} out, or record ${failed === 1 ? "it" : "them"} again after a fix.`, "divergent_cases")
-      .withAdvice("in some runs the action's reply says that it failed", "Take the runs in which the action failed out of the export, or record them again after a fix.");
-  }
+  const failed = writeGroups.map(writes => runs.filter((_, i) => writes[i] && saysItFailed(writes[i]))).sort((a, b) => b.length - a.length)[0];
+  if (failed?.length) return failedActions(failed, runs);
   const foundBool = new Map<string, boolean>();
   const foundStatus = new Map<string, string>();
   const foundPresent = new Set<string>();
@@ -1627,10 +1660,11 @@ function finalizeCandidates(found: Match[], choices: Choices, runs: NormalizedTr
   if (sameField) {
     throw new ReviewError("--refused-path is the field that proves success. A reply that isn't a success doesn't show that nothing happened. Have your code return a separate field, such as refused: true.");
   }
-  const { message, code, alternatives, reasons, advice } = diagnoseMissingAcknowledgement([{ writes, arg }], choices, runs);
+  const { message, code, alternatives, reasons, advice, runs: oddRuns } = diagnoseMissingAcknowledgement([{ writes, arg }], choices, runs);
   // The answer to a question about this reply only makes sense together with the tool.
   const problem = new ReviewError(message, code, alternatives.map(choice => ({ ...choice, tool: writeTool })), reasons, undefined, writeTool);
   problem.advice = advice;
+  if (oddRuns) problem.about(oddRuns);
   throw problem;
 }
 
@@ -2978,7 +3012,7 @@ function explainSkippedAction(
       // A question about the reply or the ID comes next. It doesn't change which runs acted.
       if (!(e instanceof ReviewError)) return false;
       if (e.alternatives.some(a => a.tool ?? a.arg ?? a.successPath ?? a.allowOlderLookup)) return true;
-      if (e.code.startsWith("ack_")) replyProblem ??= e;
+      if (e.code.startsWith("ack_") || e.runs) replyProblem ??= e;
       return false;
     }
   };

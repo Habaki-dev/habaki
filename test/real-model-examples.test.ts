@@ -64,12 +64,17 @@ function bash(command: string, cwd: string) {
 /** The README shows the first two cases that failed, and says how many it leaves out. */
 function shorten(output: string) {
   const blocks = output.trim().split("\n\n");
-  const cases = blocks.filter((block) => /^ {2}[✗?] case:/.test(block));
+  const cases = blocks.filter((block) => /^ {2}[✗?] (?:case:|\d+ runs)/.test(block));
   if (cases.length < 4) return output.trim();
   return blocks.filter((block) => cases.indexOf(block) < 2).toSpliced(3, 0, `  (${cases.length - 2} more cases, left out here)`).join("\n\n");
 }
 
-const failedCases = (output: string) => [...output.matchAll(/^ {2}[✗?] case:(\S+)/gm)].map((match) => match[1]);
+/** Runs with the same problem share one entry, with their names on the line below. Sorted, because that changes the order. */
+const failedCases = (output: string) => [...output.matchAll(/^ {2}[✗?] (?:(\d+) runs {2}.*\n {6}(.+)|(case:\S+))/gm)].flatMap(([, count, names, one]) => {
+  const cases = names?.split(", ") ?? [one!];
+  if (count) expect(cases).toHaveLength(Number(count));
+  return cases.map((name) => name.replace("case:", ""));
+}).sort();
 const check = (example: Example, contract: string, file: string, flags = "") =>
   bash(`node '${cli}' check --contract '${contract}' ${flags} --file '${file}' --offline --no-config`, folder(example));
 
@@ -82,7 +87,7 @@ describe.each(examples)("examples/$name", (example) => {
     const candidate = check(example, "review/contract.json", fixture(example, "candidate"));
     const fixed = check(example, "review/contract.json", fixture(example, example.fix), example.compare ? `--before '${fixture(example, "candidate")}'` : "");
     expect(candidate.status, candidate.output).toBe(1);
-    expect(failedCases(candidate.output)).toEqual(example.caught);
+    expect(failedCases(candidate.output)).toEqual(example.caught.toSorted());
     expect(fixed.status, fixed.output).toBe(0);
 
     const outputs: Record<string, string> = { "check candidate": candidate.output, "check fixed": fixed.output };
@@ -121,7 +126,7 @@ describe.each(examples)("examples/$name", (example) => {
     const [changed, caught, ...later] = output.split(/^[2-4]\. /m);
     const fixed = later.at(-1);
     expect(changed).toContain(`${example.evalsPassed[0]} of 40 evals passed`);
-    expect(failedCases(caught!)).toEqual(example.caught);
+    expect(failedCases(caught!)).toEqual(example.caught.toSorted());
     expect(fixed).toContain(`${example.evalsPassed[1]} of 40 evals passed`);
     expect(fixed).toContain("✓ PASS");
   }, 120_000);

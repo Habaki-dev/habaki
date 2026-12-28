@@ -1,7 +1,7 @@
 import { findingTitles } from "../emit/labels.js";
 import {
   ANOTHER_VALUE, overlapFix,
-  describeAlso, describeComparisonGap, describeNoMatch, describeOtherFailures, describeUncounted, describeReportHeadline, describeWait, loopAdvice, markReadOnlyAdvice, plainCaseHeadline, plainExplanation, safeToRetryAdvice,
+  describeAlso, describeComparisonGap, describeNoMatch, describeOtherFailures, describeUncounted, describeReportHeadline, describeWait, ERROR_REPLY, errorReplyFix, groupSame, loopAdvice, markReadOnlyAdvice, plainCaseHeadline, plainExplanation, safeToRetryAdvice,
   describeLostCall, lostCallFix,
 } from "../emit/plain-english.js";
 import { writePrivateJson } from "../private-file.js";
@@ -1144,7 +1144,19 @@ function describeCaseDiagnosis(
     if (cause) return cause;
   }
   if (result.reason === "outcome_value_unclear" && write && primaryRule && failed.length) {
-    return describeUnclearValue(write, primaryRule, failed.find(f => f.rule === primaryRule)?.read, trace.rootInput) ?? {};
+    const unclear = describeUnclearValue(write, primaryRule, failed.find(f => f.rule === primaryRule)?.read, trace.rootInput);
+    const doubt = replyDoubt(write, outcome);
+    const arg = unclear?.mismatchedArgs[0];
+    // Whether the two forms mean the same matters less when the reply already says that the call was turned down.
+    if (unclear && arg && (doubt === "error" || doubt === "failed_status") && !fieldSaysWorked(write, outcome)) {
+      return {
+        ...unclear,
+        observedReply: ERROR_REPLY,
+        detail: `The reply of ${outcome.canonicalToolKey} reports an error, so the change was probably not made. ${unclear.detail}`,
+        fix: errorReplyFix(arg),
+      };
+    }
+    return unclear ?? {};
   }
   if (result.reason === "write_precondition_uncorrelated" && write && primaryRule && isInputRule(primaryRule)) {
     return describeWrongInput(write, primaryRule, [...new Set(blamed.flatMap(p => p.correlatedArgPath ?? []))].filter(a => a !== primaryRule.correlatedArgPath), contract, trace.rootInput);
@@ -3312,12 +3324,8 @@ export function formatCheckReport(
     const cleanNoOpCases = cases.filter(c => c.status === "clean");
     const excludedCases = cases.filter(c => c.status === "excluded");
 
-    const renderRunBlock = (c: CheckCaseDetail, mark: string) => {
-      const headline = plainCaseHeadline(c, writeTool);
-      const refSuffix = c.traceRef && c.traceRef !== c.caseLabel ? dim(` [${c.traceRef}]`) : "";
-      lines.push("");
-      lines.push(`  ${mark} ${bold(c.caseLabel)}  ${bold(headline)}${refSuffix}`);
-
+    const describeRun = (c: CheckCaseDetail): string[] => {
+      const lines: string[] = [];
       if (c.idComparison) {
         const cmp = c.idComparison;
         lines.push(`      ${cmp.readTool}  returned  ${cmp.lookupToken}`);
@@ -3348,10 +3356,21 @@ export function formatCheckReport(
       }
       const also = describeAlso(c);
       if (also) lines.push(`      Also: ${also}`);
+      return lines;
+    };
+    const renderRuns = (runs: CheckCaseDetail[], mark: string) => {
+      const described = runs.map(c => ({ c, headline: plainCaseHeadline(c, writeTool), body: describeRun(c) }));
+      for (const group of groupSame(described, ({ headline, body }) => [headline, ...body].join("\n"))) {
+        const { headline, body } = group[0]!;
+        const names = group.map(({ c }) => ({ label: c.caseLabel, ref: c.traceRef && c.traceRef !== c.caseLabel ? dim(` [${c.traceRef}]`) : "" }));
+        lines.push("", group.length === 1 ? `  ${mark} ${bold(names[0]!.label)}  ${bold(headline)}${names[0]!.ref}` : `  ${mark} ${bold(`${group.length} runs`)}  ${bold(headline)}`);
+        if (group.length > 1) lines.push(`      ${names.map(({ label, ref }) => label + ref).join(", ")}`);
+        lines.push(...body);
+      }
     };
 
-    for (const c of failedCases) renderRunBlock(c, red("✗"));
-    for (const c of uncertainCases) renderRunBlock(c, yellow("?"));
+    renderRuns(failedCases, red("✗"));
+    renderRuns(uncertainCases, yellow("?"));
 
     const fineParts: string[] = [];
     if (passedCases.length > 0) {

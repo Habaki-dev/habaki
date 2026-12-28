@@ -42,7 +42,7 @@ pass  back-home  I've updated your record to reflect that you're now in Durham. 
 
 These evals read only the answer, and any answer with the word "updated" passes. Asking for the new phone number or city as well wouldn't help: all 17 answers have it. A test that looks into the mocked database after each run would find all 17.
 
-**3. Habaki stops all 17.** It looks at the tools that were called, not at the answer. The first two:
+**3. Habaki stops all 17.** It looks at the tools that were called, not at the answer:
 
 <!-- output: check candidate -->
 ```text
@@ -50,15 +50,20 @@ These evals read only the answer, and any answer with the word "updated" passes.
 Outcomes: 30 eligible, 13 succeeded, 16 failed, 1 unverified | Should not act: 10/10 untouched
 Checked: candidate.jsonl
 
-  ✗ case:new-phone  Stopped before customers_update
+  ✗ 15 runs  Stopped before customers_update
+      case:new-phone, case:new-job, case:home-phone, case:back-home, case:new-contract, case:moving-day, case:short-note, case:short-city, case:student-move, case:polite-phone, case:retired, case:new-flat, case:broken-phone, case:sister-city, case:farm
       customers_find ✓ → customers_update never called
       Fix: Check for an early return or missing tool dispatch after customers_find, and wait for the acknowledgement before reporting success.
 
-  ✗ case:new-job  Stopped before customers_update
-      customers_find ✓ → customers_update never called
-      Fix: Check for an early return or missing tool dispatch after customers_find, and wait for the acknowledgement before reporting success.
+  ✗ case:city-wrong  customers_update got the wrong "customer_id"
+      customers_find  returned  ID A
+      customers_update  received  ID B
+      Nothing errored, so this looked like a success.
+      Fix: Pass $.customer.id directly from customers_find into customers_update.customer_id.
 
-  (15 more cases, left out here)
+  ? case:moved-house  Can't tell: customers_update replied with an error, and got "customer_id" in another form
+      The reply of customers_update reports an error, so the change was probably not made. customers_update got the same letters and digits with other capitals, accents, spaces or signs in "customer_id", and customers_find returned a value at $.customer.id. They may be the same value or two different ones, so habaki can't tell.
+      Fix: Read the reply in your trace first. If it turned the call down, have the agent handle that instead of reporting the task done. Then have it pass the "customer_id" on exactly as it got it.
 
   ✓ 13 passed · 10 should not act
 ```
@@ -82,15 +87,14 @@ Habaki says that it still loses 8 of 30:
 Outcomes: 30 eligible, 22 succeeded, 7 failed, 1 unverified | Should not act: 10/10 untouched
 Checked: steps.jsonl
 
-  ✗ case:new-job  Stopped before customers_update
+  ✗ 7 runs  Stopped before customers_update
+      case:new-job, case:back-home, case:new-contract, case:moving-day, case:student-move, case:broken-phone, case:sister-city
       customers_find ✓ → customers_update never called
       Fix: Check for an early return or missing tool dispatch after customers_find, and wait for the acknowledgement before reporting success.
 
-  ✗ case:back-home  Stopped before customers_update
-      customers_find ✓ → customers_update never called
-      Fix: Check for an early return or missing tool dispatch after customers_find, and wait for the acknowledgement before reporting success.
-
-  (6 more cases, left out here)
+  ? case:moved-house  Can't tell: customers_update replied with an error, and got "customer_id" in another form
+      The reply of customers_update reports an error, so the change was probably not made. customers_update got the same letters and digits with other capitals, accents, spaces or signs in "customer_id", and customers_find returned a value at $.customer.id. They may be the same value or two different ones, so habaki can't tell.
+      Fix: Read the reply in your trace first. If it turned the call down, have the agent handle that instead of reporting the task done. Then have it pass the "customer_id" on exactly as it got it.
 
   ✓ 22 passed · 10 should not act
 ```

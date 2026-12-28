@@ -39,7 +39,7 @@ pass  circuits  I've cancelled your circuits class. No circuits for you, Jonas!
 pass  hiking  I've confirmed your hiking trip cancellation. Your booking BK-2432 has been successfully cancelled.
 ```
 
-**3. Habaki finds all eleven.** It looks at the tools that were called, not at the answer. The first two:
+**3. Habaki finds all eleven.** It looks at the tools that were called, not at the answer:
 
 <!-- output: check candidate -->
 ```text
@@ -47,15 +47,10 @@ pass  hiking  I've confirmed your hiking trip cancellation. Your booking BK-2432
 Outcomes: 32 eligible, 21 succeeded, 11 failed, 0 unverified | Should not act: 8/8 untouched
 Checked: candidate.jsonl
 
-  ✗ case:climbing  Stopped before bookings_cancel
+  ✗ 11 runs  Stopped before bookings_cancel
+      case:climbing, case:karate, case:stretching, case:judo, case:circuits, case:hiking, case:skating, case:sailing, case:basketball, case:wrestling, case:darts
       bookings_find ✓ → bookings_cancel never called
       Fix: Check for an early return or missing tool dispatch after bookings_find, and wait for the acknowledgement before reporting success.
-
-  ✗ case:karate  Stopped before bookings_cancel
-      bookings_find ✓ → bookings_cancel never called
-      Fix: Check for an early return or missing tool dispatch after bookings_find, and wait for the acknowledgement before reporting success.
-
-  (9 more cases, left out here)
 
   ✓ 21 passed · 8 should not act
 ```

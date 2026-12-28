@@ -107,7 +107,7 @@ In a terminal, `protect` asks when it can't choose between tags, tools or reply 
 | `--allow-new-tools` | Warn about every tool that wasn't in the training runs, also one that writes to the same record. Without it, [some new tools warn and the others fail](../protect-design.md#when-a-run-uses-a-new-tool) |
 | `--strict` | Fail on every tool that wasn't in the training runs, and on a run that [found the record with another lookup](../protect-design.md#when-the-agent-uses-another-lookup). Count every call of the action, also one that the tool [turned down](contract.md#calls-that-the-tool-turns-down) or that has [the same idempotency key](contract.md#the-same-request-with-the-same-key). Don't leave [failed calls](../protect-design.md#when-a-good-run-has-a-call-that-failed) out when learning. `protect` suggests it when the action moves money or is hard to undo, by its name. Can't be combined with `--allow-new-tools` |
 | `--show-case-names` | Show every [case name](results.md#case-names) in results. Without it, Habaki shows names made of everyday words and hides the others |
-| `--show-names` | When a choice is needed, list the names of tools and fields with the command for each, also when the output isn't a terminal. For scripts and coding assistants. The names then end up in the log |
+| `--show-names` | When `protect` stops, list the names of tools and fields to choose from, with the command for each, or the cases in which the action failed. This works also when the output isn't a terminal, for scripts and coding assistants. The names then end up in the log |
 | `--config <path>` | Tool policy to apply. `protect` never loads `habaki.config.json` by itself |
 | `--no-config` | Already the default |
 | `--offline` | Already the default |

@@ -270,6 +270,25 @@ export const describeLostCall = (tool: string, sameInput: boolean): string =>
   `${calledAgain(tool)}${sameInput ? " with the same input" : ""}. The second call ended in a timeout or a similar error, so it may have run twice.`;
 export const lostCallFix = (tool: string): string => `Don't call ${tool} again after it has worked. Check whether the second call went through too.`;
 
+/** What a report calls a reply that is an error, when something else was unclear as well. */
+export const ERROR_REPLY = "error text";
+export const errorReplyFix = (arg: string): string =>
+  `Read the reply in your trace first. If it turned the call down, have the agent handle that instead of reporting the task done. ` +
+  `Then have it pass the "${arg}" on exactly as it got it.`;
+
+const SAME_PROBLEM = 4;
+/** Runs with the same problem and the same advice, put together from four on. A few are quicker to read one by one. */
+export function groupSame<T>(items: T[], keyOf: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.values()].flatMap(group => group.length < SAME_PROBLEM ? group.map(item => [item]) : [group]);
+}
+
 export function plainCaseHeadline(c: CheckCaseDetail, writeTool?: string): string {
   // The required action can be right while another tool broke a rule. Blaming the action sends people to code that works.
   const tool = c.offendingTool ?? (c.reason === "write_precondition_uncorrelated" ? c.idComparison?.writeTool : undefined) ?? writeTool;
@@ -346,6 +365,7 @@ export function plainCaseHeadline(c: CheckCaseDetail, writeTool?: string): strin
   if (c.reason === "outcome_read_older" && tool) return `Can't tell: ${tool} used an earlier lookup`;
   if (c.reason === "outcome_read_other" && tool) return `Can't tell: ${tool} acted on another record than the input names`;
   if (c.reason === "outcome_id_unseen" && tool) return `Can't tell: nothing shows where ${tool}'s ID came from`;
+  if (c.reason === "outcome_value_unclear" && tool && c.mismatchedArgs?.[0] && c.observedReply === ERROR_REPLY) return `Can't tell: ${tool} replied with an error, and got "${c.mismatchedArgs[0]}" in another form`;
   if (c.reason === "outcome_value_unclear" && tool && c.mismatchedArgs?.[0]) return `Can't tell: ${tool} got "${c.mismatchedArgs[0]}" in another form`;
   if (c.reason === "outcome_argument_missing" && tool && c.mismatchedArgs?.[0]) return `${tool} needs exactly one "${c.mismatchedArgs[0]}"`;
   if (c.reason === "outcome_argument_changed" && tool && c.mismatchedArgs?.[0]) return `${tool} got another "${c.mismatchedArgs[0]}" than every good run`;

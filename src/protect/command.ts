@@ -55,6 +55,15 @@ export function unusableValue(value: string, successPath?: string): string {
     `If a good reply always has this wording, use --success-path ${quote(successPath ?? "$.status")} --success-text ${plain ? quote(value) : "'WORDING'"} instead.`;
 }
 
+/** Which runs to look at. A run without a case tag has nothing to call it by that wouldn't change with the file. */
+function describeRuns(runs: NormalizedTrace[], terminal: boolean): string {
+  const names = labelCases(runs, true).labels.filter(label => !label.startsWith("Case #"));
+  if (!names.length) return "\nTag each run with its test case, such as case:late-order, and habaki can say which runs these are.";
+  if (!terminal) return "\nCase names are left out of piped output. To see which runs these are, run this in a terminal or add --show-names.";
+  const more = runs.length - Math.min(names.length, MAX_CHOICES);
+  return `\nLook at: ${names.slice(0, MAX_CHOICES).join(", ")}${more ? ` and ${more} more` : ""}`;
+}
+
 const TAG_FLAGS = ["--selector-tag", "--forbid-tag"];
 const CHOICE_FLAGS = ["--require-outcome", "--required-arg", "--success-path", "--success-equals", "--success-present", "--success-text", "--success-arg"];
 const MAX_CHOICES = 8;
@@ -69,7 +78,7 @@ export function describeChoices(error: ReviewError, args: string[], terminal: bo
     return terminal ? `\n${describeFlagged(error.flagged).map(line => `  ${line}`).join("\n")}`
       : "\nThe tool's name is left out of piped output. To see it with the flag to paste, run this in a terminal or add --show-names.";
   }
-  const idle = terminal && error.skipped ? `\n${describeSkipped(error.skipped)}` : "";
+  const idle = terminal && error.skipped ? `\n${describeSkipped(error.skipped)}` : error.runs ? describeRuns(error.runs, terminal) : "";
   if (!choices.length) return idle;
   if (!terminal) return "\nNames are left out of piped output. To see each choice with a command to paste, run this in a terminal or add --show-names.";
   const kept: string[] = [];

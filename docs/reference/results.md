@@ -232,7 +232,7 @@ About the reply:
 | `ack_text_varies` | The reply is text, and the good runs share too little wording | Have the tool return a success field, a status or an ID. If you know words that only a good reply has, use [`--success-text`](contract.md#tools-that-reply-in-words) |
 | `ack_negative_field` | The only field is `false`, such as `isError` | If `false` means it worked, add `--success-equals false` |
 | `ack_inverted` | The field has the opposite value | If that value means success, change `--success-equals` |
-| `ack_path_mismatch` | The `--success-path` field doesn't have the expected value in every run | Correct the path or the value |
+| `ack_path_mismatch` | The `--success-path` field doesn't have the expected value in every run | If it has it in some runs, the name is right. Look at the others first, because the action may have failed there. Otherwise correct the path or the value |
 | `ack_string`, `ack_path_string` | The field holds the text `"true"`, not `true` | Return a real true or false |
 | `ack_not_boolean` | Nothing in the reply shows success | Not supported until the tool returns a success field, a status or an ID |
 
