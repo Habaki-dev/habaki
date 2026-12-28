@@ -137,7 +137,7 @@ If your old rule needed options, look them up in the old `contract.json`:
 | `selector.tagsAny` | `--selector-tag` |
 | `outcome.forbidTagsAny`, `outcome.forbidExcluded` | `--forbid-tag`, `--forbid-excluded` |
 | `enforceApprovedTools`, if it is `false` | `--allow-new-tools` |
-| `enforceApprovedTools`, if it is `true` | `--strict`, if every new tool still has to fail. Without it, [some only give a warning](protect-design.md#when-a-run-uses-a-new-tool), and [another lookup](protect-design.md#when-the-agent-uses-another-lookup) can replace the one in the rule. A call that the tool [turned down](reference/contract.md#calls-that-the-tool-turns-down) no longer counts as a second one |
+| `enforceApprovedTools`, if it is `true` | `--strict`, if every new tool still has to fail. Without it, [some only give a warning](protect-design.md#when-a-run-uses-a-new-tool), and [another lookup](protect-design.md#when-the-agent-uses-another-lookup) can replace the one in the rule. A [lookup that runs too often](protect-design.md#when-a-lookup-runs-twice) only gives a warning. A call that the tool [turned down](reference/contract.md#calls-that-the-tool-turns-down) no longer counts as a second one |
 
 You no longer need `--required-arg`. Habaki checks every argument that was copied from a lookup.
 

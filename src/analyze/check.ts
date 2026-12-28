@@ -48,7 +48,7 @@ import { contradictedArgument, readFixed } from "./shown-arguments.js";
 import { trialArguments, DOUBTS, ERROR_KEY_RE, isFailedWord, fieldSaysWorked, isFilled, readReply, receiptDoubt, replyDoubt } from "./reply.js";
 import { quoteArg, quoted } from "../messages.js";
 import { unexpectedWrites } from "../emit/unexpected-writes.js";
-import { judgeNewTool } from "./new-tools.js";
+import { isHarmlessRepeat, judgeNewTool } from "./new-tools.js";
 import { otherLookups } from "./other-lookups.js";
 import { earlierTries, isRetryKey, retryKeyOf } from "./same-key.js";
 import { correctedCalls, isClearRefusal } from "./clear-refusals.js";
@@ -1971,6 +1971,9 @@ export const mayAskAgain = ({ canonicalToolKey: tool, mcpServer, policy }: Pick<
   !!contract.hardInvariants.outcome && contract.hardInvariants.outcome.canonicalToolKey !== tool &&
   (!!contract.tools[tool]?.safeToRetry || (policy.sideEffect !== "mutating" && asksForApproval(tool, mcpServer) && !!contract.hardInvariants.stepReplies?.some(reply => reply.tool === tool)));
 
+/** An agent that looks up the same thing more often than this is stuck, and that fails even if it changes nothing. */
+const STUCK_AFTER = 10;
+
 /** True when a call may be made again after an error. How often is checked for each run. Never true for the action. */
 const mayTryAgain = (step: Pick<NormalizedStep, "canonicalToolKey" | "mcpServer" | "policy">, contract: WorkflowContract): boolean =>
   mayWaitOn(step, contract) || isLookupHere(step, contract) || mayAskAgain(step, contract) || (step.policy.sideEffect !== "mutating" && mayPrepareAgain(step, contract));
@@ -2377,13 +2380,13 @@ export function checkTracesAgainstContract(
 
       // 1. Approved tools gate (hard fail or soft warning)
       const seenUnapproved = new Set<string>();
-      const { warnOnNewReads, warnOnSeparateWork } = contract.hardInvariants;
+      const { warnOnNewReads, warnOnSeparateWork, warnOnRepeatedLookups } = contract.hardInvariants;
       for (const step of scopeSteps) {
         if (!approvedSet.has(step.canonicalToolKey) && !seenUnapproved.has(step.canonicalToolKey)) {
           seenUnapproved.add(step.canonicalToolKey);
           const use = !outcome || (contract.hardInvariants.enforceApprovedTools && !warnOnNewReads && !warnOnSeparateWork) ? undefined
             : judgeNewTool(scopeSteps.filter(s => s.canonicalToolKey === step.canonicalToolKey), scopeSteps, contract, trace.rootInput);
-          const isHarmless = (warnOnNewReads && use === "reads") || (warnOnSeparateWork && use === "separate") || (use === "refused" && !!outcome?.ignoreClearRefusals);
+          const isHarmless = (warnOnNewReads && (use === "reads" || use === "queries")) || (warnOnSeparateWork && use === "separate") || (use === "refused" && !!outcome?.ignoreClearRefusals);
           // Only a policy-verified read can be advisory under an outcome rule.
           // Unknown and mutating tools retain the approved-tools gate.
           const extraRead = outcome && step.policy.verified && step.policy.sideEffect === "read_only";
@@ -2410,7 +2413,7 @@ export function checkTracesAgainstContract(
               message: mayHaveChanged
                 ? `New tool "${step.canonicalToolKey}" may have changed something else. The good runs never used it, and habaki doesn't check whether that was right.`
                 : isHarmless
-                ? `New tool "${step.canonicalToolKey}": the good runs never used it. ${use === "reads" ? "By its name it only reads." : "It turned down every call, so nothing changed."}`
+                ? `New tool "${step.canonicalToolKey}": the good runs never used it. ${use === "reads" ? "By its name it only reads." : use === "queries" ? "Every query that it was sent only reads." : "It turned down every call, so nothing changed."}`
                 : `New tool "${step.canonicalToolKey}": the good runs never used it. Your ${extraRead ? "settings say that it only reads" : "rule lets every new tool through"}.`,
               metadata: {
                 sideEffect: step.policy.sideEffect,
@@ -2483,6 +2486,16 @@ export function checkTracesAgainstContract(
           const { count, allowed: maxAllowed, waited, changedEarly, stillBusy } = judgeRepeats(calls, contract, action, nothingMade);
           // "Acted before the job was done" says it better.
           const isKnown = waitProblems.some(({ rule, problem }) => rule.tool === toolKey && problem !== "unclear");
+          // Acting on a job that was still running is a problem of its own.
+          if (count > maxAllowed && !loopFixes.has(toolKey) && !isKnown && warnOnRepeatedLookups && outcome && toolKey !== outcome.canonicalToolKey && stillBusy !== "before" && count <= STUCK_AFTER && isHarmlessRepeat(calls)) {
+            const known = warnings.slice(traceWarnStart).some(w => w.kind === "repeated_lookup" && w.canonicalToolKey === toolKey);
+            if (!known) warnings.push({
+              kind: "repeated_lookup", contractId: contract.contractId, traceRef, canonicalToolKey: toolKey,
+              message: `"${toolKey}" looked up the same thing ${count} times (the rule expects at most ${maxAllowed}).`,
+              metadata: { observedRepeats: count, maxExactRepeats: maxAllowed },
+            });
+            continue;
+          }
           if (count > maxAllowed && !loopFixes.has(toolKey) && !isKnown) {
             const spec = toolKey !== outcome?.canonicalToolKey ? contract.tools[toolKey] : undefined;
             const asSafe = spec && { ...contract, tools: { ...contract.tools, [toolKey]: { ...spec, safeToRetry: true as const } } };
@@ -3414,7 +3427,7 @@ export function formatCheckReport(
       // The same new tool in fifty runs is one thing to look at.
       const sentences = new Map<string, { count: number; kind: string }>();
       for (const w of advisoryWarnings) {
-        const inFull = ["first_step_unchecked", "list_items_unchecked", "new_optional_tool"].includes(w.kind);
+        const inFull = ["first_step_unchecked", "list_items_unchecked", "new_optional_tool", "repeated_lookup"].includes(w.kind);
         const text = inFull ? w.message : `${plainExplanation(w.kind).headline}${w.canonicalToolKey ? ` on ${w.canonicalToolKey}` : ""}`;
         sentences.set(text, { count: (sentences.get(text)?.count ?? 0) + 1, kind: w.kind });
       }

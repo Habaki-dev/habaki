@@ -372,10 +372,12 @@ Habaki can't do this for lists that stand side by side, such as `{"ids": [...], 
 
 A run may make the same lookup twice:
 
-- **Before the action,** the second reply has to be the same as the first. If it changed, the run fails with `repeat_loop_violation`, because the first call may have changed something.
+- **Before the action,** the second reply has to be the same as the first. If it changed, you get the warning `repeated_lookup`, because the first call may have changed something.
 - **After the action,** the reply may have changed. The action changes the record, so an agent that reads it again to check its work gets a new status or time.
 
-A third call fails, unless a good run made that many. If your config marks the tool as verified and read-only, the reply may change before the action too.
+A third call gives the same warning, unless a good run made that many. More than 10 calls fail the run with `repeat_loop_violation`, because the agent is stuck. So do repeats that made something, by their replies: each one has another ID of its own, such as `invoice_id: "INV-1"` and then `"INV-2"`, or says `created: true`. IDs inside a list don't count, because a search may find something else the next time. If your config marks the tool as verified and read-only, the reply may change before the action too.
+
+With `--strict`, and in rules from 1.0.0-rc.1, every one of these repeats fails. A tool that isn't a lookup by its name or your config fails when it is repeated, in every rule.
 
 ### When the agent waits for a job
 
@@ -497,9 +499,10 @@ Habaki can't tell what `query_db`, `load_order` or a name in another language, s
 
 ### When a run uses a new tool
 
-An agent may use a tool that none of the good runs used. Most of the time that is fine, such as one more lookup. So the check only gives a warning in three cases:
+An agent may use a tool that none of the good runs used. Most of the time that is fine, such as one more lookup. So the check only gives a warning in four cases:
 
-- **The tool only reads.** Its name says that it reads or calculates, such as `get_policy` or `calculate_total`, and it wasn't given something that writes, such as `DELETE FROM orders`.
+- **The tool only reads.** Its name says that it reads or calculates, such as `get_policy` or `calculate_total`, and it wasn't given something that writes, such as `DELETE FROM orders`. A name with a second verb, such as `check_and_fix`, doesn't count.
+- **It was only sent queries that read.** The tool runs database statements, such as `sql_exec_tool` or `run_query`, and every statement in the run is a plain `SELECT`, `SHOW`, `DESCRIBE` or `EXPLAIN`. It doesn't matter if the database answered. A statement that calls a function that Habaki doesn't know, such as `SELECT refund_all()`, fails, and so does a call with an argument that could send the result somewhere, such as `destination_table`.
 - **It was used on another record that the agent had opened.** The call names a record by an ID of its own, and a lookup opened that record before. Every ID in the call came from an earlier reply or the run's input. It has neither the ID that the action uses, nor an ID that a lookup returned with that record, such as its customer. This warning has a code of its own, `unexpected_write`, and stands right beside the verdict: `UNEXPECTED CHANGE  cancel_order may have changed something else in 1 run`.
 - **It was turned down.** The tool replied to every call with [an error that says what was wrong with the request](reference/contract.md#calls-that-the-tool-turns-down), so nothing changed.
 
@@ -507,11 +510,11 @@ The run fails with `unapproved_tool` if the new tool:
 
 - was given the same record as the action, or the customer or another ID that belongs to it
 - deletes or removes something, by its name, on any record
-- runs commands or code, or sends any request, such as `bash` or `call_api`
+- runs commands, code or any other statement, or sends any request, such as `bash` or `call_api`
 - doesn't name a record by an ID, or its arguments weren't recorded
 - was given a record that the agent hadn't opened, such as a transfer to an account that no lookup returned
 
-**What you lose:** Habaki doesn't check whether the new call was right. If the agent refunds the right order and then also cancels somebody else's, the run passes with a warning. So does a tool that is called `get_order` and changes the order. Read the warnings, or choose one of these. If the action may move money or be hard to undo, such as `create_refund` or `send_email`, `protect` suggests `--strict`, and in a terminal you can answer `s` to save the rule that way.
+**What you lose:** Habaki doesn't check whether the new call was right. If the agent refunds the right order and then also cancels somebody else's, the run passes with a warning. So does a tool that is called `get_order` and changes the order, and a query on a view that calls a function which changes something. Read the warnings, or choose one of these. If the action may move money or be hard to undo, such as `create_refund` or `send_email`, `protect` suggests `--strict`, and in a terminal you can answer `s` to save the rule that way.
 
 | You want | Do this |
 | --- | --- |

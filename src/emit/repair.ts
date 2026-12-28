@@ -93,6 +93,7 @@ const repairs: Record<Finding["kind"], string> = {
   byte_ceiling_regression: "Project only consumed fields or paginate large results. Verify that the consumer still receives each required field.",
   latency_ceiling_regression: "Use a timed mock to isolate stalls. Bound waits and test that a timeout leaves the task incomplete.",
   unexpected_write: "Check in the trace whether this call was right. If it wasn't, fix the agent. To make such a call fail, learn the rule again with habaki protect --strict.",
+  repeated_lookup: "Keep the first reply and use it again. Stop a loop after a fixed number of tries.",
   new_optional_tool: "Review why this path now uses another tool and whether its permissions are necessary.",
   first_step_unchecked: "Learn the rule again from the good runs, so that it also covers the tool that makes the record.",
   list_items_unchecked: "Learn the rule again with habaki protect, so that it compares which item of the list each value comes from. Test a mock that returns two items.",

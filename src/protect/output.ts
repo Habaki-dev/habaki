@@ -73,6 +73,8 @@ finish() {
   # GitHub Actions shows this file on the job's page.
   [[ -z "\${GITHUB_STEP_SUMMARY:-}" ]] || cat -- "$report" >>"$GITHUB_STEP_SUMMARY"
   cat -- "$report" >&3
+  # Few people open a job that passed, so GitHub also shows a change by a new tool as a warning on the run's page.
+  [[ "\${GITHUB_ACTIONS:-}" != "true" ]] || sed -n 's/^> \\*\\*Unexpected change:\\*\\* /::warning title=Habaki unexpected change::/p' "$report" >&3
   rm -rf -- "$run"
 }
 exec 3>&1 >"$run/report.md" 2>"$run/diagnostics.log"
@@ -101,8 +103,8 @@ set -e
 step="mock export (missing or empty)"
 test -s "$run/traces.json"
 step="habaki check and scan"
-# Blocks on violations and unverified outcomes. Latency, size and verified read-only drift only warn.
-# Add --strict-warnings to block on that drift too.
+# Blocks on violations and unverified outcomes. Latency, size, repeated lookups and some new tools only warn.
+# Add --strict-warnings to block on every warning.
 habaki check --contract "$contract" "\${policy[@]}" --file "$run/traces.json" --format markdown || check=$?
 # Another program named habaki could exit 0 without checking anything.
 if (( check == 0 )) && ! grep -q '^# Workflow check' "$run/report.md"; then

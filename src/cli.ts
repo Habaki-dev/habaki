@@ -482,8 +482,8 @@ future traces without tool calls. No recorded calls or CI commands are run.
                                a new tool only warns if its name says that it reads, or if it was
                                used on another record that the agent had opened
   --strict                     Fail on every tool absent from training, unless your policy marks it
-                               as verified and read-only, accept no other lookup than the one that
-                               the good runs used, and count calls that were turned down
+                               as verified and read-only, and on every repeated lookup. Accept no
+                               other lookup than the one that the good runs used, and count calls that were turned down
   --config <path>              Apply this private tool policy explicitly
   --html <file.html>           Write a local visual inspection report (0600, refuses overwrite)
   --open                       Open the visual inspection report in your browser (uses a private temp file if --html is omitted)

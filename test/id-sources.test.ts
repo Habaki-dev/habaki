@@ -308,6 +308,8 @@ function learn({ good, allowed = {} }: Agent, config = emptyConfig()) {
   const runs = [1, 2, 3, 4, 5].map(good);
   const lines: string[] = [];
   const contract = reviewWorkflow(record(runs.slice(0, 4)), record(runs.slice(4), 5), config, allowed, line => lines.push(line));
+  // These tables are about how often a lookup may run. By default a rule only warns, see test/repeated-lookups.test.ts.
+  delete contract.contracts[0]!.hardInvariants.warnOnRepeatedLookups;
   return { contract, preview: lines.join("\n"), limits: describeMatchLimits(contract.contracts[0]!, read(runs.slice(0, 4), config), config).join("\n") };
 }
 function verdict(run: Run, contract: BehavioralContractFile, config = emptyConfig()): Verdict {

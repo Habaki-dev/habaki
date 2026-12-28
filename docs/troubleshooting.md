@@ -210,7 +210,7 @@ The agent made the same call with the same input more often than the rule allows
 
 A status check, such as `deploy_status`, may run [as often as it takes](protect-design.md#when-the-agent-waits-for-a-job) until it says that the job is done. It still fails if it goes on after that, or if the reply never changes.
 
-A [lookup](protect-design.md#which-tools-count-as-lookups) may run twice. Before the action, the second reply has to be the same as the first. After it, the reply may have changed, so an agent can [read the record again to check its work](protect-design.md#when-a-lookup-runs-twice). If the tool only reads and Habaki doesn't know it, or its reply changes before the action, mark it in `habaki.config.json` and pass `--config habaki.config.json` in place of `--no-config`:
+A [lookup](protect-design.md#which-tools-count-as-lookups) that runs too often only gives a warning, up to 10 times. A rule made with `--strict` or with 1.0.0-rc.1 lets it run twice, and then the rest of this paragraph applies. Before the action, the second reply has to be the same as the first. After it, the reply may have changed, so an agent can [read the record again to check its work](protect-design.md#when-a-lookup-runs-twice). If the tool only reads and Habaki doesn't know it, or its reply changes before the action, mark it in `habaki.config.json` and pass `--config habaki.config.json` in place of `--no-config`:
 
 ```json
 { "version": 1, "tools": { "query_db": { "sideEffect": "read_only", "verified": true } } }

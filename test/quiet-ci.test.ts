@@ -150,7 +150,8 @@ describe("quiet CI defaults", () => {
   }, 60_000);
 
   it("blocks every broken and uncertain outcome in the same setup", async () => {
-    await approve("--config", file("policy.json"));
+    // Without --strict, a repeated lookup only warns. See test/repeated-lookups.test.ts.
+    await approve("--config", file("policy.json"), "--strict");
     const write = (c: Case) => c.observations.at(-1)!;
     for (const [kind, change] of [
       ["outcome_missing", c => { c.observations.pop(); }],

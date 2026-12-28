@@ -44,7 +44,7 @@ mkdir -p .github/workflows
 cp "$(npm root)/habaki/examples/github-actions.yml" .github/workflows/habaki.yml
 ```
 
-The report shows on the job's page, under the job summary. The long codes are the exact versions of GitHub's own actions, so that nobody can change them under you.
+The report shows on the job's page, under the job summary. A run can pass and still have [a change by a new tool](../protect-design.md#when-a-run-uses-a-new-tool) that somebody should look at. GitHub then shows a warning on that page, but the pull request only shows the green check. To see it there, use the [workflow that writes a comment](#longer-workflows-if-you-need-them). The long codes are the exact versions of GitHub's own actions, so that nobody can change them under you.
 
 For a Python agent, replace `npm ci` with your own setup. Node.js is still needed, because Habaki runs on it:
 

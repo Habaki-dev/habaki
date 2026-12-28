@@ -81,8 +81,8 @@ const protect = (input: string, ...flags: string[]) =>
   runCli(["protect", "--file", input, "--out", file("review"), "--no-config", ...flags]);
 const check = (input: string, ...flags: string[]) =>
   runCli(["check", "--contract", contract(), "--file", input, "--offline", "--no-config", ...flags]);
-async function learn(): Promise<void> {
-  expect(await protect(save("train", four()), ...ORDER_RULE, "--approve"), text()).toBe(0);
+async function learn(...flags: string[]): Promise<void> {
+  expect(await protect(save("train", four()), ...ORDER_RULE, ...flags, "--approve"), text()).toBe(0);
   output = [];
 }
 
@@ -358,8 +358,8 @@ describe("looking up the same record more than once", () => {
     expect(text()).toContain("Repeated charges_create in a loop");
   });
 
-  it("still fails a loop, a repeated create and a repeated write", async () => {
-    await learn();
+  it("still fails a loop, a repeated create and a repeated write with --strict", async () => {
+    await learn("--strict");
     expect(await check(save("loop", [again(2)]))).toBe(1);
     expect(text()).toContain("Repeated orders_lookup in a loop");
     output = [];

@@ -232,6 +232,11 @@ const PLAIN_BY_KIND: Record<string, PlainExplanation> = {
     shortCause: "The agent called a new tool that may have changed another record. The good runs never used it, and the rule only warns.",
     fix: "Check that the call was right. Habaki doesn't. To make it fail, learn the rule again with habaki protect --strict.",
   },
+  repeated_lookup: {
+    headline: "Looked up the same thing too often",
+    shortCause: "The agent called a lookup with the same input more often than the good runs did. By its name it only reads, so the rule only warns.",
+    fix: "Look at the trace if this costs time or money. To make it fail, save the rule again with --strict.",
+  },
   new_optional_tool: {
     headline: "Used a tool that the good runs never used",
     shortCause: "The agent called a new tool. The rule only warns about it, because it only reads or was turned down.",
