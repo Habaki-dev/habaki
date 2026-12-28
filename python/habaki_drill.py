@@ -225,8 +225,10 @@ def _install():
     # multiprocessing starts programs without an audit event.
     _checked(_processes, "spawnv_passfds", lambda guard, args: guard.check("subprocess.Popen", args))
     for kind in (socket.socket, ssl.SSLSocket):
-        for name in ("send", "sendall"):
-            _checked(kind, name, lambda guard, args: guard.check_open(args[0]))
+        # asyncio uses sendmsg when it has several pieces to send, since Python 3.12. Windows doesn't have it.
+        for name in ("send", "sendall", "sendmsg", "sendfile", "write"):
+            if hasattr(kind, name):
+                _checked(kind, name, lambda guard, args: guard.check_open(args[0]))
     start = threading.Thread.start
 
     def start_thread(thread):

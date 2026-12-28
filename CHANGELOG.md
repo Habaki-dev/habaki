@@ -61,9 +61,11 @@ A rule that you save with this version also needs this version. 1.0.0-rc.1 refus
 
 ### Changed
 
-- Traces with thousands of nested spans are read much faster.
+- Traces with thousands of nested spans are read much faster, and so are long runs in `locate --actions`.
 - `check` refuses a rule with a line break or another control character in it. `protect` never writes one.
-- Names from a rule, a baseline or a review folder always show as plain text in results, logs and pull request comments.
+- Names from a rule, a baseline, a drill recording or a review folder always show as plain text in results, logs and pull request comments.
+- `capture` adds `127.0.0.1` to `NO_PROXY` for your program when `HTTP_PROXY` or `ALL_PROXY` is set, so that its traces arrive.
+- `drill` stops more ways to send on a connection that was open before it started.
 - `init` doesn't write `habaki.config.json` through a symbolic link, and only you can read the new file. Change its permissions if another account on the same machine needs it.
 - `schema-audit --mcp-cmd` stops when a server sends a message over 32 MB, and prints the server's errors without control characters.
 

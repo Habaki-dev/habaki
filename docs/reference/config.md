@@ -107,6 +107,7 @@ Habaki reads these. It doesn't read a `.env` file.
 | `CI` | Any value turns off the menu after a scan |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Keys for `scan --langfuse`. Habaki doesn't take them as flags, because flags end up in shell history |
 | `LANGFUSE_BASE_URL` | Your Langfuse address. Default `https://cloud.langfuse.com` |
+| `NO_PROXY` | If `HTTP_PROXY` or `ALL_PROXY` is set, `capture` adds `127.0.0.1` to it for the program it starts |
 | `XDG_STATE_HOME` | Saved scans go to `$XDG_STATE_HOME/habaki/history`. Default `~/.local/state/habaki/history` |
 | `CLAUDE_CONFIG_DIR` | Claude Code profile. Default `~/.claude` |
 | `CODEX_HOME` | Codex profile. Default `~/.codex` |

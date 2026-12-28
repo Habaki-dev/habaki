@@ -1,10 +1,11 @@
 import type { ChangedValues } from "../analyze/case-values.js";
 import type { CostComparison } from "../analyze/efficiency.js";
 import type { CaseValues } from "../ir/workflow.js";
+import { ciLog, printable } from "../safe-text.js";
 
 const MAX_CASES = 10;
 
-const showNames = (names: string[]): string => names.map(name => name === "$" ? "an argument whose name isn't shown" : name).join(", ");
+const showNames = (names: string[]): string => names.map(name => name === "$" ? "an argument whose name isn't shown" : ciLog(printable(name))).join(", ");
 
 export const listCases = (cases: ChangedValues[]): string => {
   const shown = cases.slice(0, MAX_CASES).map(({ case: label, tool, arguments: names, hidden }) =>

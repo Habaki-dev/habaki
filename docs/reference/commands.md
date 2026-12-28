@@ -194,7 +194,7 @@ Put your command after `--`. Habaki starts a receiver on `127.0.0.1`, points the
 
 The file holds your program's **raw traces**, including prompts and tool data. Keep it out of git.
 
-Limits: 25 MiB for one request and 100 MiB for one recording. `capture` sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` for the program. The protocol is `http/protobuf`. With `--langfuse` it also sets `LANGFUSE_BASE_URL`, `LANGFUSE_BASEURL` and `LANGFUSE_HOST` to its own address, puts placeholders in `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, and sets `LANGFUSE_TRACING_ENABLED` to `true` and `LANGFUSE_SAMPLE_RATE` to `1`.
+Limits: 25 MiB for one request and 100 MiB for one recording. `capture` sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` for the program. The protocol is `http/protobuf`. If `HTTP_PROXY` or `ALL_PROXY` is set, it also adds `127.0.0.1` to `NO_PROXY` and `no_proxy`, so that the traces don't go to the proxy. With `--langfuse` it also sets `LANGFUSE_BASE_URL`, `LANGFUSE_BASEURL` and `LANGFUSE_HOST` to its own address, puts placeholders in `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, and sets `LANGFUSE_TRACING_ENABLED` to `true` and `LANGFUSE_SAMPLE_RATE` to `1`.
 
 **Exit codes.** The program's own exit code. If the program succeeded, `1` when saving failed or when `--require-traces` got nothing. If the program can't be started, `127` when it isn't installed, `126` when you may not run it, and `1` for anything else. An existing file at `--out` is left as it was.
 

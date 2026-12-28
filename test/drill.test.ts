@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync
 import dgram from "node:dgram";
 import http from "node:http";
 import { createRequire } from "node:module";
-import type { AddressInfo } from "node:net";
+import { once } from "node:events";
+import net, { type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -523,9 +524,12 @@ describe("never runs a real tool by accident", () => {
     const local = http.createServer((_request, response) => { hits += 1; response.end(); });
     await new Promise<void>(resolve => local.listen(socketPath, resolve));
     const udp = dgram.createSocket("udp4").on("message", () => { hits += 1; });
+    const open = net.connect(port, "127.0.0.1").on("error", () => {});
+    await once(open, "connect");
     await new Promise<void>(resolve => udp.bind(port, "127.0.0.1", resolve));
     for (const [call, allowHosts] of [
       [get, []],
+      [() => new Promise<void>(resolve => { open.end("GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"); setTimeout(resolve, 50); }), []],
       [() => new Promise(resolve => http.get({ socketPath }, resolve).on("error", resolve)), ["localhost"]],
       [() => new Promise(resolve => dgram.createSocket("udp4").send("x", port, "127.0.0.1", resolve)), []],
       [() => new Promise(resolve => new Worker(`fetch("${url}")`, { eval: true }).on("exit", resolve)), []],
@@ -814,6 +818,36 @@ def agent(tools):
 drill(agent, action="pay", id="id", key="key", reply=1, restart=True, out=${JSON.stringify(out)})`)]);
     const { cases } = judgeDrill(DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8"))).drills[0]!);
     expect(cases[4]).toMatchObject({ status: U, fix: expect.stringContaining("some database connections refuse") });
+  });
+
+  it("stops every way to send on a connection that was open before", async () => {
+    const out = path.join(dir, "open.json");
+    await run([script("open.py", `
+import socket, tempfile
+body = tempfile.TemporaryFile()
+body.write(b"GET / HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n")
+body.flush()
+ways = {
+    "send": lambda s, data: s.send(data), "sendall": lambda s, data: s.sendall(data),
+    "sendmsg": lambda s, data: s.sendmsg([data]), "sendfile": lambda s, data: s.sendfile(body),
+}
+for name, way in ways.items():
+    if not hasattr(socket.socket, name): continue
+    real = socket.create_connection(("127.0.0.1", ${(server.address() as AddressInfo).port}))
+    def agent(tools):
+        body.seek(0)
+        data = body.read()
+        body.seek(0)
+        try: way(real, data)
+        except OSError: pass
+        try: real.settimeout(0.2); real.recv(1)
+        except OSError: pass
+        tools["pay"](id="1", key="k")
+    drill(agent, name=name, action="pay", id="id", key="key", reply=1, out=${JSON.stringify(out)})`)]);
+    for (const drilled of DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8"))).drills) {
+      expect(drilled.runs.map(({ blocked }) => blocked), drilled.name!).toEqual(drilled.runs.map(() => ["127.0.0.1"]));
+    }
+    expect(hits).toBe(0);
   });
 
   it("counts what a thread does after the agent has returned", async () => {

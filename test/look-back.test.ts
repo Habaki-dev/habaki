@@ -251,3 +251,23 @@ describe("habaki scan without a rule", () => {
     expect(out).toContain("habaki locate --actions --file claim.json");
   });
 });
+
+describe("size", () => {
+  const took = (runs: unknown[]) => {
+    const { traces } = parseTraceText(JSON.stringify(runs), emptyConfig());
+    const started = performance.now();
+    lookBack(traces);
+    return performance.now() - started;
+  };
+
+  it("reads a long text and a long run in a moment", () => {
+    // Both took minutes when every word or step went over the rest again.
+    const failed = { call: "create_refund", with: { charge: "ch_1" }, reply: { error: "declined" } };
+    for (const text of ["go ahead ".repeat(60_000), "shall I ".repeat(60_000), "a".repeat(500_000)]) {
+      expect(took([run([{ user: "Refund it" }, { agent: "One moment" }, { user: "Please" }, failed, { agent: text }])])).toBeLessThan(5_000);
+      expect(took([run([{ user: "Refund it" }, failed, { agent: text }])])).toBeLessThan(5_000);
+    }
+    const steps = Array.from({ length: 4_000 }, (_, i) => ({ call: i % 2 ? "create_refund" : "get_charge", with: { charge_id: `ch_${i}` }, reply: { id: `ch_${i + 1}` } }));
+    expect(took([run([{ user: "Refund them" }, ...steps])])).toBeLessThan(5_000);
+  }, 120_000);
+});

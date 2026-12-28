@@ -1128,6 +1128,21 @@ function langfuseEnv(endpoint: string): Record<string, string> {
   };
 }
 
+/**
+ * Python and some other programs send every http request to the proxy in HTTP_PROXY, also one for this computer. The
+ * traces would then leave it and never arrive here. Without a proxy nothing is set, because Python on macOS reads the
+ * system's proxy only if no variable is there.
+ */
+function keepOffProxy(env: NodeJS.ProcessEnv): void {
+  const names = Object.keys(env);
+  if (!names.some(name => /^(?:http|all)_proxy$/i.test(name) && env[name])) return;
+  // Which of the two spellings a program reads differs, so both get the same hosts. Windows has only one of them.
+  const hosts = names.filter(name => /^no_proxy$/i.test(name)).flatMap(name => (env[name] ?? "").split(",")).map(host => host.trim()).filter(Boolean);
+  const value = hosts.includes("*") ? "*" : [...new Set([...hosts, "127.0.0.1"])].join(",");
+  env.NO_PROXY = value;
+  env.no_proxy = value;
+}
+
 /** The command never ran. Carries the exit code a shell gives: 127 when it isn't there, 126 when it can't be run. */
 export class CommandStartError extends Error {
   constructor(message: string, readonly exitCode: number) {
@@ -1166,6 +1181,7 @@ export async function captureOtlpTraces(
     OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: "http/protobuf",
     ...(options.langfuse ? langfuseEnv(receiver.endpoint) : {}),
   };
+  keepOffProxy(childEnv);
 
   const rawCommand = options.command[0]!;
   const resolvedWin = resolveWindowsExecutable(rawCommand, childEnv);

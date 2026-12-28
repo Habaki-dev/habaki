@@ -10,6 +10,7 @@ import { isRedacted, ScanPrivacySession } from "./redact.js";
 import { canonicalJson } from "./retries.js";
 import { holdsValue, showsValue } from "./same-value.js";
 import { detectSecretOrPiiKinds } from "./secrets.js";
+import { exceedsNestingDepth } from "../ingest/depth.js";
 import { isLookupName } from "../ingest/tool-names.js";
 
 /*
@@ -77,7 +78,10 @@ const isNothing = (value: unknown): boolean => value === null || value === undef
 /** Some tools take a list or an object as a text. */
 function unpacked(value: unknown): unknown {
   if (typeof value !== "string" || !/^\s*[[{]/.test(value)) return value;
-  try { return JSON.parse(value); } catch { return value; }
+  try {
+    const data: unknown = JSON.parse(value);
+    return exceedsNestingDepth(data) ? value : data;
+  } catch { return value; }
 }
 
 type Leaf = { path: string; value: unknown };
@@ -177,6 +181,8 @@ const digest = (...parts: unknown[]): string => createHash("sha256").update(cano
 const keyOf = (call: CaseCall): string => digest("case", idOf(call)).slice(0, 16);
 
 const PLAIN_NAME_RE = /^[\p{L}\p{N}_$.:/@[\]*-]{1,200}$/u;
+/** GitHub makes a link or a mention of these. No name that habaki saves has them. */
+const isPlainName = (name: string): boolean => PLAIN_NAME_RE.test(name) && !/:\/\/|@|\bwww\./i.test(name);
 
 interface Names {
   notCompared: string[];
@@ -327,8 +333,8 @@ export function compareCaseValues(before: CaseValues[], after: CaseValues[]): Ca
       }).sort((a, b) => a.ids.length - b.ids.length || a.other.length - b.other.length || a.optional.length - b.optional.length)[0]!);
       // Both reports are files that somebody may have edited.
       const about = (list: string[]) => ({
-        ...(label && isPublicCaseLabel(label) ? { case: label } : label && isPublicCaseLabel(`case:${label}`, true) ? { case: `case:${label}` } : {}), tool: PLAIN_NAME_RE.test(now.tool) ? now.tool : "a tool",
-        arguments: [...new Set(list.map(name => PLAIN_NAME_RE.test(name) ? name : "another argument"))].sort(),
+        ...(label && isPublicCaseLabel(label) ? { case: label } : label && isPublicCaseLabel(`case:${label}`, true) ? { case: `case:${label}` } : {}), tool: isPlainName(now.tool) ? now.tool : "a tool",
+        arguments: [...new Set(list.map(name => isPlainName(name) ? name : "another argument"))].sort(),
       });
       const wrong = rows.filter(({ other }) => other.length);
       if (wrong.length) {

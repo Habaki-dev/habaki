@@ -61,7 +61,7 @@ function install(): void {
   if (installed) return;
   installed = true;
 
-  const { connect, write } = net.Socket.prototype;
+  const { connect, write, end } = net.Socket.prototype;
   net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
     const guard = rules();
     const target = guard && targetOf(args);
@@ -73,14 +73,22 @@ function install(): void {
     return this;
   } as typeof connect;
   // An agent must not use a connection that was already open either. Other code in this process may.
-  net.Socket.prototype.write = function (this: net.Socket, ...args: unknown[]) {
+  const stopsSending = (socket: net.Socket): boolean => {
     const guard = started.getStore();
-    const peers = guard && peersOf(this);
-    if (!guard || !peers || allows(guard, peers) || (this.remoteAddress === "127.0.0.1" && guard.ownPorts.has(this.remotePort!))) return Reflect.apply(write, this, args) as boolean;
+    const peers = guard && peersOf(socket);
+    if (!guard || !peers || allows(guard, peers) || (socket.remoteAddress === "127.0.0.1" && guard.ownPorts.has(socket.remotePort!))) return false;
     const error = refuse(guard, peers[0]!);
-    process.nextTick(() => this.destroy(error));
-    return false;
+    process.nextTick(() => socket.destroy(error));
+    return true;
+  };
+  net.Socket.prototype.write = function (this: net.Socket, ...args: unknown[]) {
+    return stopsSending(this) ? false : Reflect.apply(write, this, args) as boolean;
   } as typeof write;
+  // It can send a last piece without calling write. Closing a connection sends nothing.
+  net.Socket.prototype.end = function (this: net.Socket, ...args: unknown[]) {
+    const sends = args[0] !== undefined && args[0] !== null && typeof args[0] !== "function";
+    return sends && stopsSending(this) ? this : Reflect.apply(end, this, args) as net.Socket;
+  } as typeof end;
 
   const { send } = dgram.Socket.prototype;
   dgram.Socket.prototype.send = function (this: dgram.Socket, ...args: unknown[]) {

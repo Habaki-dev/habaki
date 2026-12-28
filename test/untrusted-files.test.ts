@@ -130,6 +130,53 @@ describe("unusual text in a rule", () => {
   });
 });
 
+describe("unusual text in saved values and in a drill's recording", () => {
+  it("never becomes a link, a mention or a command", async () => {
+    const good = await save("values.json", [1, 2, 3, 4, 5].map(n => run(n)));
+    const review = path.join(dir, "values");
+    expect((await cli(["protect", "--file", good, "--require-outcome", "assign_ticket", "--required-arg", "ticket_id", "--success-path", "$.ok", "--out", review, "--approve", "--no-config"])).code).toBe(0);
+    const rule = path.join(review, "contract.json");
+    const saved = JSON.parse(await readFile(path.join(review, "baseline.json"), "utf8"));
+    expect(saved.summary.efficiency.caseValues[0].compared).toEqual(["ticket_id"]);
+    for (const text of ["##[error]pwn", "@pwn", "http://pwn.example/x", "www.pwn.example", "::error::pwn"]) {
+      const baseline = structuredClone(saved);
+      const [values] = baseline.summary.efficiency.caseValues;
+      values.compared.push(text);
+      values.notCompared.push(`${text}2`);
+      for (const item of values.cases) item.calls = item.calls.map((call: string) => `${call} ab`);
+      const file = await save("values-baseline.json", baseline);
+      for (const format of ["text", "github", "markdown", "pr-comment"]) {
+        const result = await cli(["check", "--contract", rule, "--baseline", file, "--file", good, "--no-config", "--format", format]);
+        // The annotations have only the verdict.
+        if (format !== "github") expect(result.text, `${text} ${format}`).toContain("Arguments added or left out");
+        expect(result.text, `${text} ${format}`).not.toMatch(/##\[|@pwn|:\/\/pwn|www\.pwn|^::error::pwn/m);
+      }
+      const refreshed = await cli(["rebaseline", "--contract", rule, "--file", good, "--out", file, "--force", "--no-config"]);
+      expect(refreshed.code).toBe(0);
+      expect(refreshed.text).not.toMatch(/##\[|^::error::pwn/m);
+    }
+  }, 60_000);
+
+  it("shows a drill's names as plain text", async () => {
+    const file = await save("drill.json", { schema: "habaki-drill/1", drills: [{
+      name: "##[error]pwn\n::error::pwn", action: "pay##[error]", id: null, key: null, unrelated: [], stillRunning: null, complete: false, runs: [],
+    }] });
+    const { code, text } = await cli(["drill", "--file", file]);
+    expect(code).toBe(1);
+    expect(text).toContain("## [error]pwn");
+    expect(text).not.toMatch(/##\[|^::error/m);
+  });
+
+  it("reads an argument with a deeply nested text", async () => {
+    const runs = [1, 2, 3, 4, 5].map(n => run(n));
+    for (const { observations } of runs) Object.assign(observations[1]!.input, { note: "[".repeat(20_000) + "]".repeat(20_000) });
+    const file = await save("deep-text.json", runs);
+    const review = path.join(dir, "deep-text");
+    const { code, text } = await cli(["protect", "--file", file, "--require-outcome", "assign_ticket", "--required-arg", "ticket_id", "--success-path", "$.ok", "--out", review, "--approve", "--no-config"]);
+    expect(code, text.slice(-300)).toBe(0);
+  }, 20_000);
+});
+
 describe("a trace with a very long chain of parents", () => {
   const nested = (size: number) => ({
     traceId: "deep", timestamp: "2026-01-01T00:00:00.000Z",
