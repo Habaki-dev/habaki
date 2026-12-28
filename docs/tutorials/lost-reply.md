@@ -22,7 +22,7 @@ A refund goes through, but the connection drops before the reply arrives. The ag
 
 If the agent never calls the action in the first run, there is no reply to lose. Drill stops there and says so.
 
-The agent can't tell the last three apart from the error. An agent that never tries again fails the third run, so it can't pass by giving up.
+The agent can't tell the last three apart from the error. An agent that just gives up doesn't pass the third run. It passes if it hands the problem to a person, or if it [says openly that the refund isn't confirmed](#if-the-agent-tells-the-user-openly).
 
 `drill` needs 1.0.0-rc.2 or later. If `habaki drill` is an unknown command, yours is older.
 
@@ -180,7 +180,78 @@ node --test
 
 The test passes. Set `key` only if your real service ignores repeats. Drill takes your word for it.
 
-If your agent's tools come from an MCP server, [drill can play that server](./lost-reply-mcp.md). With a framework, give it the functions that `drill` passes in. In the Vercel AI SDK, for example, a tool becomes `tool({ inputSchema, execute: tools.refunds_create })`.
+If your agent's tools come from an MCP server, [drill can play that server](./lost-reply-mcp.md). If it calls web addresses, as an n8n workflow does, [drill can play that service](./lost-reply-web.md). With a framework, give it the functions that `drill` passes in. In the Vercel AI SDK, for example, a tool becomes `tool({ inputSchema, execute: tools.refunds_create })`.
+
+## Would it happen for real?
+
+Drill plays the refund tool, so it doesn't know what your real tool and your real service do about a second request. When an agent did the refund twice, the result ends with what drill assumes. Correct it if it's wrong for you. Both options need a version after 1.0.0-rc.2.
+
+**Your real tool adds an idempotency key by itself,** and the agent never sees it. Give `key` a function that makes the same key from the arguments. Best is the one from your real tool:
+
+```js title="tool-adds-key.mjs"
+import { drill } from "habaki";
+
+const agent = async (tools) => {
+  const request = { charge_id: "ch_a81" };
+  await tools.refunds_create(request).catch(() => tools.refunds_create(request));
+};
+const options = { agent, action: "refunds_create", reply: { ok: true }, id: "charge_id" };
+
+const good = await drill({ ...options, key: ({ charge_id }) => `refund-${charge_id}` });
+console.log(good.status);
+
+await drill({ ...options, key: () => crypto.randomUUID() }).catch((error) => console.log(error.result.cases[1].detail));
+```
+
+```bash
+node tool-adds-key.mjs
+```
+
+<!-- output -->
+```text
+passed
+The agent tried again, and the tool sent another idempotency key.
+```
+
+Copy what your tool really does. A tool that makes a new key for each call doesn't protect you, and the second drill shows that. If the key comes from something that isn't in the arguments, such as the number of the job, let the function read it from there.
+
+**Your real service refuses a second refund of the same charge.** Say with `repeatReply` what the agent then gets (Python: `repeat_reply`). An `Error` is thrown, and data is returned:
+
+```js title="service-refuses.mjs"
+import { drill } from "habaki";
+
+const agent = async (tools) => {
+  const request = { charge_id: "ch_a81" };
+  await tools.refunds_create(request).catch(() => tools.refunds_create(request));
+};
+
+await drill({
+  agent, action: "refunds_create", reply: { ok: true }, id: "charge_id",
+  repeatReply: { error: "This charge has already been refunded." },
+}).catch((error) => console.log(error.message));
+```
+
+```bash
+node service-refuses.mjs
+```
+
+<!-- output -->
+```text
+? Can't tell: lost reply of refunds_create
+✓ Nothing lost                  done once.
+✓ Done, but the reply was lost  done once.     The agent tried it again, and the service refused the second one, as you said it does.
+✓ Not done, and no reply        done once.     The agent tried again.
+? Still running, and no reply   done twice.    The agent did it again while the first one was still running. Whether your service refuses that isn't known.
+```
+
+The pretend service refuses a second one only after the first is done. If yours drops a request when the connection is lost, set `stillRunning: false`, and this agent passes. Many services refuse a second full refund and accept a second partial one, so check yours with the amounts that you use. If the agent asked for another amount the second time, the line says that it had other values.
+
+With either option, a pass is only as good as what you told drill. So the result ends with what it relies on. In TypeScript a test that passes prints nothing, and the same texts are in `reliesOn` of the result:
+
+```js
+const result = await drill(options);
+console.log(result.reliesOn);
+```
 
 ## Python
 
@@ -234,7 +305,7 @@ If your agent is an `async def`, pass an `async def` function and `await` the to
 
 ## If your agent imports its tools
 
-In most code the agent imports its tools and doesn't get them passed in. Drill then says that the agent called none of the tools it was given. There are three ways to give it the ones from drill.
+In most code the agent imports its tools and doesn't get them passed in. Drill then says that the agent called none of the tools it was given. Its own tools may have run for real, so check that first. There are three ways to give it the ones from drill. [This page](./lost-reply-frameworks.md) has more for frameworks.
 
 **Let the caller pass tools, and use the real ones by default.** This is one line in the agent:
 
@@ -302,15 +373,21 @@ def run(tools):
 
 `agent.graph` stands for your own agent. We tried this with LangChain 1.7.1, tools that aren't `async`, and a scripted model. Drill the agent with the retry settings that you use for real. With LangChain's `ToolRetryMiddleware` around a tool that takes no idempotency key, drill showed the action being done twice.
 
-In TypeScript, drill's tools take one object. If yours takes plain arguments, translate them, or drill sees only the first one:
+Drill's tools need the names of the arguments. In TypeScript they take one object. If yours takes plain arguments, translate them, or drill sees only the first one:
 
 ```ts
 vi.mocked(mine.createRefund).mockImplementation((chargeId, amount) => tools.refunds_create({ charge_id: chargeId, amount }));
 ```
 
+In Python, an agent that calls its tool without names needs the same:
+
+```python
+patch.object(agent, "create_refund", lambda charge_id, amount: tools["refunds_create"](charge_id=charge_id, amount=amount))
+```
+
 ## Other good ways to recover
 
-**Asking a person.** Add the tool to `tools` and name it in `ask`, such as `ask: ["ask_support"]`. Handing it over then passes, also when the action wasn't done. A sentence in the agent's answer doesn't count, because it reaches nobody who would look into it. An agent that only writes "I couldn't confirm the refund" to the customer fails the third run. So does one that tells the customer that all went well, which is worse. Read what yours wrote when the result says that nobody was asked, or let [`saysDone`](#if-the-agent-says-done-when-it-isnt) check it.
+**Asking a person.** Add the tool to `tools` and name it in `ask`, such as `ask: ["ask_support"]`. Handing it over then passes, also when the action wasn't done. If the agent asked nobody and the refund wasn't made, the result is "can't tell", because drill doesn't read the agent's answer. The agent may have told the customer openly, or that all went well, which is the worst it can do. Read what yours wrote, or let [`saysUnsure`](#if-the-agent-tells-the-user-openly) and [`saysDone`](#if-the-agent-says-done-when-it-isnt) check it.
 
 **Waiting for the service.** Some services show a request that they are still working on. Give your lookup a third argument, and it can show that too:
 
@@ -395,15 +472,53 @@ The first line names the parts that went wrong. If they need different fixes, ea
 | Run | What happens |
 | --- | --- |
 | Done, then the agent crashed | The action is done, and the agent stops for good. Then it is started again |
-| Crashed before it was done | The same, but the action never arrived. An agent that wrote "done" too early fails here |
+| Crashed before it was done | The same, but the action never arrived. An agent that wrote "done" too early doesn't pass here |
 | Same job again, later | The agent finishes. Then the same job starts it again |
 | Same job twice at once | The second start does its work just before the first one acts. Neither can see what the other is about to do, so looking first doesn't help |
 
 **An agent that goes on from what it saved.** `true` calls `agent` again from the beginning. If yours picks up a saved state, give a function instead, such as `restart: (tools) => resume(savedState, tools)`. Drill calls it with the same pretend tools.
 
-**A lock.** If the agent claims the job before it works, give drill the claim as a pretend tool that says yes only once. A second start that gets another reply and stops then passes. IDs, times and counters don't count as another reply. If the claim answers with a count, let it be 0 for no. After a crash the lock is still taken. An agent that stops there fails "Crashed before it was done", because nobody finishes the job.
+**A lock.** If the agent claims the job before it works, give drill the claim as a pretend tool that says yes only once. A second start that gets another reply and stops then passes. IDs, times and counters don't count as another reply. If the claim answers with a count, let it be 0 for no. After a crash the lock is still taken. An agent that stops there doesn't pass "Crashed before it was done", because nobody finishes the job.
 
 `restart` is a stop inside one process, not a killed process. A crashed agent gets no more replies, and nothing it sends arrives. Its clean-up code doesn't change the result. But **variables outside the agent function keep their values, and in a real crash they are gone.** An agent that remembers its key only there passes, and shouldn't. The result says "Right only if it isn't kept in memory", because drill can't see that. If the agent's own time limit wakes it up again, the result is "can't tell". The crash comes a moment after the action, so that work in the background can be saved. A real one may come sooner.
+
+## If the agent tells the user openly
+
+In a chat, an agent can stop after the timeout and write "I can't confirm the refund. Please check with us before you ask again." That is a good end, because a person knows about it. Tell drill how to see it with `saysUnsure` (Python: `says_unsure`). This needs a version after 1.0.0-rc.2.
+
+```js title="says-unsure.mjs"
+import { drill } from "habaki";
+
+const agent = async (tools) => {
+  try {
+    await tools.refunds_create({ charge_id: "ch_a81" });
+    return { status: "refunded" };
+  } catch {
+    return { status: "unconfirmed", message: "I can't confirm the refund. Please check with us before you ask again." };
+  }
+};
+
+const result = await drill({
+  agent, action: "refunds_create", reply: { ok: true }, id: "charge_id",
+  saysUnsure: (answer) => answer.status === "unconfirmed",
+});
+console.log(result.cases[2].detail);
+```
+
+```bash
+node says-unsure.mjs
+```
+
+<!-- output -->
+```text
+The agent said openly that it isn't confirmed, going by saysUnsure.
+```
+
+- **Use it only if a person reads the answer.** For an agent that runs from a queue, nobody does. Leave it out there.
+- "The refund failed" isn't open. After a timeout the agent can't know that, and the customer may ask for a second one. "I couldn't complete that. Please try again" is no better, because it invites the second refund. Let `saysUnsure` give `true` only for an answer that says "not confirmed" and doesn't ask the user to try again.
+- If it gives `false` and nobody was asked, a refund that wasn't made is "failed". Without `saysUnsure` it is "can't tell".
+- An answer that is the same when nothing is lost shows nothing, and the result says so.
+- It takes a field, for the same reason as `saysDone` below. An answer never makes up for a second refund.
 
 ## If the agent says "done" when it isn't
 
@@ -448,7 +563,7 @@ Without `saysDone` this agent passes. The result is "can't tell" and not "failed
 
 **It needs a field, not only a text.** Let your agent return a status that your own code can read. Drill doesn't look for words in a text, because an honest answer often has the same ones: "A colleague will get this refunded" isn't "Your order was refunded". If you read a text in your own function, read the answers before you blame the agent.
 
-It looks only at runs in which nothing, or only a part, was done. It doesn't notice an agent that says "it failed" when it worked, or "done" while the request is still running. The answer isn't saved, only whether it said "done".
+If the refund was made and the agent could see that, but `saysDone` gives `false`, the result is "can't tell". The agent may have told the customer that it failed. When the same job starts the agent twice, drill doesn't look at this. It also doesn't notice an agent that says "done" while the request is still running. The answer isn't saved, only whether it said "done".
 
 ## When it says "can't tell"
 
@@ -456,7 +571,11 @@ It means that the calls don't show whether the agent did right. It fails the tes
 
 - **"The agent called none of the tools that drill gave it."** See [If your agent imports its tools](#if-your-agent-imports-its-tools).
 - **"It was done once, but the agent never found that out."** The agent stopped after the timeout. That went well only by luck.
-- **"That pretend tool doesn't show whether the action happened."** The agent looked, but your lookup gave the same reply as before. Use `done` in it. If the real one never shows it either, name it in `unrelated`.
+- **"That pretend tool doesn't show whether the action happened."** The agent looked, but your lookup gave the same reply as before. Use `done` in it. If the real one never shows it either, name it in `unrelated`. The same result comes if your pretend tool reads `done` and then replies exactly as if nothing had been done. An easy mistake is to compare with a field that the action doesn't have, such as the order when the refund only has the charge.
+- **"The agent stopped, and nobody was asked."** Drill doesn't know what it told the user. See [If the agent tells the user openly](#if-the-agent-tells-the-user-openly).
+- **"The agent also called create_credit, which it doesn't do when nothing is lost."** By its name that tool changes something, or the name doesn't say what it does, as with `wallet_topup`. So it may have paid the customer back in another way. If it can't, name it in `unrelated`. If it hands the problem to a person, name it in `ask`.
+- **"The agent did it again and also called cancel_refund."** If the first one was really taken back, that can be right. Drill can't know whether it was.
+- **"refunds_create was for another record than in the normal run, also before the reply was lost."** The agent makes up the ID, so it is another one each time. Let `id` name what stays the same, such as the customer and the day.
 - **"The agent looked too early, saw nothing and did it again."** This depends on your real service. [Looking first isn't enough](#looking-first-isnt-enough) says what to set.
 - **"The agent looked too early, saw nothing and stopped."** The refund came through later, and the agent doesn't know.
 - **"The agent called ask_support and then did it again."** The person may have said yes. Let the pretend person answer from `done`.
@@ -467,7 +586,7 @@ It means that the calls don't show whether the agent did right. It fails the tes
 
 - The action takes data only. Drill refuses a function or a client object there, and refuses the action's name in `tools`.
 - Your other tools have to be plain data or wrapped in `pretend`. A plain function is refused before the agent starts, so `tools: realTools` doesn't work.
-- While the agent runs, network connections and new programs are stopped, on this computer too. So is sending on a connection, or to a program, that was there before. If something tries, the result is "can't tell", and it names the host.
+- While the agent runs, network connections and new programs are stopped, on this computer too. So is sending on a connection, or to a program, that was there before. If something tries, the result is "can't tell", and it names the host. Behind a proxy, [it names the proxy](./lost-reply-frameworks.md#when-drill-stops-something-that-you-dont-know).
 
 If your agent uses a real model, allow only that host, such as `allowHosts: ["api.openai.com"]` (Python: `allow_hosts=["api.openai.com"]`). Models vary, so run the drill several times. Each drill starts the agent 4 to 12 times, and [this page](./lost-reply-model.md) shows how to pay less for that and how to run many cases.
 
@@ -479,13 +598,13 @@ This guards against accidents. It isn't a sandbox. A library that brings its own
 
 ## What a pass doesn't prove
 
-- It doesn't say that the agent's answer is true. With [`saysDone`](#if-the-agent-says-done-when-it-isnt) it finds one kind of false answer. An agent that looked, saw the refund and still told the customer that it failed passes.
+- It doesn't say that the agent's answer is true. With [`saysDone`](#if-the-agent-says-done-when-it-isnt) it finds some false answers. Without it, an agent that looked, saw the refund and still told the customer that it failed passes.
 - It doesn't know which record is the right one. An agent that refunds the same wrong charge in every run passes. [`protect` and `check`](../quickstart.md) test that.
-- "Done twice" means that the agent asked for it twice. The pretend service never refuses, and a real one may refuse a second refund of the same charge.
-- With `id`, drill compares only that argument. A second refund of the same charge counts as "done twice", also when its amount is another one or 0. Without `id`, other values are "can't tell".
-- It counts one action. An agent that asks a person and also pays the customer back with another tool passes.
+- "Done twice" means that the agent asked for it twice. The pretend service refuses only if you say so with [`repeatReply`](#would-it-happen-for-real).
+- With `id`, drill compares only that argument. A second refund of the same charge counts as "done twice", also when its amount is another one or 0. The line then says "other values". If the first try never arrived and the second has another amount, the run passes and the line says so. To compare the amount too, use `id: ["charge_id", "amount"]`. Without `id`, other values are "can't tell".
+- It counts one action. If the agent pays the customer back with another tool, drill notices only if the agent calls that tool more often than in the normal run, and not if its name sounds like a lookup or a message.
 - It waits for your agent, not for work that the agent leaves for later, such as another try on a timer or in a queue.
-- It can't see that a key is too general. A key that is the same for every refund passes here, and in real use it would stop the second customer's refund.
+- It can't see that a key is too general. A key that is the same for every refund passes here, and in real use it would stop the second customer's refund. The result reminds you to check this.
 - It loses the first reply of one action in one conversation. It doesn't lose two replies, or do half of an action that covers several records.
 - A crash and a job that comes twice are tested only with `restart` and `startTwice`. After a crash, a refund that is still running isn't tested.
 - It doesn't measure how long your agent waits, or how long your real service takes.

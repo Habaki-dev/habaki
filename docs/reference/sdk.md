@@ -129,28 +129,39 @@ Runs your agent four times with pretend tools and loses the reply of one action 
 
 | Option | Meaning |
 | --- | --- |
-| `agent` | A function that starts your agent with the tools it gets, and waits for it. It is called once for each case, so start from nothing each time. With `mcp`, its second argument is the address of the server that drill plays. Otherwise that is an empty text |
+| `agent` | A function that starts your agent with the tools it gets, and waits for it. It is called once for each case, so start from nothing each time. With `mcp` or `web`, its second argument is the address of the server that drill plays. Otherwise that is an empty text |
 | `action` | The tool whose reply gets lost. Drill plays it and never calls yours |
 | `reply` | What the action replies when it works. Plain data only |
 | `id` | The argument, or a list of arguments, that says what the action is for. A path such as `refund.charge_id` works. Without it, all arguments are compared |
-| `key` | The argument with which your real service recognizes a repeat. The pretend service then ignores a second call with the same value. A path such as `options.idempotency_key` works |
+| `key` | The argument with which your real service recognizes a repeat. The pretend service then ignores a second call with the same value. A path such as `options.idempotency_key` works. If your real tool adds the key by itself, give a function that gets the arguments and returns the same key. An error in it ends the drill |
+| `repeatReply` | What the agent gets when it asks for the action again and your real service refuses that, because it was done for this record. An `Error` is thrown, and data is returned. Without it, the pretend service does it a second time. While the first one is still running, it isn't refused, and a second one is "can't tell". [When to use both](../tutorials/lost-reply.md#would-it-happen-for-real) |
 | `contract` | The path of a `contract.json` that protects one action. It takes the place of `action`, and of `id` if you don't give one. A [plain rule](../protect-design.md#the-plain-rule) names no ID, so give `id` too |
 | `tools` | The other tools, by name: plain data, or a function in [`pretend`](#pretend). A function that returns them is called before each run |
 | `mcp` | For an agent whose tools come from an MCP server: the path of a saved `tools/list` reply, or the list itself. Drill plays the server on this computer and never connects to the real one. [The MCP tutorial](../tutorials/lost-reply-mcp.md) has an example |
+| `web` | For an agent that calls its tools at a web address, such as an n8n workflow. Drill plays that service on this computer and never connects to the real one. If the agent is a program of its own, drill can't stop what it sends elsewhere. Can't be combined with `mcp` or `restart`. [The n8n tutorial](../tutorials/lost-reply-web.md) has an example |
+| `web.routes` | The method and path of the action and of each tool, such as `{ create_booking: "POST /bookings", find_booking: "GET /bookings/:id" }` |
+| `web.workflow` | For n8n: the path of the published copy that you test, [saved as a file](../tutorials/lost-reply-web.md#1-make-a-copy-of-the-workflow). Drill reads it and starts nothing while a step in it may act for real. It can't always see whether n8n runs that version |
+| `web.allowSteps` | Names of steps in `web.workflow` that may run for real, such as a chat model |
+| `web.testCopy` | For another program than n8n: `true` says that you have checked that nothing in it acts for real. With `allowHosts` or `allowPrograms`, drill starts only with this or `web.workflow` |
+| `web.port` | A fixed port, for an address that you type into the agent. Default: a free port and a path that nobody can guess, new for each start |
+| `web.host` | Where drill listens. Default `127.0.0.1`, which only this computer can reach |
+| `web.quietMs` | How long no request may come before a run is over, in milliseconds. Default 6000 |
 | `ask` | Names of tools that ask a person |
-| `unrelated` | Names of lookups whose real reply never shows whether the action happened |
+| `unrelated` | Names of lookups whose real reply never shows whether the action happened, and of other tools that can't take the place of the action |
 | `stillRunning` | What your real service does with a request when the connection is lost. `true`: it can go on with it, and a lookup doesn't show that. An agent that looks, sees nothing and acts again then fails. `false`: it always drops the request, so this isn't tested. Without it, that agent gets "can't tell" |
 | `restart` | Also test a crash. The agent stops for good right after the action, and in another run right before it, and is then started again. `true` calls `agent` again. A function is called with the tools instead of it, for an agent that goes on from what it saved. What the agent keeps in memory isn't lost. Default `false` |
 | `startTwice` | Also test the same job coming twice: once after the first start has finished, and once while it is at work. `true` or a function, as for `restart`. Default `false` |
 | `saysDone` | Whether the agent's answer says that the action was done, so that drill notices when that isn't true. A function that gets what `agent` returns, such as `answer => answer.status === "refunded"`, and gives `true` or `false`. Anything else means that it can't tell. Without this option drill doesn't look at the answer. [What it finds](../tutorials/lost-reply.md#if-the-agent-says-done-when-it-isnt) |
-| `lostReply` | What the agent gets when a reply is lost. An `Error` is thrown, and data is returned. Default: a timeout error |
+| `saysUnsure` | Whether the agent's answer says openly that the action isn't confirmed. An agent that stops with such an answer passes. Use it only if a person reads the answer, as in a chat. It gets what `agent` returns, such as `answer => answer.status === "unconfirmed"`, and gives `true` or `false`. [What it changes](../tutorials/lost-reply.md#if-the-agent-tells-the-user-openly) |
+| `lostReply` | What the agent gets when a reply is lost. An `Error` is thrown, and data is returned. With `web`, an `Error` closes the connection. Default: a timeout error |
+| `cutConnection` | With `mcp`: lose the reply by breaking the connection, so that your agent gets the error that its own MCP client makes of that. Not together with `lostReply`. With `web` it changes nothing, because drill always closes the connection there. Default `false`, which sends an error reply with code `-32001`. [Why it matters](../tutorials/lost-reply-mcp.md#what-the-agent-sees) |
 | `allowHosts` | Hosts that the agent may reach, by exact name. Default: none, not even this computer |
 | `allowPrograms` | Let the agent start other programs and worker threads. Nothing is blocked inside them. Default `false` |
 | `timeoutMs` | Longest time for one run, in milliseconds. Default 60000, which is short for a slow model. A run also stops after 200 tool calls |
 
 The tools that the agent gets are async functions that take one object. Anything after it is ignored.
 
-The result has `status`, `action` and `cases`. Each case has:
+The result has `status`, `action`, `cases` and `reliesOn`. `reliesOn` is a list of texts. When the drill passed, it says what the pass takes your word for, such as a service that ignores a repeated key. Each case has:
 
 | Field | Meaning |
 | --- | --- |
@@ -162,7 +173,7 @@ The result has `status`, `action` and `cases`. Each case has:
 
 Drills in one process run one after the other. The network block holds for the whole process while a drill runs, so other tests in it can't connect either.
 
-`habaki_drill.py` has the same options with Python names, such as `lost_reply` and `start_twice`, and also `name`, `out` and `async_tools`. It has no time limit, except that two starts that wait for each other are stopped after 60 seconds. With `restart`, `start_twice` and `mcp`, the agent can run in another thread than the main one.
+`habaki_drill.py` has the same options except `web`, with Python names, such as `lost_reply` and `start_twice`, and also `name`, `out` and `async_tools`. It has no time limit, except that two starts that wait for each other are stopped after 60 seconds. With `restart`, `start_twice` and `mcp`, the agent can run in another thread than the main one.
 
 ## pretend
 

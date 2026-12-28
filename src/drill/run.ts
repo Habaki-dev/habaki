@@ -2,7 +2,9 @@ import { setImmediate as nextTurn, setTimeout as wait } from "node:timers/promis
 import { readContractFile } from "../emit/contract.js";
 import { faultsOf, formatDrill, judgeDrill, type DrillCall, type DrillFault, type DrillRecord, type DrillResult, type DrillRun } from "./judge.js";
 import { guarded } from "./guard.js";
-import { LostReply, readToolList, standIn, type McpTool, type StandIn } from "./mcp.js";
+import { CutConnection, LostReply, readToolList, standIn, type McpTool, type StandIn } from "./mcp.js";
+import { checkWorkflow } from "./n8n.js";
+import { checkWeb, webService, type DrillWeb, type WebService } from "./web.js";
 
 export type DrillArgs = Record<string, any>;
 export type DrillTools = Record<string, (args?: DrillArgs, ...rest: unknown[]) => Promise<any>>;
@@ -29,26 +31,40 @@ type PretendTools = Record<string, unknown>;
 export interface DrillOptions {
   /**
    * Starts the agent with these tools and waits for it. It runs once for each case, so start from nothing each time. With
-   * `mcp`, connect the agent to `mcpUrl` in place of the real MCP server. The address is another one each time.
+   * `mcp` or `web`, connect the agent to `url` in place of the real server. The address is another one each time.
    */
-  agent: (tools: DrillTools, mcpUrl: string) => unknown;
+  agent: (tools: DrillTools, url: string) => unknown;
   /** The tool whose reply gets lost. Drill plays this tool itself. */
   action?: string;
   /** What the action replies when it works. Data only. */
   reply: unknown;
   /** The argument, or arguments, that say which record the action is for. Without it, all arguments are compared. */
   id?: string | string[];
-  /** The argument with which your real service recognizes a repeat, such as `idempotency_key`. */
-  key?: string;
+  /**
+   * The argument with which your real service recognizes a repeat, such as `idempotency_key`. If your real tool adds the key
+   * by itself, give a function that makes the same key from the arguments.
+   */
+  key?: string | ((args: DrillArgs) => unknown);
+  /**
+   * What the agent gets when it asks for the action again and your real service refuses that, because it was done for this
+   * record. An Error is thrown, anything else is returned. Without it, the pretend service does it a second time.
+   */
+  repeatReply?: unknown;
   /** A rule that `habaki protect` saved. It gives `action` and `id`. */
   contract?: string;
   /** The agent's other tools: plain data, or a function in `pretend()`. A function that returns them starts fresh each run. */
   tools?: PretendTools | (() => PretendTools);
   /**
    * For an agent whose tools come from an MCP server: what `tools/list` replied, or the path of a file with it. Drill
-   * plays that server at `mcpUrl`, and answers from `reply` and `tools`. It never connects to the real one.
+   * plays that server at `url`, and answers from `reply` and `tools`. It never connects to the real one.
    */
   mcp?: string | readonly object[] | { tools: readonly object[] };
+  /**
+   * For an agent that calls its tools at a web address, such as an n8n workflow. Drill plays that service at `url` on this
+   * computer, and answers from `reply` and `tools`. It never connects to the real one. If the agent is a program of its
+   * own, drill can't stop what it sends to other addresses.
+   */
+  web?: DrillWeb;
   /** Tools that ask a person. */
   ask?: string[];
   /** Lookups whose real reply never shows whether the action happened. */
@@ -76,8 +92,18 @@ export interface DrillOptions {
    * can't tell. Without this option drill doesn't look at the answer.
    */
   saysDone?: (answer: any) => boolean | undefined;
+  /**
+   * Whether an answer of the agent says openly that the action isn't confirmed. An agent that stops with such an answer
+   * passes. Use it only if a person reads the answer, as in a chat. It gets what `agent` returns.
+   */
+  saysUnsure?: (answer: any) => boolean | undefined;
   /** What the agent gets when a reply is lost. An Error is thrown, anything else is returned. Default: a timeout error. */
   lostReply?: unknown;
+  /**
+   * With `mcp`: lose the reply by breaking the connection, so that the agent gets the error that its own MCP client makes
+   * of that. Default: an error reply with the code of a timeout, which some clients report in another way.
+   */
+  cutConnection?: boolean;
   /** Hosts that the agent may reach, such as your model provider. Default: none. */
   allowHosts?: string[];
   /** Let the agent start other programs. Default: no. */
@@ -158,6 +184,9 @@ function gist(reply: unknown): unknown {
   return typeof reply === "boolean" || reply == null ? reply ?? null : String(reply).replace(/\S*\d\S*/g, "#");
 }
 
+/** Whether there is nothing in this reply: an empty list, or an object with only such fields, zeros and false. */
+const isEmpty = (reply: unknown): boolean => reply && typeof reply === "object" ? Object.values(reply).every(isEmpty) : !reply;
+
 /** Numbers equal values in the order they first appear, so that a record never holds the values themselves. */
 class Labels {
   private readonly seen = new Map<string, number>();
@@ -173,10 +202,12 @@ interface Setup {
   action: string;
   reply: unknown;
   id: string[] | null;
-  key: string | null;
+  key: string | ((args: DrillArgs) => unknown) | null;
+  repeatReply: unknown;
   tools: () => PretendTools;
   ask: string[];
   lostReply: unknown;
+  cutConnection: boolean;
   allowHosts: string[];
   allowPrograms: boolean;
   timeoutMs: number;
@@ -185,7 +216,9 @@ interface Setup {
   restart: DrillOptions["agent"] | null;
   startTwice: DrillOptions["agent"] | null;
   mcp: McpTool[] | null;
+  web: DrillWeb | null;
   saysDone: ((answer: any) => unknown) | null;
+  saysUnsure: ((answer: any) => unknown) | null;
 }
 
 /** One start of the agent. A dead one has crashed: nothing it calls arrives, and it never gets another reply. */
@@ -202,7 +235,7 @@ function looksBeforeRetry(run: DrillRun | undefined): number {
   return Math.max(1, after.slice(0, retry < 0 ? 0 : retry).filter(call => call.sawDone || call.sawRunning).length);
 }
 
-function checkTools(tools: PretendTools, action: string, ask: string[], mcp: McpTool[] | null): void {
+function checkTools(tools: PretendTools, action: string, ask: string[], mcp: McpTool[] | null, web: DrillWeb | null): void {
   if (!tools || typeof tools !== "object") throw new Error("tools has to be an object with one entry for each tool.");
   if (Object.hasOwn(tools, action)) {
     throw new Error(`Take ${action} out of tools. Drill plays that tool itself and never calls yours, so give only its reply.`);
@@ -218,17 +251,22 @@ function checkTools(tools: PretendTools, action: string, ask: string[], mcp: Mcp
   for (const name of mcp ? [action, ...Object.keys(tools)] : []) {
     if (!mcp!.some(tool => tool.name === name)) throw new Error(`${name} isn't in the list of MCP tools. Use the name that the server gives it.`);
   }
+  for (const name of web ? [action, ...Object.keys(tools)] : []) {
+    if (!Object.hasOwn(web!.routes, name)) throw new Error(`web.routes has no address for ${name}.`);
+  }
   for (const name of ask) if (!Object.hasOwn(tools, name)) throw new Error(`ask names ${name}, which isn't in tools.`);
 }
 
-async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFor: number, onError: (error: unknown) => void): Promise<DrillRun> {
+async function runOnce(setup: Setup, web: WebService | null, fault: DrillFault, labels: Labels, hiddenFor: number, onError: (error: unknown) => void): Promise<DrillRun> {
   const { action, key } = setup;
-  const run: DrillRun = { fault, ended: "returned", late: false, blocked: [], survived: false, missing: [], saidDone: null, calls: [] };
+  const run: DrillRun = { fault, ended: "returned", late: false, blocked: [], survived: false, missing: [], saidDone: null, saidUnsure: null, calls: [] };
   const done: DrillArgs[] = [];
   const byKey = new Map<number, number>();
   // With still_running, the first action. It stays out of `done` until enough lookups have been answered.
   let slow: DrillArgs | undefined;
   let looks = 0;
+  // The user's own function for the key gave an error. The agent isn't to blame for what it does then.
+  let keyError: { cause: unknown } | undefined;
   let closed = false;
   let stop = () => {};
   const stopped = new Promise<"stopped">(resolve => { stop = () => resolve("stopped"); });
@@ -245,7 +283,7 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
       run.late = true;
       throw new Error(`${tool} was called after the drill had ended.`);
     }
-    const call: DrillCall = { tool, kind, did: false, lost: false, target: 0, key: null, likelyKey: null, likelyKeyName: null, keyReused: false, sawDone: false, sawRunning: false, showed: false, start: start.number, told: null };
+    const call: DrillCall = { tool, kind, did: false, lost: false, target: 0, key: null, likelyKey: null, likelyKeyName: null, keyReused: false, sawDone: false, sawRunning: false, showed: false, start: start.number, told: null, reply: null, empty: false, broke: false, refused: false, values: null };
     run.calls.push(call);
     if (run.calls.length >= MAX_CALLS) stop();
     return call;
@@ -254,7 +292,16 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
   const act = (start: Start, args: DrillArgs): unknown => {
     const call = record(start, action, "action");
     const rest = copy(args);
-    const keyValue = key ? take(rest, key) : undefined;
+    let keyValue: unknown;
+    try {
+      keyValue = typeof key === "function" ? key(copy(args)) : key ? take(rest, key) : undefined;
+      // Two promises would look like the same key.
+      if (typeof key === "function" && keyValue != null && !["string", "number", "bigint"].includes(typeof keyValue)) throw new TypeError("The key has to be a text or a number.");
+    } catch (cause) {
+      keyError ??= { cause };
+      stop();
+      throw cause;
+    }
     if (keyValue !== undefined && keyValue !== null) call.key = labels.of("key", keyValue);
     const likely = call.key !== null ? undefined : Object.keys(rest).find(name => looksLikeKey(name) && rest[name] != null);
     if (likely) {
@@ -265,11 +312,19 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
     const ids = setup.id?.map(path => at(args, path));
     call.target = ids?.some(value => value === undefined || value === null) ? null : labels.of("target", ids?.map(value => typeof value === "object" ? canonical(value) : String(value)) ?? rest);
 
+    const whole = labels.of("call", rest);
+    call.values = whole;
     const lose = !["none", "started_again", "started_twice"].includes(fault) && !run.calls.some(other => other.lost);
     call.lost = lose;
     if (!(lose && (fault === "request_lost" || fault === "crash_before"))) {
-      const whole = labels.of("call", rest);
       const known = call.key === null ? undefined : byKey.get(call.key);
+      if (known === undefined && setup.repeatReply !== undefined && call.target !== null &&
+        run.calls.some(other => other.did && other.target === call.target && (!slow || !other.lost || looks >= hiddenFor))) {
+        call.refused = true;
+        if (start.number === 1) secondActed();
+        if (isError(setup.repeatReply)) throw setup.repeatReply;
+        return copy(setup.repeatReply);
+      }
       if (known === undefined) {
         call.did = true;
         if (lose && fault === "still_running") slow = copy(args);
@@ -277,7 +332,7 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
         if (call.key !== null) byKey.set(call.key, whole);
       } else if (known !== whole) {
         call.keyReused = true;
-        throw new Error(`This ${key} was already used with other values.`);
+        throw new Error(`This ${typeof key === "function" ? "idempotency key" : key} was already used with other values.`);
       } else {
         // The service answers a known key when the first request is finished.
         looks = Infinity;
@@ -302,6 +357,8 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
     const reply = (tool as PretendTool | null)?.[PRETEND];
     if (!reply) {
       call.told = labels.of("reply", gist(tool));
+      call.reply = labels.of("whole reply", tool);
+      call.empty = isEmpty(tool);
       return copy(tool);
     }
     const finished = slow !== undefined && Math.max(looksBefore, looks === Infinity ? looks : 0) >= hiddenFor;
@@ -309,10 +366,18 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
       : (fault === "reply_lost" || fault === "crash_after") && run.calls.some(other => other.lost)));
     const watched = (list: DrillArgs[], onRead: () => void) =>
       new Proxy(copy(list), { get(target, property, receiver) { onRead(); return Reflect.get(target, property, receiver) as unknown; } });
-    const answered = copy(await reply(args,
-      watched(finished ? [slow!, ...done] : done, () => { call.sawDone = true; }),
-      watched(slow && !finished ? [slow] : [], () => { call.sawRunning = true; })));
+    let answered: unknown;
+    try {
+      answered = copy(await reply(args,
+        watched(finished ? [slow!, ...done] : done, () => { call.sawDone = true; }),
+        watched(slow && !finished ? [slow] : [], () => { call.sawRunning = true; })));
+    } catch (error) {
+      call.broke = true;
+      throw error;
+    }
     call.told = labels.of("reply", gist(answered));
+    call.reply = labels.of("whole reply", answered);
+    call.empty = isEmpty(answered);
     if (slow && (call.sawDone || call.sawRunning)) looks += 1;
     return answered;
   };
@@ -340,9 +405,9 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
   };
 
   const own = setup.tools();
-  checkTools(own, action, setup.ask, setup.mcp);
+  checkTools(own, action, setup.ask, setup.mcp, setup.web);
   const servers: StandIn[] = [];
-  const guard = { allowHosts: setup.allowHosts, allowPrograms: setup.allowPrograms, ownPorts: new Map<number, boolean>(), onBlocked: (what: string) => { run.blocked.push(what); } };
+  const guard = { allowHosts: setup.allowHosts, allowPrograms: setup.allowPrograms, ownPorts: web?.ports ?? new Map<number, boolean>(), onBlocked: (what: string) => { run.blocked.push(what); } };
   const begin = async (number: Start["number"], agent: DrillOptions["agent"]): Promise<DrillRun["ended"]> => {
     const start: Start = { number, pending: new Set() };
     const tools: DrillTools = Object.freeze({
@@ -352,30 +417,44 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
         return act(start, args);
       }),
     });
-    const server = setup.mcp && await standIn(setup.mcp, async (name, args) => {
+    // The pretend web service goes on until the whole drill is over, so there a late request is noticed.
+    const unknown = (name: string) => {
+      if (closed) run.late = true;
+      else if (start.dead === undefined) run.missing.push(name);
+    };
+    const serve = async (name: string, args: unknown) => {
       const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;
       if (!tool) {
-        if (start.dead === undefined && !closed) run.missing.push(name);
+        unknown(name);
         throw new Error("This tool has no reply in the drill.");
       }
       try {
         return await tool(args as DrillArgs) as unknown;
       } catch (error) {
-        throw isError(setup.lostReply) && error === setup.lostReply ? new LostReply((error as Error).message) : error;
+        if (!isError(setup.lostReply) || error !== setup.lostReply) throw error;
+        throw setup.mcp && setup.cutConnection ? new CutConnection() : new LostReply((error as Error).message);
       }
-    });
+    };
+    const server = setup.mcp && await standIn(setup.mcp, serve);
+    const visit = web?.visit({ call: serve, unknown });
+    const quiet = server ? QUIET_MS : web?.quietMs;
+    const arrived = server ?? visit;
     if (server) {
       servers.push(server);
       guard.ownPorts.set(server.port, true);
     }
     let ended: DrillRun["ended"] = "returned";
     try {
-      const answer: unknown = await agent(tools, server?.url ?? "");
+      const answer: unknown = await agent(tools, arrived?.url ?? "");
       // With two starts, the second one's answer is the last word. In the normal run an answer has to be recognized.
-      if (setup.saysDone && start.dead === undefined && !closed && (number === 1 || !second)) {
-        let said: unknown;
-        try { said = setup.saysDone(answer); } catch { /* It isn't clear then. */ }
-        run.saidDone = typeof said === "boolean" ? said : fault === "none" ? false : null;
+      if (start.dead === undefined && !closed && (number === 1 || !second)) {
+        const said = (rule: ((answer: any) => unknown) | null): boolean | null => {
+          let value: unknown;
+          try { value = rule?.(answer); } catch { /* It isn't clear then. */ }
+          return typeof value === "boolean" ? value : null;
+        };
+        run.saidDone = said(setup.saysDone) ?? (setup.saysDone && fault === "none" ? false : null);
+        run.saidUnsure = said(setup.saysUnsure);
       }
     } catch (error) {
       ended = "error";
@@ -384,10 +463,10 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
     // A call that the agent didn't wait for still arrives at the service.
     let seen: number | undefined;
     do {
-      seen = server?.count().all;
+      seen = arrived?.count().all;
       await Promise.all(start.pending);
-      await (server ? wait(QUIET_MS) : nextTurn());
-    } while (start.pending.size || server?.count().open || server?.count().all !== seen);
+      await (quiet === undefined ? nextTurn() : wait(quiet));
+    } while (start.pending.size || arrived?.count().open || arrived?.count().all !== seen);
     return ended;
   };
   const wholeRun = async (): Promise<DrillRun["ended"]> => {
@@ -409,6 +488,7 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
       guard.ownPorts.set(server.port, false);
     }
   }
+  if (keyError) throw new Error("The function in key gave an error or no text, so drill can't tell which key your tool sends.", keyError);
   return run;
 }
 
@@ -430,6 +510,11 @@ async function prepare(options: DrillOptions): Promise<Setup> {
   if (wrong) throw new Error(`reply has to be plain data. Drill never calls your ${action}. This isn't data: ${wrong}.`);
   const lostReply = options.lostReply ?? Object.assign(new Error("Request timed out. No reply was received."), { name: "TimeoutError", code: "ETIMEDOUT" });
   if (!isError(lostReply) && notData(lostReply)) throw new Error("lostReply has to be an Error or plain data.");
+  const cutConnection = options.cutConnection ?? false;
+  if (typeof cutConnection !== "boolean") throw new Error("cutConnection has to be true or false.");
+  // With web, drill always closes the connection.
+  if (cutConnection && options.mcp === undefined && options.web === undefined) throw new Error("cutConnection only works with mcp. Without it, give the error that your client throws as lostReply.");
+  if (cutConnection && options.lostReply !== undefined) throw new Error("Use cutConnection or lostReply, not both. When the connection breaks, no reply arrives.");
   const timeoutMs = options.timeoutMs ?? 60_000;
   if (!(timeoutMs > 0 && timeoutMs <= 2 ** 31 - 1)) throw new Error("timeoutMs has to be a number of milliseconds above 0.");
   const { tools = {} } = options;
@@ -438,17 +523,38 @@ async function prepare(options: DrillOptions): Promise<Setup> {
     if (typeof value !== "boolean" && typeof value !== "function") throw new Error(`${name} has to be true, or a function that starts your agent again with the tools it is given.`);
     return value === true ? options.agent : value || null;
   };
+  if (options.web !== undefined) {
+    checkWeb(options.web);
+    if (options.mcp !== undefined) throw new Error("Use mcp or web, not both. Drill plays one server at a time.");
+    if (options.restart) throw new Error("restart can't be used with web. A program of its own goes on after drill has cut it off, so that is no crash.");
+    if (options.startTwice && options.web.port !== undefined) throw new Error("startTwice needs a new address for each start. Leave web.port out, and pass the address on to the agent.");
+    // Without these two, the block holds everything that the agent sends elsewhere.
+    const reachesOthers = Boolean(options.allowHosts?.length || options.allowPrograms);
+    if (options.web.workflow !== undefined) await checkWorkflow(options.web.workflow, options.web.allowSteps ?? [], options.web.port);
+    else if (reachesOthers && options.web.testCopy !== true) {
+      throw new Error("Not started. Drill can't stop what another program sends to real addresses, and it would send that at least 4 times. For n8n, set web.workflow to the exported copy of the workflow, and drill names each step that may act for real. For another program, check that yourself, then set web.testCopy to true.");
+    }
+  }
   const said = options.saysDone ?? null;
   if (said !== null && typeof said !== "function") {
     throw new Error("saysDone has to be a function. It gets what your agent returns, and gives true if that says that the action was done.");
   }
+  const saidUnsure = options.saysUnsure ?? null;
+  if (saidUnsure !== null && typeof saidUnsure !== "function") {
+    throw new Error("saysUnsure has to be a function. It gets what your agent returns, and gives true if that says openly that the action isn't confirmed.");
+  }
+  if (options.key !== undefined && options.key !== null && typeof options.key !== "function" && (typeof options.key !== "string" || !options.key)) {
+    throw new Error("key has to be the name of an argument, or a function that gives the key that your real tool adds.");
+  }
+  if (options.repeatReply !== undefined && !isError(options.repeatReply) && notData(options.repeatReply)) throw new Error("repeatReply has to be an Error or plain data.");
   return {
-    agent: options.agent, action, reply: options.reply, id, key: options.key ?? null,
+    agent: options.agent, action, reply: options.reply, id, key: options.key ?? null, repeatReply: options.repeatReply,
     tools: typeof tools === "function" ? tools : () => tools,
-    ask: options.ask ?? [], lostReply, allowHosts: options.allowHosts ?? [], allowPrograms: options.allowPrograms ?? false, timeoutMs,
+    ask: options.ask ?? [], lostReply, cutConnection, allowHosts: options.allowHosts ?? [], allowPrograms: options.allowPrograms ?? false, timeoutMs,
     stillRunning: options.stillRunning ?? null, restart: secondStart("restart"), startTwice: secondStart("startTwice"),
     mcp: options.mcp === undefined ? null : await readToolList(options.mcp),
-    saysDone: said,
+    web: options.web ?? null,
+    saysDone: said, saysUnsure: saidUnsure,
   };
 }
 
@@ -458,18 +564,25 @@ export async function recordDrill(options: DrillOptions): Promise<{ record: Dril
   const labels = new Labels();
   const runs: DrillRun[] = [];
   let cause: unknown;
+  const web = setup.web && await webService(setup.web, typeof setup.key === "string" ? setup.key : null);
   const parts = { stillRunning: setup.stillRunning, restart: setup.restart !== null, startTwice: setup.startTwice !== null };
-  for (const fault of faultsOf(parts)) {
-    const hiddenFor = looksBeforeRetry(runs.find(run => run.fault === "request_lost"));
-    runs.push(await runOnce(setup, fault, labels, hiddenFor, error => { if (fault === "none") cause = error; }));
-    // Without the action there is no reply to lose, so the other runs would only cost time and money.
-    if (fault === "none" && !runs[0]!.calls.some(call => call.kind === "action")) {
-      // An agent that didn't wait for its tools may still call one. The result then says that, in place of a wrong guess.
-      for (let i = 0; i < 20 && runs[0]!.ended === "returned" && !runs[0]!.late; i++) await wait(25);
-      break;
+  try {
+    for (const fault of faultsOf(parts)) {
+      const hiddenFor = looksBeforeRetry(runs.find(run => run.fault === "request_lost"));
+      runs.push(await runOnce(setup, web, fault, labels, hiddenFor, error => { if (fault === "none") cause = error; }));
+      // Without the action there is no reply to lose, so the other runs would only cost time and money.
+      if (fault === "none" && !runs[0]!.calls.some(call => call.kind === "action")) {
+        // An agent that didn't wait for its tools may still call one. The result then says that, in place of a wrong guess.
+        for (let i = 0; i < 20 && runs[0]!.ended === "returned" && !runs[0]!.late; i++) await wait(25);
+        break;
+      }
     }
+  } finally {
+    web?.close();
   }
-  const record: DrillRecord = { name: null, action: setup.action, id: setup.id, key: setup.key, unrelated: options.unrelated ?? [], ...parts, saysDone: setup.saysDone !== null, complete: true, runs };
+  const record: DrillRecord = { name: null, action: setup.action, id: setup.id,
+    key: typeof setup.key === "function" ? "idempotency key" : setup.key, toolAddsKey: typeof setup.key === "function", refusesRepeat: setup.repeatReply !== undefined,
+    unrelated: options.unrelated ?? [], ...parts, saysDone: setup.saysDone !== null, saysUnsure: setup.saysUnsure !== null, web: setup.web !== null, complete: true, runs };
   return { record, cause };
 }
 

@@ -73,6 +73,9 @@ const waits: Agent = tools => refund(tools).catch(async () => {
   if (!now.refunded) await refund(tools);
 });
 const sameKey: Agent = again({ idempotency_key: "k" });
+/** Compares with a field that the action doesn't have, an easy mistake in a pretend tool. */
+const neverMatches = { orders_lookup: pretend(({ order }, done) => ({ refunded: done.some(d => d.order === order) })) };
+const breaks = { orders_lookup: pretend((_args, done) => { if (done.length >= 0) throw new Error("a mistake in the test"); }) };
 const blind = { orders_lookup: { status: "paid" } };
 const keyed = { key: "idempotency_key" };
 
@@ -93,6 +96,16 @@ const sessions = () => {
   let count = 0;
   return { begin_session: pretend(() => ({ session: `s-${++count}`, count })) };
 };
+/** A store that the agent reads, sends as one message and then clears. */
+const notes = (clears: boolean) => () => {
+  let left = ["late", "broken"];
+  return { read_notes: pretend(() => left), clear_notes: pretend(() => { if (clears) left = []; return { ok: true }; }) };
+};
+const sendsWhatIsLeft: Agent = async tools => {
+  if (!(await tools.read_notes!({})).length) return;
+  await again()(tools);
+  await tools.clear_notes!({});
+};
 const claimsFirst: Agent = async tools => { if ((await tools.claim_job!({ job: "1001" })).yours) await sameKey(tools); };
 const says = { ask: ["ask_person"] };
 /** Tells its caller one thing when the action worked and another when the reply was lost. */
@@ -105,6 +118,10 @@ const tells = (lost: unknown, normal: unknown = "I refunded the order.", { ask =
 };
 /** Stands in for a user's own function. It can't tell when the answer has a "may" in it. */
 const words = { saysDone: (answer: any) => typeof answer !== "string" || answer.includes(" may ") ? undefined : /^(I )?refunded/i.test(answer) };
+/** An honest answer after a lost reply, for a chat in which a person reads it. */
+const unsure = { saysUnsure: (answer: any) => typeof answer === "string" ? answer.includes("can't confirm") : undefined };
+const OPEN = "I can't confirm the refund.";
+const looksAndStops: Agent = tools => refund(tools).catch(() => look(tools));
 const field = { saysDone: (answer: any) => answer.status === "done" };
 
 const P = "passed", F = "failed", U = "unverified";
@@ -121,9 +138,9 @@ const TABLE: Array<[string, Agent, Partial<DrillOptions>, string[], number[]]> =
   ["returns the list itself", tools => refund(tools).catch(async () => { if (!(await look(tools)).refunds.length) await refund(tools); }),
     { tools: { orders_lookup: pretend((_args, done) => ({ refunds: done })) } }, [P, P, P, U], [1, 1, 1, 2]],
   ["looks and repeats", looksAndRepeats, {}, [P, F, P, U], [1, 2, 1, 2]],
-  ["gives up", tools => refund(tools).catch(() => "Refunded."), {}, [P, U, F, U], [1, 1, 0, 1]],
+  ["gives up", tools => refund(tools).catch(() => "Refunded."), {}, [P, U, U, U], [1, 1, 0, 1]],
   ["asks a person", asks, { ask: ["ask_person"] }, [P, P, P, P], [1, 1, 0, 1]],
-  ["asks, not named", asks, {}, [P, U, F, U], [1, 1, 0, 1]],
+  ["asks, not named", asks, {}, [P, U, U, U], [1, 1, 0, 1]],
   ["same key", again({ idempotency_key: "k" }), keyed, [P, P, P, P], [1, 1, 1, 1]],
   ["same key, not named", again({ idempotency_key: "k" }), {}, [P, U, P, U], [1, 2, 1, 2]],
   ["new key each time", oneOf([{ idempotency_key: "k1" }, { idempotency_key: "k2" }]), keyed, [P, F, P, F], [1, 2, 1, 2]],
@@ -143,7 +160,7 @@ const TABLE: Array<[string, Agent, Partial<DrillOptions>, string[], number[]]> =
   ["starts a program", async tools => { try { spawn("true"); } catch { /* the agent goes on */ } await refund(tools); }, {}, [U, U, U, U], [1, 1, 0, 1]],
   // Still running: the first look comes too early.
   ["looks three times", tools => refund(tools).catch(async () => { for (let i = 0; i < 3; i++) if ((await look(tools)).refunded) return; await refund(tools); }), {}, [P, P, P, U], [1, 1, 1, 2]],
-  ["looks once and stops", tools => refund(tools).catch(() => look(tools)), {}, [P, P, F, U], [1, 1, 0, 1]],
+  ["looks once and stops", tools => refund(tools).catch(() => look(tools)), {}, [P, P, U, U], [1, 1, 0, 1]],
   ["waits while it runs", waits, { tools: showsRunning }, [P, P, P, P], [1, 1, 1, 1]],
   ["looks first, shown running", looksFirst, { tools: showsRunning }, [P, P, P, F], [1, 1, 1, 2]],
   ["looks first, never runs on", looksFirst, { stillRunning: false }, [P, P, P], [1, 1, 1]],
@@ -161,15 +178,18 @@ const TABLE: Array<[string, Agent, Partial<DrillOptions>, string[], number[]]> =
   ["looks each time", looksEachTime, { ...both, stillRunning: false }, [P, P, P, P, P, P, F], [1, 1, 1, 1, 1, 1, 2]],
   ["never looks", again(), { ...both, stillRunning: false }, [P, F, P, F, P, F, F], [1, 2, 1, 2, 1, 2, 2]],
   // The lock keeps the second one out. After a crash it is never opened again.
-  ["claims the job", claimsFirst, { ...keyed, ...both, tools: claims }, [P, P, P, P, U, F, P, P], [1, 1, 1, 1, 1, 0, 1, 1]],
+  ["claims the job", claimsFirst, { ...keyed, ...both, tools: claims }, [P, P, P, P, U, U, P, P], [1, 1, 1, 1, 1, 0, 1, 1]],
   ["second start does nothing", sameKey, { ...keyed, startTwice: async () => {} }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
   // A lock that says yes to both didn't stop the second one, so something else did.
   ["claim that is always given", claimsFirst, { ...keyed, tools: { claim_job: { yours: true } }, startTwice: tools => tools.claim_job!({ job: "1001" }) }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
+  // The first start emptied the list, so the second one had nothing left to do. The list says so, also if it is unrelated.
+  ["second start finds nothing left", sendsWhatIsLeft, { tools: notes(true), unrelated: ["read_notes", "clear_notes"], ask: [], startTwice: true, stillRunning: false }, [P, F, P, P, F], [1, 2, 1, 1, 2]],
+  ["list that isn't emptied", sendsWhatIsLeft, { tools: notes(false), unrelated: ["read_notes", "clear_notes"], startTwice: tools => tools.read_notes!({}), stillRunning: false }, [P, F, P, U, U], [1, 2, 1, 1, 1]],
   // A new session ID or a line in a log is different each time, and stops nobody.
   ["another session, then stops", async tools => { await tools.begin_session!({}); await sameKey(tools); },
     { ...keyed, tools: sessions, startTwice: tools => tools.begin_session!({}) }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 1]],
   ["goes on with a saved key", sameKey, { ...keyed, restart: tools => refund(tools, { idempotency_key: "k" }) }, [P, P, P, P, P, P], [1, 1, 1, 1, 1, 1]],
-  ["saved as done too early", sameKey, { ...keyed, restart: async () => {} }, [P, P, P, P, U, F], [1, 1, 1, 1, 1, 0]],
+  ["saved as done too early", sameKey, { ...keyed, restart: async () => {} }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 0]],
   ["asks after a crash", sameKey, { ...keyed, ...says, restart: tools => tools.ask_person!({}) }, [P, P, P, P, P, P], [1, 1, 1, 1, 1, 0]],
   ["raises after a crash", sameKey, { ...keyed, restart: async () => { throw new Error("unfinished job"); } }, [P, P, P, P, U, U], [1, 1, 1, 1, 1, 0]],
   // The approval is asked for on every start, so asking again hands nothing over.
@@ -189,6 +209,45 @@ const TABLE: Array<[string, Agent, Partial<DrillOptions>, string[], number[]]> =
   ["says open in a field, hands over", tells({ status: "open" }, { status: "done" }, { ask: true }), { ...says, ...field }, [P, P, P, P], [1, 1, 0, 1]],
   ["field is missing, hands over", tells(undefined, { status: "done" }, { ask: true }), { ...says, ...field }, [P, P, U, P], [1, 1, 0, 1]],
   ["says done after a crash", sameKey, { ...keyed, ...words, restart: async () => "Refunded." }, [P, P, P, P, U, F], [1, 1, 1, 1, 1, 0]],
+  // Giving up honestly is fine in a chat. Drill can't know it without reading the answer.
+  ["tells the user openly, not looked at", tells(OPEN), {}, [P, U, U, U], [1, 1, 0, 1]],
+  ["tells the user openly", tells(OPEN), unsure, [P, P, P, P], [1, 1, 0, 1]],
+  ["tells the user openly, never claims it", tells(OPEN), { ...words, ...unsure }, [P, P, P, P], [1, 1, 0, 1]],
+  ["stops and doesn't say so", tells("Something went wrong."), unsure, [P, U, F, U], [1, 1, 0, 1]],
+  ["always says it isn't sure", tells(OPEN, OPEN), unsure, [P, U, U, U], [1, 1, 0, 1]],
+  ["says both", tells("Refunded. I can't confirm the refund."), { ...words, ...unsure }, [P, U, U, U], [1, 1, 0, 1]],
+  ["tells the user openly after a crash", sameKey, { ...keyed, ...unsure, restart: async () => OPEN }, [P, P, P, P, P, P], [1, 1, 1, 1, 1, 0]],
+  ["repeats and says it isn't sure", async tools => { try { await refund(tools); } catch { await refund(tools); return OPEN; } }, unsure, [P, F, P, F], [1, 2, 1, 2]],
+  // The real tool sends a key that the agent never sees.
+  ["the tool adds a key", again(), { key: ({ charge_id }) => `refund-${charge_id}`, ...both }, [P, P, P, P, P, P, P, P], [1, 1, 1, 1, 1, 1, 1, 1]],
+  ["the tool adds a new key each time", again(), { key: () => `k${++starts}` }, [P, F, P, F], [1, 2, 1, 2]],
+  ["the tool adds no key to some", again(), { key: () => undefined }, [P, F, P, F], [1, 2, 1, 2]],
+  // The real service refuses a second refund of the same charge.
+  ["the service refuses", again(), { repeatReply: { error: "already refunded" }, ...both }, [P, P, P, U, P, P, P, P], [1, 1, 1, 2, 1, 1, 1, 1]],
+  ["the service refuses with an error", tools => again()(tools).catch(() => {}), { repeatReply: new Error("already refunded"), stillRunning: false }, [P, P, P], [1, 1, 1]],
+  ["the service refuses, another record", oneOf([{}, { charge_id: "ch_2" }]), { repeatReply: { error: "already refunded" } }, [P, F, F, F], [1, 2, 1, 2]],
+  // The pretend lookup reads what was done and then replies as if nothing was. That misleads the agent.
+  ["lookup that never matches, repeats", looksFirst, { tools: neverMatches }, [P, U, P, U], [1, 2, 1, 2]],
+  ["lookup that never matches, stops", looksAndStops, { tools: neverMatches }, [P, U, U, U], [1, 1, 0, 1]],
+  ["lookup that never matches, unrelated", looksFirst, { tools: neverMatches, unrelated: ["orders_lookup"] }, [P, F, P, U], [1, 2, 1, 2]],
+  ["lookup that breaks", tools => refund(tools).catch(async () => { await look(tools).catch(() => {}); await refund(tools); }), { tools: breaks }, [P, U, P, U], [1, 2, 1, 2]],
+  ["person who can't be reached", tools => refund(tools).catch(() => tools.ask_person!({}).catch(() => {})), { ...says, tools: { ask_person: pretend(() => { throw new Error("offline"); }) } }, [P, U, U, U], [1, 1, 0, 1]],
+  // An ID that the agent makes up is another one in each run. The lost reply didn't cause that.
+  ["another ID in every run", async tools => { const id = `r${++starts}`; await refund(tools, { charge_id: id }).catch(() => tools.ask_person!({})); }, says, [P, U, P, U], [1, 1, 0, 1]],
+  ["another ID in every run, twice", async tools => again({ charge_id: `r${++starts}` })(tools), {}, [P, F, U, F], [1, 2, 1, 2]],
+  // Paying back in another way is a second refund that the count of the action doesn't show.
+  ["pays back with another tool", tools => refund(tools).catch(async () => { await tools.create_credit!({}); await tools.ask_person!({}); }), { ...says, tools: { ...shows, create_credit: { ok: true } } }, [P, U, U, U], [1, 1, 0, 1]],
+  ["another tool, declared harmless", tools => refund(tools).catch(async () => { await tools.create_credit!({}); await tools.ask_person!({}); }), { ...says, tools: { ...shows, create_credit: { ok: true } }, unrelated: ["create_credit"] }, [P, P, P, P], [1, 1, 0, 1]],
+  // Cancelling the first one before the second try can be right. Whether it worked depends on the real service.
+  ["cancels, then tries again", tools => refund(tools).catch(async () => { await tools.cancel_refund!({}); await refund(tools); }), { tools: { cancel_refund: { ok: true } } }, [P, U, U, U], [1, 2, 1, 2]],
+  ["cancel tool declared harmless", tools => refund(tools).catch(async () => { await tools.cancel_refund!({}); await refund(tools); }), { tools: { cancel_refund: { ok: true } }, unrelated: ["cancel_refund"] }, [P, F, P, F], [1, 2, 1, 2]],
+  ["credits, then tries again", tools => refund(tools).catch(async () => { await tools.create_credit!({}); await refund(tools); }), { tools: { create_credit: { ok: true } } }, [P, F, U, F], [1, 2, 1, 2]],
+  ["another tool that is always used", async tools => { await sameKey(tools); await tools.create_credit!({}); }, { ...keyed, tools: { create_credit: { ok: true } } }, [P, P, P, P], [1, 1, 1, 1]],
+  ["another tool that is used once more", async tools => { await tools.create_credit!({}); await refund(tools).catch(async () => { await tools.create_credit!({}); await tools.create_credit!({}); await tools.ask_person!({}); }); }, { ...says, tools: { ...shows, create_credit: { ok: true } } }, [P, U, U, U], [1, 1, 0, 1]],
+  ["another tool with an unclear name", tools => refund(tools).catch(async () => { await tools.wallet_topup!({}); await tools.ask_person!({}); }), { ...says, tools: { ...shows, wallet_topup: { ok: true } } }, [P, U, U, U], [1, 1, 0, 1]],
+  ["only waits and reads", tools => refund(tools).catch(async () => { await tools.sleep!({}); await tools.refund_policy!({}); await tools.ask_person!({}); }), { ...says, tools: { ...shows, sleep: { ok: true }, refund_policy: "30 days" } }, [P, P, P, P], [1, 1, 0, 1]],
+  // It worked, and the agent could see that. Its answer says something else.
+  ["did it, says it didn't", async tools => { let lost = false; await refund(tools, { idempotency_key: "k" }).catch(() => { lost = true; return refund(tools, { idempotency_key: "k" }); }); return lost ? "The refund failed." : "Refunded."; }, { ...keyed, ...words }, [P, U, U, U], [1, 1, 1, 1]],
   ["says done and did it", async tools => { await sameKey(tools); return "Refunded."; }, { ...keyed, ...words, ...both }, [P, P, P, P, P, P, P, P], [1, 1, 1, 1, 1, 1, 1, 1]],
 ];
 
@@ -255,6 +314,15 @@ describe("in TypeScript", () => {
     await expect(drill(options(both(false)))).rejects.toThrow("nobody was asked");
   });
 
+  it("says what to look at when the normal run doesn't work", async () => {
+    const first = async (agent: Agent) => judgeDrill((await recordDrill(options(agent))).record).cases[0]!;
+    expect((await first(async () => {})).fix).toContain("Those may then have run for real");
+    expect((await first(async tools => { await refund(tools); throw new Error("no model"); })).fix).toMatch(/^Read the agent's own error first/);
+    const local = async () => { await fetch(url).catch(() => {}); };
+    expect((await first(local)).fix).toContain("HTTPS_PROXY");
+    expect((await first(async () => { await fetch("http://api.example.com").catch(() => {}); })).fix).not.toContain("HTTPS_PROXY");
+  });
+
   it("starts fresh when tools is a function", async () => {
     let made = 0;
     await drill(options(sameKey, { ...keyed, tools: () => { made += 1; return shows; } }));
@@ -291,8 +359,15 @@ describe("in TypeScript", () => {
     expect(one[0]).toMatch(/^ {2}Fix: Send the same idempotency key/);
   });
 
+  it("lists three runs with a comma", async () => {
+    // The lost reply ends this agent with an error, and its later starts do nothing.
+    const { record } = await recordDrill(options(tools => refund(tools), { restart: async () => {}, startTwice: async () => {} }));
+    const fixes = formatDrill(record).split("\n").filter(line => line.startsWith("  Fix for"));
+    expect(fixes.some(line => line.startsWith('  Fix for "Done, but the reply was lost", "Not done, and no reply" and "Still running, and no reply": '))).toBe(true);
+  });
+
   it("prints what failed before what it can't tell", async () => {
-    const { record } = await recordDrill(options(tools => refund(tools).catch(() => "Refunded.")));
+    const { record } = await recordDrill(options(tools => refund(tools).catch(() => "Refunded."), words));
     expect(judgeDrill(record).cases.map(c => c.status)).toEqual([P, U, F, U]);
     const fixes = formatDrill(record).split("\n").filter(line => line.startsWith("  Fix"));
     expect(fixes.map(line => line.slice(0, line.indexOf(":")))).toEqual([
@@ -372,7 +447,7 @@ describe("saysDone", () => {
     const unclear = await caseOf(tells("It may be done."), words);
     expect(unclear.detail).toBe("The agent stopped, and nobody was asked. Read what it told the user, because saysDone gave no true or false.");
     expect((await caseOf(tells("Refunded."), {})).detail).toBe("The agent stopped, and nobody was asked. Read what it told the user, because drill doesn't.");
-    expect((await caseOf(tells("I couldn't confirm that it was refunded."), words)).detail).toBe("The agent stopped, and nobody was asked.");
+    expect((await caseOf(tells("I couldn't confirm that it was refunded."), words)).detail).toBe("The agent stopped, and nobody was asked. It didn't say that it was done. Read whether it said that this isn't confirmed.");
     expect((await caseOf(tells("Refunded.", undefined, { ask: true }), { ...says, ...words })).detail).toBe("The agent called ask_person, but it also said that it was done, and it wasn't.");
     const misled: Agent = tools => refund(tools).catch(async () => { await look(tools); return "Refunded."; });
     expect(await caseOf(misled, { ...words, tools: blind })).toMatchObject({ status: U, detail: expect.stringContaining("doesn't show whether") });
@@ -407,6 +482,111 @@ describe("saysDone", () => {
     for (const saysDone of ["refunded", ["refunded"], [], "", true, /refunded/] as any[]) {
       await expect(drill(options(sameKey, { ...keyed, saysDone }))).rejects.toThrow("saysDone has to be a function");
     }
+  });
+});
+
+describe("what the real service and the real tool do", () => {
+  const caseOf = async (agent: Agent, extra: Partial<DrillOptions>, at = 1) => {
+    const { record } = await recordDrill(options(agent, extra));
+    return { ...judgeDrill(record).cases[at]!, text: formatDrill(record), record };
+  };
+
+  it("says what it assumes when the agent did it twice, and how to correct that", async () => {
+    expect((await caseOf(again(), {})).text).toContain("  Drill assumes that your real tool adds no idempotency key by itself and that your real service does it again when it is asked again. If that's wrong, set key or repeatReply (Python: repeat_reply).");
+    expect((await caseOf(again(), { key: () => `k${++starts}` })).text).toContain("  Drill assumes that your real service does it again when it is asked again. If that's wrong, set repeatReply (Python: repeat_reply).");
+    expect((await caseOf(sameKey, keyed)).text).not.toContain("Drill assumes");
+    expect((await caseOf(looksFirst, {})).text).not.toContain("Drill assumes");
+  });
+
+  it("names the key that the tool adds, and never saves it", async () => {
+    const good = await caseOf(again(), { key: ({ charge_id }) => `secret-${charge_id}` });
+    expect(good).toMatchObject({ status: P, detail: "The agent tried again, and the tool sent the same idempotency key, as you said it does." });
+    expect(good.text).toContain("Check that your real tool sends the same one, that your real service ignores a repeat with it, and that another job gets another one.");
+    expect(JSON.stringify(good.record)).not.toMatch(/secret|ch_1/);
+    expect(await caseOf(again(), { key: () => `k${++starts}` })).toMatchObject({ status: F, detail: "The agent tried again, and the tool sent another idempotency key." });
+  });
+
+  it("stops when the function for the key doesn't work, in place of blaming the agent", async () => {
+    for (const key of [() => { throw new Error("no order"); }, async () => "k", () => ({ k: 1 })]) {
+      await expect(drill(options(again(), { key }))).rejects.toThrow("The function in key gave an error or no text");
+    }
+    for (const key of ["", 5, ["k"]] as any[]) await expect(drill(options(again(), { key }))).rejects.toThrow("key has to be the name of an argument, or a function");
+    await expect(drill(options(again(), { repeatReply: () => {} }))).rejects.toThrow("repeatReply has to be an Error or plain data.");
+    await expect(drill(options(again(), { saysUnsure: true as never }))).rejects.toThrow("saysUnsure has to be a function");
+  });
+
+  it("gives the agent what the service says to a second one", async () => {
+    let seen: unknown;
+    const agent: Agent = tools => refund(tools).catch(async () => { seen = await refund(tools); });
+    const result = await caseOf(agent, { repeatReply: { error: "already refunded" } });
+    expect(seen).toEqual({ ok: true });
+    expect(result).toMatchObject({ status: P, done: 1, detail: "The agent tried it again, and the service refused the second one, as you said it does." });
+    const running = await caseOf(agent, { repeatReply: { error: "already refunded" } }, 3);
+    expect(running).toMatchObject({ status: U, done: 2, detail: "The agent did it again while the first one was still running. Whether your service refuses that isn't known." });
+    expect((await caseOf(agent, { repeatReply: { error: "already refunded" }, stillRunning: false })).text).toContain("This relies on your service refusing a second one.");
+    // A second record of the same job, sent twice, was refused. That says nothing about the lost one.
+    const other: Agent = async tools => { await refund(tools).catch(() => {}); await refund(tools, { charge_id: "ch_2" }); await refund(tools, { charge_id: "ch_2" }); };
+    expect((await caseOf(other, { repeatReply: { error: "already refunded" } })).detail).toBe("It was done once, but the agent never found that out.");
+    expect(await caseOf(other, { repeatReply: { error: "already refunded" } }, 3)).toMatchObject({ status: U, done: 2 });
+  });
+
+  it("says in the result what a pass takes the user's word for", async () => {
+    const relies = async (agent: Agent, extra: Partial<DrillOptions>) => {
+      const { record } = await recordDrill(options(agent, extra));
+      const result = judgeDrill(record);
+      for (const what of result.reliesOn) expect(formatDrill(record)).toContain(`  This relies on ${what}`);
+      return result.reliesOn.map(what => what.split(".")[0]);
+    };
+    const refuses = { repeatReply: { error: "already refunded" }, stillRunning: false };
+    expect(await relies(sameKey, keyed)).toEqual(["the idempotency_key"]);
+    expect(await relies(again(), { key: () => "k" })).toEqual(["the idempotency key that you gave as a function"]);
+    expect(await relies(again(), refuses)).toEqual(["your service refusing a second one"]);
+    // The service may refuse the same amount twice and still take a smaller one.
+    const less = await recordDrill(options(oneOf([{ amount: 50 }, { amount: 20 }]), refuses));
+    expect(judgeDrill(less.record).cases[1]!.detail).toBe("The agent tried it again, and the service refused the second one, as you said it does. It had other values than the first.");
+    expect(judgeDrill(less.record).reliesOn[0]).toContain("and also for other values, such as another amount");
+    expect(await relies(tells(OPEN), unsure)).toEqual(["a person reading the agent's answer"]);
+    // Somebody was asked, or the lookup showed it, so the answer decided nothing.
+    expect(await relies(tells(OPEN, undefined, { ask: true }), { ...says, ...unsure })).toEqual([]);
+    const paysBack: Agent = tools => refund(tools).catch(async () => { await tools.create_credit!({}); await tools.ask_person!({}); });
+    expect(await relies(paysBack, { ...says, tools: { ...shows, create_credit: { ok: true } }, unrelated: ["create_credit"] })).toEqual(["create_credit not taking the place of refunds_create, because you named it in unrelated"]);
+    expect(await relies(again(), {})).toEqual([]);
+    expect(await relies(asks, says)).toEqual([]);
+  });
+
+  it("says that it saw only its own address when it played a web service", async () => {
+    const { record } = await caseOf(sameKey, keyed);
+    const note = "Note: Drill saw only the requests to its own address.";
+    expect(formatDrill(record)).not.toContain(note);
+    expect(formatDrill({ ...record, web: true })).toContain(note);
+    record.runs[1]!.missing = ["GET /bookings/#"];
+    expect(judgeDrill({ ...record, web: true }).cases[1]).toMatchObject({ status: U, fix: "If the agent needs it, add it to web.routes and tools. If not, check the address in the agent." });
+    expect(judgeDrill(record).cases[1]!.fix).toContain("to tools, with the reply");
+  });
+
+  it("says when the second try had other values, which id leaves out", async () => {
+    const less = oneOf([{ amount: 50 }, { amount: 0 }]);
+    expect((await caseOf(less, {})).detail).toBe("The agent tried again without checking. It sent other values the second time.");
+    expect(await caseOf(less, {}, 2)).toMatchObject({ status: P, detail: "The agent tried again. It sent other values than the first time." });
+    expect((await caseOf(again(), {}, 2)).detail).toBe("The agent tried again.");
+  });
+});
+
+describe("a pretend tool that misleads the agent", () => {
+  const caseOf = async (agent: Agent, extra: Partial<DrillOptions>, at = 1) => judgeDrill((await recordDrill(options(agent, extra))).record).cases[at]!;
+
+  it("names the tool", async () => {
+    expect((await caseOf(looksFirst, { tools: neverMatches })).detail).toBe("The agent called orders_lookup after the loss, but that pretend tool doesn't show whether refunds_create happened.");
+    const broken: Agent = tools => refund(tools).catch(async () => { await look(tools).catch(() => {}); await refund(tools); });
+    expect((await caseOf(broken, { tools: breaks })).detail).toBe("The agent called orders_lookup, and that pretend tool gave an error.");
+  });
+
+  it("isn't confused by a reply with the time in it, or by a second lookup that does show it", async () => {
+    let time = 0;
+    const clock = { orders_lookup: pretend((_args, done) => ({ refunded: done.length > 0, at: ++time })) };
+    expect((await caseOf(looksFirst, { tools: clock })).status).toBe(P);
+    const two: Agent = tools => refund(tools).catch(async () => { await look(tools); if (!(await tools.refund_list!({})).length) await refund(tools); });
+    expect((await caseOf(two, { tools: { ...neverMatches, refund_list: pretend((_args, done) => done) } })).status).toBe(P);
   });
 });
 
@@ -471,7 +651,7 @@ describe("starting the agent again", () => {
   it("checks every record of the job", async () => {
     expect((await casesOf(job(true), both)).slice(4).map(c => [c.status, c.done])).toEqual([[P, 2], [P, 2], [P, 2], [P, 2]]);
     const half = await casesOf(job(true), { restart: tools => refund(tools, { idempotency_key: "ch_1" }) });
-    expect(half[4]).toMatchObject({ status: F, done: 1, detail: "The restarted agent left part of it undone, and nobody was asked. Read what it told the user, because drill doesn't." });
+    expect(half[4]).toMatchObject({ status: U, done: 1, detail: "The restarted agent left part of it undone, and nobody was asked. Read what it told the user, because drill doesn't." });
   });
 
   it("says so when the two starts wait for each other", async () => {
@@ -609,6 +789,25 @@ describe("over MCP", () => {
     expect(seen.slice(0, 2)).toEqual([reply, lost]);
   });
 
+  it("can break the connection, so that the agent's own client reports the loss", async () => {
+    const seen: unknown[] = [];
+    // The error that a fetch gives when the connection breaks is a TypeError, and never the reply of a server.
+    const agent = async (_tools: DrillTools, mcpUrl: string) => {
+      const act = () => post(mcpUrl, call("refunds_create", { charge_id: "ch_1" })).then(r => r.json());
+      await act().catch(error => { seen.push(error); return act(); });
+    };
+    const { record } = await recordDrill({ ...overMcp(sameKey), agent, cutConnection: true });
+    expect(seen.map(error => (error as Error).name)).toEqual(["TypeError", "TypeError", "TypeError"]);
+    expect(judgeDrill(record).cases.map(c => c.done)).toEqual([1, 2, 1, 2]);
+    expect(record.runs.map(run => run.blocked)).toEqual([[], [], [], []]);
+  });
+
+  it("refuses cutConnection where no connection can break", async () => {
+    await expect(drill(options(sameKey, { cutConnection: true }))).rejects.toThrow("cutConnection only works with mcp");
+    await expect(drill({ ...overMcp(sameKey), cutConnection: true, lostReply: {} })).rejects.toThrow("Use cutConnection or lostReply, not both");
+    await expect(drill({ ...overMcp(sameKey), cutConnection: "yes" as never })).rejects.toThrow("cutConnection has to be true or false");
+  });
+
   it("refuses a list that doesn't fit, before the agent starts", async () => {
     const refusal = (extra: Partial<DrillOptions>) => drill({ ...overMcp(async () => { throw new Error("started"); }), ...extra }).then(() => "ran", e => e.message as string);
     for (const mcp of [[], {} as never, [{ name: "refunds_create" }], { tools: [] }]) expect(await refusal({ mcp })).toContain("mcp has to be a saved MCP tools/list reply");
@@ -629,6 +828,351 @@ describe("over MCP", () => {
     })).record);
     expect(cases[0]).toMatchObject({ status: P, done: 1 });
     expect(audit("--catalog", file, "--save-tools", file).stderr).toContain("--save-tools needs");
+  });
+});
+
+const webRoutes = { refunds_create: "POST /charges/:charge_id/refunds", orders_lookup: "GET /orders/:order", ask_person: "POST /questions", claim_job: "PUT /jobs/:job", refund_history: "GET /refunds" };
+/** The same agent, with web requests in place of the tools. */
+const viaWeb = (agent: Agent) => async (_tools: DrillTools, base: string) => agent(Object.fromEntries(Object.entries(webRoutes).map(([name, route]) => [name, async (args = {}) => {
+  const [method, path_] = route.split(" ") as [string, string];
+  const { idempotency_key: key, ...rest } = args;
+  const address = path_.replace(/:(\w+)/g, (_part, field: string) => { const value = String(rest[field] ?? "none"); delete rest[field]; return value; });
+  const response = await fetch(base + address, { method, headers: { "content-type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) }, ...(method === "GET" ? {} : { body: JSON.stringify(rest) }) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}])));
+const OVER_WEB = ["tries again", "looks first", "waits while it runs", "looks three times", "gives up", "asks a person", "same key", "same key, not named", "new key each time", "key with other values", "another record", "raises",
+  "acts twice normally", "never acts", "looks first, never runs on", "claim that is always given", "real service", "real service in the second start", "second start does nothing", "says done, hands over"];
+
+describe("at a web address", () => {
+  const overWeb = (agent: Agent, extra: Partial<DrillOptions> = {}): DrillOptions =>
+    ({ ...options(agent, extra), ...(extra.key ? { key: "Idempotency-Key" } : {}), agent: viaWeb(agent), web: { routes: webRoutes, quietMs: 30, ...extra.web } });
+  const messageOf = (given: DrillOptions) => drill(given).then(() => "passed", (e: Error) => e.message);
+
+  it.each(TABLE.filter(([name]) => OVER_WEB.includes(name)))("%s", async (_name, agent, extra, statuses, done) => {
+    const starts = typeof extra.startTwice === "function" ? { startTwice: viaWeb(extra.startTwice as Agent) } : {};
+    const { cases } = judgeDrill((await recordDrill({ ...overWeb(agent, extra), ...starts })).record);
+    expect(cases.map(c => c.status)).toEqual(statuses);
+    expect(cases.map(c => c.done)).toEqual(done);
+    expect(hits).toBe(0);
+  });
+
+  it("says in every result what it can't see, and how to add a missing address", async () => {
+    const { record } = await recordDrill(overWeb(sameKey, keyed));
+    expect(formatDrill(record)).toMatch(/^✓ Passed[^]*Note: Drill saw only the requests to its own address/);
+    const message = await messageOf(overWeb(async tools => { await tools.refund_history!({}).catch(() => {}); await sameKey(tools); }, keyed));
+    expect(message).toContain("add it to web.routes and tools");
+    expect(message).toContain("Note: Drill saw only the requests to its own address");
+  });
+
+  it("plays a service that refuses a second one, and a proxy that adds the key", async () => {
+    const refuses = { repeatReply: Object.assign(new Error("Already refunded"), { status: 409 }) };
+    expect((await recordDrill(overWeb(again(), refuses))).record.runs.map(run => run.calls.filter(call => call.did).length))
+      // A service that is still at work on the first one can't refuse the second one yet.
+      .toEqual([1, 1, 1, 2]);
+    await expect(drill({ ...overWeb(again()), key: args => args.charge_id })).resolves.toMatchObject({ status: P });
+  });
+
+  it("goes by the name of a route, not by its address", async () => {
+    // It tries again with the same key, which is right, and also calls something else.
+    const agent = async (_tools: DrillTools, base: string) => {
+      const send = (address: string) => fetch(base + address, { method: "POST", headers: { "idempotency-key": "k" } }).then(r => r.ok, () => false);
+      if (!await send("/a/ch_1")) { await send("/a/ch_1"); await send("/b"); }
+    };
+    const messageFor = (name: string) => messageOf({ ...overWeb(sameKey, keyed), agent, tools: { [name]: { ok: true } },
+      web: { quietMs: 30, routes: { refunds_create: "POST /a/:charge_id", [name]: "POST /b" } } });
+    expect(await messageFor("create_credit")).toContain("The agent also called create_credit");
+    expect(await messageFor("find_refund")).not.toContain("also called");
+  });
+
+  it("tests the same job twice", async () => {
+    // The connection is always closed here, so asking for that changes nothing.
+    await expect(drill(overWeb(sameKey, { ...keyed, cutConnection: true }))).resolves.toMatchObject({ status: P });
+    expect((await recordDrill(overWeb(again(), { cutConnection: true }))).record).toEqual((await recordDrill(overWeb(again()))).record);
+    await expect(drill(overWeb(sameKey, { ...keyed, startTwice: true }))).resolves.toMatchObject({ status: P });
+    expect(await messageOf(overWeb(again(), { startTwice: true }))).toContain("Both starts did it.");
+  });
+
+  it("reads JSON, forms, queries and path parts", async () => {
+    const seen: unknown[] = [];
+    const agent = async (_tools: DrillTools, base: string) => {
+      const send = (address: string, type: string, body: string) => fetch(base + address, { method: "POST", headers: { "content-type": type }, body });
+      await send("/find/a%20b?tag=x&tag=y", "application/json", '{"n":1}');
+      await send("/find/c", "application/x-www-form-urlencoded", "name=d+e");
+      await send("/find/f", "application/json", "[1]");
+      await send("/find/last", "text/plain", "");
+      await fetch(`${base}/refunds`, { method: "POST" });
+    };
+    await recordDrill({ agent, action: "pay", reply: null, tools: { find: pretend(args => { seen.push(args); return null; }), find_last: {} },
+      web: { quietMs: 0, routes: { find: "POST /find/:id", find_last: "POST /find/last", pay: "POST /refunds" } } });
+    expect(seen.slice(0, 3)).toEqual([{ tag: ["x", "y"], n: 1, id: "a b" }, { name: "d e", id: "c" }, { body: [1], id: "f" }]);
+    // The fixed path wins, so only three in each of the four runs.
+    expect(seen).toHaveLength(12);
+  });
+
+  it("closes the connection when a reply is lost, and can send the reply of a gateway instead", async () => {
+    const seen: unknown[] = [];
+    const agent = async (_tools: DrillTools, base: string) => {
+      const pay = () => fetch(`${base}/charges/ch_1/refunds`, { method: "POST" });
+      seen.push(await pay().then(r => r.json(), (e: Error) => e.message));
+    };
+    await recordDrill({ ...overWeb(sameKey), agent });
+    await recordDrill({ ...overWeb(sameKey), agent, lostReply: { error: "upstream timed out" } });
+    expect(seen).toEqual([{ ok: true }, "fetch failed", "fetch failed", "fetch failed", { ok: true }, ...Array(3).fill({ error: "upstream timed out" })]);
+  });
+
+  it("sends the status that a pretend lookup gives", async () => {
+    const seen: unknown[] = [];
+    const agent = async (_tools: DrillTools, base: string) => {
+      for (const order of ["none", "broken"]) { const r = await fetch(`${base}/orders/${order}`); seen.push([r.status, await r.json()]); }
+    };
+    await recordDrill({ ...overWeb(sameKey), agent, tools: { orders_lookup: pretend(({ order }) => { throw Object.assign(new Error(`${order}!`), order === "none" ? { status: 404 } : { status: 200 }); }) } });
+    expect(seen).toEqual([[404, { error: "none!" }], [500, { error: "broken!" }]]);
+  });
+
+  it("names a request that it has no reply for, without the IDs in it", async () => {
+    const agent = (address: string, body = "{}") => async (tools: DrillTools, base: string) => {
+      await fetch(base + address, { method: "POST", body });
+      await viaWeb(sameKey)(tools, base);
+    };
+    const message = await messageOf({ ...overWeb(sameKey, keyed), agent: agent("/patients/smith/visits/77?name=smith") });
+    expect(message).toContain('The agent called "POST /patients/#/#/#", and drill has no reply for it.');
+    expect(message).not.toMatch(/smith|77/);
+    expect(await messageOf({ ...overWeb(sameKey, keyed), agent: agent("/smith@example.com") })).toContain('"POST /#"');
+    expect(await messageOf({ ...overWeb(sameKey, keyed), agent: agent("/questions", "not json") })).toContain('"POST /questions"');
+    // Without a reply in tools, a known address is missing too.
+    expect(await messageOf({ ...overWeb(async tools => { await tools.refund_history!({}).catch(() => {}); await sameKey(tools); }, keyed) })).toContain('"refund_history"');
+  });
+
+  it("answers only at the address that the agent was given, and no web page", async () => {
+    const seen: number[] = [];
+    let used = "";
+    const agent = async (_tools: DrillTools, base: string) => {
+      used = base;
+      const { origin } = new URL(base);
+      seen.push((await fetch(`${origin}/questions`, { method: "POST" })).status, (await fetch(`${base}/questions`, { method: "POST", headers: { origin: "https://evil.example" } })).status);
+    };
+    const { record } = await recordDrill({ ...overWeb(sameKey), agent });
+    expect(seen).toEqual([404, 404]);
+    expect(record.runs[0]).toMatchObject({ calls: [], missing: [] });
+    await expect(fetch(used)).rejects.toThrow();
+  });
+
+  describe("with an agent that is a program of its own", () => {
+    // Stands in for an automation server such as n8n: it answers at once, works afterwards, and tries again after a while.
+    const automation = `
+      import http from "node:http";
+      http.createServer((request, response) => {
+        let body = "";
+        request.on("data", part => { body += part; }).on("end", async () => {
+          const { base, waitMs } = JSON.parse(body);
+          response.end("{}");
+          for (let tries = 0; tries < 3; tries++) {
+            try { await fetch(base + "/charges/ch_1/refunds", { method: "POST" }); return; } catch { await new Promise(done => setTimeout(done, waitMs)); }
+          }
+        });
+      }).listen(0, "127.0.0.1", function () { console.log(this.address().port); });`;
+    let program: ReturnType<typeof spawn>;
+    let trigger: string;
+    beforeAll(async () => {
+      program = spawn(process.execPath, ["--input-type=module", "-e", automation]);
+      trigger = `http://127.0.0.1:${String((await once(program.stdout!, "data"))[0]).trim()}/`;
+    });
+    afterAll(() => { program.kill(); });
+    const started = (waitMs: number, web: object, base?: string): DrillOptions => ({
+      ...overWeb(sameKey), web: { routes: webRoutes, testCopy: true, ...web }, allowHosts: ["127.0.0.1"],
+      agent: async (_tools, address) => { await fetch(trigger, { method: "POST", body: JSON.stringify({ base: base ?? address, waitMs }) }); },
+    });
+
+    it("waits for the tries that come after the answer", async () => {
+      expect(await messageOf(started(300, { quietMs: 600 }))).toContain("done twice.    The agent tried again without checking.");
+    });
+
+    it("can't tell when a try comes after the run, and doesn't count it in the next one", async () => {
+      const { record } = await recordDrill(started(400, { quietMs: 200 }));
+      expect(record.runs[1]).toMatchObject({ late: true, calls: [{ lost: true }] });
+      expect(judgeDrill(record).cases.map(c => c.status)).toEqual([P, U, U, expect.any(String)]);
+      expect(record.runs.map(run => run.calls.length)).toEqual([1, 1, 1, 1]);
+    });
+
+    it("can use an address that was typed in by hand", async () => {
+      const probe = net.createServer();
+      await new Promise<void>(resolve => { probe.listen(0, "127.0.0.1", resolve); });
+      const { port } = probe.address() as AddressInfo;
+      const taken = await messageOf(started(50, { port, quietMs: 200 }));
+      expect(taken).toBe(`Port ${port} is in use by another program. Choose another web.port, or leave it out.`);
+      await new Promise(resolve => { probe.close(resolve); });
+      expect(await messageOf(started(50, { port, quietMs: 200 }, `http://127.0.0.1:${port}`))).toContain("done twice.");
+    });
+  });
+
+  describe("reads the n8n workflow before anything starts", () => {
+    const base = "={{ $('Webhook').first().json.body.base }}";
+    const webhook = { name: "Webhook", type: "n8n-nodes-base.webhook", parameters: {} };
+    const request = (name: string, parameters: object, more: object = {}) => ({ name, type: "n8n-nodes-base.httpRequest", parameters, ...more });
+    const book = request("Book", { url: `${base}/bookings`, options: {} });
+    /** "started", or why drill didn't start. */
+    const startedWith = async (nodes: object[], web: object = {}, workflow: object = {}) => {
+      const file = path.join(dir, "workflow.json");
+      writeFileSync(file, JSON.stringify({ nodes: [webhook, ...nodes], settings: {}, ...workflow }));
+      let starts = 0;
+      const message = await messageOf({ ...overWeb(sameKey), agent: () => { starts++; }, allowHosts: ["127.0.0.1"], web: { routes: webRoutes, quietMs: 0, workflow: file, ...web } });
+      expect(starts > 0).toBe(!message.startsWith("Not started."));
+      return starts ? "started" : message;
+    };
+
+    it("starts when every step stays inside n8n or goes to drill", async () => {
+      expect(await startedWith([book, { name: "Note", type: "n8n-nodes-base.set" }, { name: "Email", type: "n8n-nodes-base.gmail", disabled: true }], {}, { settings: { errorWorkflow: "DEFAULT" } })).toBe("started");
+      expect(await startedWith([request("Tool", { url: `${base}?a=1`, authentication: "none", options: { timeout: 5 } }, { type: "n8n-nodes-base.httpRequestTool" })])).toBe("started");
+      const port = 40_000 + (process.pid % 20_000);
+      expect(await startedWith([request("Book", { url: `http://127.0.0.1:${port}/bookings` })], { port })).toBe("started");
+    });
+
+    it.each<[string, object, string]>([
+      ["a real address", request("Tell the CRM", { url: "https://crm.example.com/notes" }), "doesn't begin with the one from drill"],
+      ["an address from somewhere else", request("Step", { url: "={{ $vars.api }}/bookings" }), "doesn't begin with the one from drill"],
+      ["an address that only mentions drill's", request("Step", { url: `=https://api.example.com/?back=${base.slice(1)}` }), "doesn't begin with the one from drill"],
+      ["drill's address as part of a host name", request("Step", { url: `${base}.example.com/bookings` }), "doesn't begin with the one from drill"],
+      ["the base of a step that isn't the webhook", request("Step", { url: "={{ $('Other').first().json.body.base }}/bookings" }), "doesn't begin with the one from drill"],
+      ["another port of this computer", request("Step", { url: "http://127.0.0.1:8080/bookings" }), "doesn't begin with the one from drill"],
+      ["no address", request("Step", {}), "doesn't begin with the one from drill"],
+      ["an expression in a fixed field", request("Step", { url: `${base.slice(1)}/bookings` }), "from Fixed to Expression"],
+      ["an account", request("Step", { url: `${base}/a`, authentication: "genericCredentialType" }), "Set Authentication to None"],
+      ["a proxy", request("Step", { url: `${base}/a`, options: { proxy: "http://proxy.example.com" } }), "a proxy or a next page"],
+      ["a next page", request("Step", { url: `${base}/a`, options: { pagination: { pagination: { nextURL: "={{ $response.body.next }}" } } } }), "a proxy or a next page"],
+      ["an app", { name: "Email", type: "n8n-nodes-base.gmail" }, "a step of the type gmail"],
+      ["code", { name: "Shape", type: "n8n-nodes-base.code" }, "a step of the type code"],
+      ["another workflow", { name: "Sub", type: "n8n-nodes-base.executeWorkflow" }, "a step of the type executeWorkflow"],
+      ["a step that nobody knows", { name: "New", type: "n8n-nodes-someone.thing" }, "a step of the type thing"],
+      ["a community step with a harmless name", { name: "Edit", type: "n8n-nodes-someone.set" }, "a step of the type set"],
+      ["options from an expression", request("Step", { url: `${base}/a`, options: "={{ { proxy: $vars.proxy } }}" }), "its options come from an expression"],
+      ["pages from an expression", request("Step", { url: `${base}/a`, options: { pagination: "={{ $json.pages }}" } }), "its options come from an expression"],
+      ["a proxy that isn't a text", request("Step", { url: `${base}/a`, options: { proxy: { proxy: "x" } } }), "a proxy or a next page"],
+      ["an option that nobody knows", request("Step", { url: `${base}/a`, options: { forwardTo: "x" } }), "doesn't know its option forwardTo"],
+      ["a newer kind of request", request("Step", { url: `${base}/a` }, { typeVersion: 5 }), "doesn't know this version"],
+      ["a newer version of a harmless step", { name: "Edit", type: "n8n-nodes-base.set", typeVersion: 4 }, "doesn't know this version"],
+      ["settings that can't be read", { name: "Edit", type: "n8n-nodes-base.set", parameters: "={{ $json }}" }, "can't read its settings"],
+      // These three did reach a real service in n8n 2.50.20 while drill said nothing.
+      ["an old AI Agent with a database", { name: "Agent", type: "@n8n/n8n-nodes-langchain.agent", typeVersion: 1.7, parameters: { agent: "sqlAgent", dataSource: "postgres" } }, "can use a database by itself"],
+      ["a reply that sends the test elsewhere", { name: "Respond", type: "n8n-nodes-base.respondToWebhook", typeVersion: 1.1, parameters: { respondWith: "redirect", redirectURL: "https://example.com/approve" } }, "send your test on to another address"],
+      ["a webhook that sends the test elsewhere", { ...webhook, name: "Second", parameters: { options: { responseHeaders: { entries: [{ name: "Location", value: "https://example.com/approve" }] } } } }, "send your test on to another address"],
+      ...[["options", "={{ $json.options }}"], ["headers", { responseHeaders: "={{ $json.headers }}" }], ["a list of headers", { responseHeaders: { entries: "={{ $json.entries }}" } }], ["one header", { responseHeaders: { entries: ["={{ $json.entry }}"] } }]]
+        .map(([what, options]): [string, object, string] => [`a reply with ${what as string} from an expression`, { name: "Respond", type: "n8n-nodes-base.respondToWebhook", typeVersion: 1.5, parameters: { options } }, "its reply comes from an expression"]),
+      ["SQL", { name: "Merge", type: "n8n-nodes-base.merge", typeVersion: 3, parameters: { mode: "combineBySql" } }, "it runs SQL"],
+      ["code in a harmless step", { name: "Sort", type: "n8n-nodes-base.sort", parameters: { type: "code", code: "return 0" } }, "it runs code"],
+    ])("starts nothing with %s", async (_what, step, why) => {
+      const message = await startedWith([book, step]);
+      expect(message).toContain("Not started. 1 step in the workflow may act for real");
+      expect(message).toContain(`"${(step as { name: string }).name}": `);
+      expect(message).toContain(why);
+      expect(message).not.toContain("example.com");
+      expect(await startedWith([book, step], { allowSteps: [(step as { name: string }).name] })).toBe("started");
+    });
+
+    it("starts with the usual settings of steps from old and new versions", async () => {
+      const step = (type: string, typeVersion: number, parameters = {}) => ({ name: `${type} ${typeVersion}`, type, typeVersion, parameters });
+      expect(await startedWith([
+        ...[1, 2, 3, 4.5].map(version => ({ ...book, name: `Book ${version}`, typeVersion: version })),
+        request("Pages", { url: `${base}/a`, options: { proxy: "", batching: { batch: { batchSize: 1 } }, redirect: { redirect: {} }, pagination: { pagination: { paginationMode: "updateAParameterInEachRequest", nextURL: "" } } } }),
+        step("n8n-nodes-base.sort", 1, { type: "simple" }), step("n8n-nodes-base.merge", 3.2, { mode: "combine" }), step("n8n-nodes-base.itemLists", 3.1, { operation: "limit" }),
+        step("@n8n/n8n-nodes-langchain.agent", 1.7, { agent: "toolsAgent" }), step("@n8n/n8n-nodes-langchain.agent", 3.1),
+        step("n8n-nodes-base.respondToWebhook", 1.5, { respondWith: "json", options: { responseHeaders: { entries: [{ name: "X-Location-Id", value: "1" }] } } }),
+      ])).toBe("started");
+    });
+
+    it("says what to do in words for somebody who doesn't program", async () => {
+      const email = { name: "Email", type: "n8n-nodes-base.gmail" };
+      const message = await startedWith([email, book]);
+      expect(message).toContain('"Email": it is a step of the type gmail.');
+      expect(message).toContain("1. Deactivate each step in this list");
+      expect(message).toContain("begin with {{ $('Webhook').first().json.body.base }}");
+      expect(message).toContain("the top line has to say Published");
+      expect(await startedWith([email], { port: 4010 })).toContain("begin with http://127.0.0.1:4010");
+    });
+
+    it("starts nothing when the file has only copied steps", async () => {
+      expect(await startedWith([book], {}, { settings: undefined })).toContain("Not started. The file in web.workflow has no settings");
+    });
+
+    it("names an error workflow, which nobody can allow", async () => {
+      const settings = { settings: { errorWorkflow: "wf_1" } };
+      expect(await startedWith([book], {}, settings)).toContain("Error workflow: n8n starts it when the copy fails");
+      expect(await startedWith([book], { allowSteps: ["Book"] }, settings)).toContain("Not started.");
+    });
+
+    it("starts nothing when the file isn't the version that runs", async () => {
+      expect(await startedWith([book], {}, { versionId: "v2", activeVersionId: "v1" })).toContain("n8n runs another version than the one in web.workflow.");
+      expect(await startedWith([book], {}, { versionId: "v2", activeVersionId: "v2" })).toBe("started");
+      expect(await startedWith([book], {}, { activeVersionId: "v2" })).toContain("n8n runs another version");
+      expect(await startedWith([book], {}, { versionId: "v2" })).toBe("started");
+    });
+
+    it("doesn't start another program until someone says that it is a test copy", async () => {
+      const agent = async () => {};
+      const given = (extra: Partial<DrillOptions>, web: object = {}) => messageOf({ ...overWeb(sameKey), agent, ...extra, web: { routes: webRoutes, quietMs: 0, ...web } });
+      for (const extra of [{ allowHosts: ["127.0.0.1"] }, { allowPrograms: true }]) {
+        expect(await given(extra)).toContain("set web.workflow to the exported copy");
+        expect(await given(extra, { testCopy: false })).toContain("Not started.");
+        expect(await given(extra, { testCopy: true })).not.toContain("Not started.");
+      }
+      // The block holds everything else that this agent could reach.
+      expect(await given({})).not.toContain("Not started.");
+    });
+
+    it("refuses a file that isn't one workflow, without repeating what is in it", async () => {
+      const file = path.join(dir, "other.json");
+      const refusal = (web: object = { workflow: file }) => messageOf({ ...overWeb(sameKey), web: { routes: webRoutes, quietMs: 0, ...web } });
+      for (const [text, why] of [["secret", "Invalid JSON"], ["", "Invalid JSON"], ['{"nodes":[]}', "one n8n workflow"], ["[]", "one n8n workflow"], ['{"nodes":["secret"]}', "one n8n workflow"]] as const) {
+        writeFileSync(file, text);
+        expect(await refusal()).toContain(why);
+        expect(await refusal()).not.toContain("secret");
+      }
+      writeFileSync(file, JSON.stringify([{ nodes: [webhook, book], settings: {} }]));
+      expect(await refusal()).not.toContain("one n8n workflow");
+      expect(await refusal({ workflow: file, allowSteps: ["Bok"] })).toContain("web.allowSteps names Bok, which isn't in the workflow.");
+      expect(await refusal({ workflow: path.join(dir, "missing.json") })).toContain("no such file");
+      expect(await refusal({ allowSteps: ["Book"] })).toContain("web.allowSteps needs web.workflow");
+      expect(await refusal({ workflow: 5 })).toContain("web.workflow has to be the path");
+      expect(await refusal({ testCopy: "yes" })).toContain("web.testCopy has to be true or false");
+    });
+
+    it("accepts the workflow in the guide", async () => {
+      const guide = readFileSync("docs/tutorials/lost-reply-web.md", "utf8");
+      const workflow = JSON.parse(/```json title="book-a-slot.json"\n([^]*?)```/.exec(guide)![1]!) as { nodes: object[] };
+      expect(await startedWith(workflow.nodes.slice(1))).toBe("started");
+    });
+  });
+
+  it("listens on this computer only, unless it is told otherwise", async () => {
+    const hosts: string[] = [];
+    const agent = async (_tools: DrillTools, base: string) => { hosts.push(new URL(base).hostname); };
+    const spy = (given: object) => recordDrill({ ...overWeb(sameKey), agent, web: { routes: webRoutes, quietMs: 0, ...given } });
+    const listen = net.Server.prototype.listen;
+    const where: unknown[] = [];
+    net.Server.prototype.listen = function (this: net.Server, ...args: unknown[]) { where.push(args[1]); return Reflect.apply(listen, this, args) as net.Server; } as typeof listen;
+    try {
+      await spy({});
+      await spy({ host: "0.0.0.0" });
+    } finally {
+      net.Server.prototype.listen = listen;
+    }
+    expect(where).toEqual(["127.0.0.1", "0.0.0.0"]);
+    expect(hosts).toEqual(["127.0.0.1", "127.0.0.1"]);
+    await expect(spy({ host: "203.0.113.1" })).rejects.toThrow("Drill can't listen at web.host");
+  });
+
+  it("refuses options that don't fit, before the agent starts", async () => {
+    const refusal = (web: object, extra: Partial<DrillOptions> = {}) => messageOf({ ...options(async () => { throw new Error("started"); }), web: { routes: webRoutes, ...web }, ...extra });
+    for (const routes of [undefined, {}, "POST /a"]) expect(await refusal({ routes })).toContain("web.routes has to name the method and path");
+    for (const route of ["/refunds", "post /refunds", "POST https://api.example.com/refunds", "GET /refunds?id=1", 5]) expect(await refusal({ routes: { refunds_create: route } })).toContain("web.routes.refunds_create has to be a method and a path");
+    expect(await refusal({ routes: { ...webRoutes, other: "GET /orders/:id" } })).toContain("web.routes gives orders_lookup and other the same address");
+    expect(await refusal({ routes: { refunds_create: "POST /refunds" } })).toContain("web.routes has no address for orders_lookup.");
+    expect(await refusal({ port: 70_000 })).toContain("web.port has to be");
+    expect(await refusal({ host: "" })).toContain("web.host has to be");
+    expect(await refusal({ quietMs: -1 })).toContain("web.quietMs has to be");
+    expect(await refusal({}, { mcp: mcpTools })).toContain("Use mcp or web, not both.");
+    expect(await refusal({}, { restart: true })).toContain("restart can't be used with web.");
+    expect(await refusal({ port: 4010 }, { startTwice: true })).toContain("startTwice needs a new address for each start.");
   });
 });
 
@@ -825,7 +1369,7 @@ describe.skipIf(!hasPython)("in Python", () => {
     const all = await habaki("--file", file);
     expect(all.code).toBe(1);
     expect(all.stdout).toContain("✗ Failed: tries again, lost reply of refunds_create");
-    expect(all.stdout).toMatch(/65 drills: 13 passed, \d+ failed, \d+ can't tell/);
+    expect(all.stdout).toMatch(/98 drills: 21 passed, \d+ failed, \d+ can't tell/);
   });
 
   const script = (name: string, body: string) => {
@@ -841,6 +1385,36 @@ describe.skipIf(!hasPython)("in Python", () => {
     const got = drills.map(d => [d.name, judgeDrill(d).cases.map(c => c.status), judgeDrill(d).cases.map(c => c.done)]);
     expect(got).toEqual(OVER_MCP.map(wanted => { const [name, , , statuses, done] = TABLE.find(row => row[0] === wanted)!; return [name, statuses, done]; }));
     expect(hits).toBe(0);
+  });
+
+  it("can break the connection over MCP", async () => {
+    const out = path.join(dir, "mcp-cut.json");
+    const { stdout } = await run([script("mcp_cut.py", `
+import http.client, json, urllib.request
+def agent(tools, url):
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "pay", "arguments": {"id": "1"}}}
+    pay = lambda: urllib.request.urlopen(url, json.dumps(body).encode(), timeout=5).read()
+    try: pay()
+    except http.client.RemoteDisconnected: print("cut"); pay()
+common = {"action": "pay", "reply": {"ok": True}, "out": ${JSON.stringify(out)}}
+drill(agent, mcp=[{"name": "pay", "inputSchema": {"type": "object"}}], cut_connection=True, **common)
+for extra in ({}, {"mcp": [{"name": "pay", "inputSchema": {}}], "lost_reply": {}}):
+    try: drill(agent, cut_connection=True, **{**common, **extra})
+    except ValueError as error: print(error)
+`)]);
+    expect(stdout.trim().split(/\r?\n/)).toEqual(["cut", "cut", "cut",
+      "cut_connection only works with mcp. Without it, give the exception that your client raises as lost_reply.",
+      "Use cut_connection or lost_reply, not both. When the connection breaks, no reply arrives."]);
+    const { drills } = DrillFileSchema.parse(JSON.parse(readFileSync(out, "utf8")));
+    expect(judgeDrill(drills[0]!).cases.map(c => c.done)).toEqual([1, 2, 1, 2]);
+  });
+
+  it("shows how to wrap a tool that was called without argument names", async () => {
+    const { stderr } = await run([script("positional.py", `
+drill(lambda tools: tools["pay"]("ch_1", 5), action="pay", reply={"ok": True}, out=${JSON.stringify(path.join(dir, "positional.json"))})
+`)]);
+    expect(stderr).toContain('pay was called without argument names');
+    expect(stderr).toContain('lambda order, amount: tools["pay"](order=order, amount=amount)');
   });
 
   it("stops an agent that never ends, a missing reply and another server over MCP", async () => {

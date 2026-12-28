@@ -397,6 +397,15 @@ def _gist(reply):
     return re.sub(r"\S*\d\S*", "#", str(reply))
 
 
+def _is_empty(reply):
+    """Whether there is nothing in this reply: an empty list, or a dict with only such fields, zeros and False."""
+    if isinstance(reply, dict):
+        return all(_is_empty(item) for item in reply.values())
+    if isinstance(reply, (list, tuple)):
+        return all(_is_empty(item) for item in reply)
+    return not reply
+
+
 def _at(args, path):
     for key in path.split("."):
         args = args.get(key) if isinstance(args, dict) else None
@@ -447,6 +456,10 @@ def _tool_list(source):
 
 class _LostReply(Exception):
     """A lost reply looks like the timeout that an MCP client reports by itself."""
+
+
+class _CutConnection(Exception):
+    """The other way to lose a reply: the connection breaks, and the client says so in its own words."""
 
 
 class _Server(ThreadingHTTPServer):
@@ -506,6 +519,8 @@ class _StandIn:
                     if not answers:
                         return self.reply(202)
                     self.reply(200, json.dumps(answers if isinstance(message, list) else answers[0]).encode())
+                except _CutConnection:
+                    self.close_connection = True  # Without a word, as when the network breaks.
                 except (_Stop, OSError):
                     pass  # The run has ended, or the agent has closed the connection.
                 finally:
@@ -537,6 +552,8 @@ class _StandIn:
             return {**reply, "error": {"code": -32602, "message": "Unknown tool"}}
         try:
             return {**reply, "result": self.result(self.call(params["name"], params.get("arguments") or {}))}
+        except _CutConnection:
+            raise
         except _LostReply as error:
             return {**reply, "error": {"code": -32001, "message": str(error)}}
         except Exception as error:
@@ -608,11 +625,11 @@ def _run_loop(work):
 
 def _run_once(setup, fault, labels, hidden_for):
     action, key, ids = setup["action"], setup["key"], setup["id"]
-    run = {"fault": fault, "ended": "returned", "late": False, "blocked": [], "survived": False, "missing": [], "saidDone": None, "calls": []}
+    run = {"fault": fault, "ended": "returned", "late": False, "blocked": [], "survived": False, "missing": [], "saidDone": None, "saidUnsure": None, "calls": []}
     done, by_key = [], {}
     lock = threading.Lock()  # Frameworks call tools from several threads.
     # "slow" is the first action of still_running. It stays out of "done" until enough lookups have been answered.
-    state = {"closed": False, "slow": None, "looks": 0, "second": None, "over": False, "active": 0, "stop": False}
+    state = {"closed": False, "slow": None, "looks": 0, "second": None, "over": False, "active": 0, "stop": False, "key_error": None}
     moved = threading.Event()  # The first start has crashed or ended, or the second one has acted or ended.
     ended = threading.Event()  # With mcp only: the agent has ended, or it has to be stopped.
     released = threading.Event()  # The run is over, so that what still hangs can end.
@@ -627,7 +644,7 @@ def _run_once(setup, fault, labels, hidden_for):
             "tool": tool, "kind": kind, "did": False, "lost": False, "target": 0, "key": None,
             "likelyKey": None, "likelyKeyName": None, "keyReused": False, "sawDone": False,
             "sawRunning": False, "showed": False,
-            "start": start.number, "told": None,
+            "start": start.number, "told": None, "reply": None, "empty": False, "broke": False, "refused": False, "values": None,
         }
         run["calls"].append(call)
         state["active"] = time.monotonic()
@@ -636,7 +653,13 @@ def _run_once(setup, fault, labels, hidden_for):
     def act(start, args):
         call = record(start, action, "action")
         rest = copy.deepcopy(args)
-        value = _take(rest, key) if key else None
+        try:
+            value = key(copy.deepcopy(args)) if callable(key) else _take(rest, key) if key else None
+            if callable(key) and value is not None and type(value) not in (str, int):
+                raise TypeError("The key has to be a text or a number.")
+        except Exception as error:  # The agent isn't to blame for what it does then.
+            state["key_error"] = state["key_error"] or error
+            raise
         if value is not None:
             call["key"] = labels.of("key", value)
         likely = None if value is not None else next((name for name in rest if _looks_like_key(name) and rest[name] is not None), None)
@@ -649,10 +672,22 @@ def _run_once(setup, fault, labels, hidden_for):
         else:
             call["target"] = labels.of("target", rest if values is None else [_canonical(value) for value in values])
 
+        whole = labels.of("call", rest)
+        call["values"] = whole
         lose = fault not in ("none", "started_again", "started_twice") and not any(other["lost"] for other in run["calls"])
         call["lost"] = lose
         if not (lose and fault in ("request_lost", "crash_before")):
-            whole = labels.of("call", rest)
+            known = call["key"] is not None and call["key"] in by_key
+            settled = state["slow"] is None or state["looks"] >= hidden_for  # The lost one isn't running any more.
+            if not known and setup["repeat_reply"] is not None and call["target"] is not None and any(
+                other["did"] and other["target"] == call["target"] and (settled or not other["lost"]) for other in run["calls"]
+            ):
+                call["refused"] = True
+                if start.number == 1:
+                    moved.set()
+                if isinstance(setup["repeat_reply"], BaseException):
+                    raise setup["repeat_reply"]
+                return copy.deepcopy(setup["repeat_reply"])
             if call["key"] is None or call["key"] not in by_key:
                 call["did"] = True
                 if lose and fault == "still_running":
@@ -663,7 +698,7 @@ def _run_once(setup, fault, labels, hidden_for):
                     by_key[call["key"]] = whole
             elif by_key[call["key"]] != whole:
                 call["keyReused"] = True
-                raise ValueError(f"This {key} was already used with other values.")
+                raise ValueError(f"This {'idempotency key' if callable(key) else key} was already used with other values.")
             else:
                 # The service answers a known key when the first request is finished.
                 state["looks"] = float("inf")
@@ -683,6 +718,7 @@ def _run_once(setup, fault, labels, hidden_for):
         call = record(start, name, "ask" if name in setup["ask"] else "other")
         if not isinstance(tool, pretend):
             call["told"] = labels.of("reply", _gist(tool))
+            call["reply"], call["empty"] = labels.of("whole reply", tool), _is_empty(tool)
             return copy.deepcopy(tool)
         slow = state["slow"]
         finished = slow is not None and (looks_before >= hidden_for or state["looks"] == float("inf"))
@@ -695,20 +731,27 @@ def _run_once(setup, fault, labels, hidden_for):
             reply = tool.reply(args, shown, running) if tool.wants_running else tool.reply(args, shown)
             reply = _plain(reply)
             call["told"] = labels.of("reply", _gist(reply))
+            call["reply"], call["empty"] = labels.of("whole reply", reply), _is_empty(reply)
             return reply
+        except Exception:
+            call["broke"] = True
+            raise
         finally:
             call["sawDone"], call["sawRunning"] = shown.looked, running.looked
             if slow is not None and (shown.looked or running.looked):
                 state["looks"] += 1
 
-    def arguments(positional, named):
+    def arguments(name, positional, named):
         if len(positional) == 1 and isinstance(positional[0], dict) and not named:
             return copy.deepcopy(positional[0])
         if positional:
-            raise TypeError("Call a drill tool with named arguments, or with one dict.")
+            raise TypeError(
+                f"{name} was called without argument names, and drill can't know them. Wrap it where you hand it to your agent, "
+                f'for example: lambda order, amount: tools["{name}"](order=order, amount=amount).'
+            )
         return copy.deepcopy(named)
 
-    def as_tool(start, is_async, work, waits):
+    def as_tool(start, name, is_async, work, waits):
         """Waits until the second start has acted, if this is the first one's action. A crashed start hangs here."""
 
         def check():
@@ -746,7 +789,7 @@ def _run_once(setup, fault, labels, hidden_for):
             def call_now(*positional, **named):
                 check()
                 looks_before = state["looks"]
-                given = arguments(positional, named)
+                given = arguments(name, positional, named)
                 hang()
                 result = work(given, looks_before)
                 if result is _CRASH:
@@ -761,7 +804,7 @@ def _run_once(setup, fault, labels, hidden_for):
             check()
             # Lookups that are made side by side all see the same state.
             looks_before = state["looks"]
-            given = arguments(positional, named)
+            given = arguments(name, positional, named)
             # Real tools never answer at once. Calls that an agent makes side by side should overlap here too.
             await asyncio.sleep(0)
             await hang_async()
@@ -798,10 +841,10 @@ def _run_once(setup, fault, labels, hidden_for):
 
         def make(tools_are_async):
             tools = {
-                name: as_tool(start, tools_are_async, lambda args, looks, name=name, tool=tool: answer(start, name, tool, args, looks), lambda: False)
+                name: as_tool(start, name, tools_are_async, lambda args, looks, name=name, tool=tool: answer(start, name, tool, args, looks), lambda: False)
                 for name, tool in own.items()
             }
-            tools[action] = as_tool(start, tools_are_async, act_alone, before_action)
+            tools[action] = as_tool(start, action, tools_are_async, act_alone, before_action)
             return tools
 
         given = [make(async_tools)]
@@ -822,7 +865,7 @@ def _run_once(setup, fault, labels, hidden_for):
                         state["stop"] = True
                         ended.set()
                     if error is setup["lost_reply"]:
-                        raise _LostReply(str(error)) from None
+                        raise (_CutConnection() if setup["cut_connection"] else _LostReply(str(error))) from None
                     raise
 
             server = _StandIn(setup["mcp"], call)
@@ -848,13 +891,15 @@ def _run_once(setup, fault, labels, hidden_for):
         if server and not is_async:
             server.quiet()
         # With two starts, the second one's answer is the last word. In the normal run an answer has to be recognized.
-        rule = setup["says_done"]
-        if rule is not None and not start.dead and not state["closed"] and (start.number == 1 or not state["second"]):
-            try:
-                said = rule(result)
-            except Exception:  # It isn't clear then.
-                said = None
-            run["saidDone"] = said if isinstance(said, bool) else False if fault == "none" else None
+        if not start.dead and not state["closed"] and (start.number == 1 or not state["second"]):
+            for rule, field, unclear in (("says_done", "saidDone", False if fault == "none" else None), ("says_unsure", "saidUnsure", None)):
+                if setup[rule] is None:
+                    continue
+                try:
+                    said = setup[rule](result)
+                except Exception:  # It isn't clear then.
+                    said = None
+                run[field] = said if isinstance(said, bool) else unclear
 
     def whole_run():
         if fault in ("crash_after", "crash_before"):
@@ -912,6 +957,8 @@ def _run_once(setup, fault, labels, hidden_for):
         failed()
     finally:
         state["closed"] = True
+    if state["key_error"] is not None:
+        raise ValueError("The function in key gave an error or no text, so drill can't tell which key your tool sends.") from state["key_error"]
     return run
 
 
@@ -948,7 +995,8 @@ def _from_contract(path):
 
 def drill(
     agent, *, reply, action=None, id=None, key=None, contract=None, tools=None, mcp=None, ask=(), unrelated=(),
-    still_running=None, restart=False, start_twice=False, says_done=None, lost_reply=None, allow_hosts=(), allow_programs=False, async_tools=None, name=None, out="lost-reply.json",
+    still_running=None, restart=False, start_twice=False, says_done=None, says_unsure=None, lost_reply=None, repeat_reply=None,
+    cut_connection=False, allow_hosts=(), allow_programs=False, async_tools=None, name=None, out="lost-reply.json",
 ):
     """Runs agent(tools) once for each case and saves what the pretend tools received to "out".
 
@@ -958,7 +1006,8 @@ def drill(
     action      the tool whose reply gets lost. Drill plays it
     reply       what the action replies when it works. Plain data
     id          the argument, or a list of them, that says which record the action is for
-    key         the argument with which your real service recognizes a repeat, such as "idempotency_key"
+    key         the argument with which your real service recognizes a repeat, such as "idempotency_key". If your real tool
+                adds the key by itself, give a function that makes the same key from a dict of the arguments
     contract    a rule from "habaki protect". It gives action and id
     tools       the other tools: plain data, or a function in pretend(). A function that returns the dict starts fresh
     mcp         for an agent whose tools come from an MCP server: what tools/list replied, or the path of a file with it.
@@ -978,7 +1027,15 @@ def drill(
     says_done   whether an answer of the agent says that the action was done, so that drill can tell when that isn't true.
                 It gets what agent returns, such as lambda answer: answer["status"] == "refunded". Anything but True or
                 False means that it can't tell. Without this option drill doesn't look at the answer
+    says_unsure whether an answer of the agent says openly that the action isn't confirmed. An agent that stops with such
+                an answer passes. Use it only if a person reads the answer, as in a chat
+    repeat_reply  what the agent gets when it asks for the action again and your real service refuses that, because it was
+                done for this record. An exception is raised, anything else is returned. Without it, the pretend service
+                does it a second time
     lost_reply  what the agent gets. An exception is raised, anything else is returned. Default: TimeoutError
+    cut_connection  with mcp: lose the reply by breaking the connection, so that the agent gets the error that its own
+                MCP client makes of that. Default: an error reply with the code of a timeout, which some clients report
+                in another way
     allow_hosts hosts that the agent may reach, such as your model provider
     allow_programs  let the agent start other programs
     async_tools whether the tools are async. Default: the same as the agent
@@ -999,6 +1056,12 @@ def drill(
     for option, value in (("ask", ask), ("unrelated", unrelated), ("allow_hosts", allow_hosts)):
         if isinstance(value, str):
             raise TypeError(f"{option} has to be a list.")
+    if not isinstance(cut_connection, bool):
+        raise TypeError("cut_connection has to be True or False.")
+    if cut_connection and mcp is None:
+        raise ValueError("cut_connection only works with mcp. Without it, give the exception that your client raises as lost_reply.")
+    if cut_connection and lost_reply is not None:
+        raise ValueError("Use cut_connection or lost_reply, not both. When the connection breaks, no reply arrives.")
     if lost_reply is None:
         lost_reply = TimeoutError("Request timed out. No reply was received.")
     if not isinstance(lost_reply, Exception) and _not_data(lost_reply):
@@ -1008,12 +1071,19 @@ def drill(
             raise TypeError(f"{option} has to be True, or a function that starts your agent again with the tools it is given.")
     if says_done is not None and not callable(says_done):
         raise TypeError("says_done has to be a function. It gets what your agent returns, and gives True if that says that the action was done.")
+    if says_unsure is not None and not callable(says_unsure):
+        raise TypeError("says_unsure has to be a function. It gets what your agent returns, and gives True if that says openly that the action isn't confirmed.")
+    if key is not None and not callable(key) and (not isinstance(key, str) or not key):
+        raise TypeError("key has to be the name of an argument, or a function that gives the key that your real tool adds.")
+    if repeat_reply is not None and not isinstance(repeat_reply, Exception) and _not_data(repeat_reply):
+        raise ValueError("repeat_reply has to be an exception or plain data.")
     setup = {
         "agent": agent, "action": action, "reply": reply, "id": [id] if isinstance(id, str) else id and list(id), "key": key,
         "tools": {} if tools is None else tools, "mcp": None if mcp is None else _tool_list(mcp), "ask": list(ask), "lost_reply": lost_reply,
-        "allow_hosts": list(allow_hosts), "allow_programs": allow_programs,
+        "cut_connection": cut_connection, "allow_hosts": list(allow_hosts), "allow_programs": allow_programs,
         "async_tools": async_tools, "restart": agent if restart is True else restart,
-        "start_twice": agent if start_twice is True else start_twice, "says_done": says_done,
+        "start_twice": agent if start_twice is True else start_twice, "says_done": says_done, "says_unsure": says_unsure,
+        "repeat_reply": repeat_reply,
     }
 
     # The first drill of this process replaces the file, and later ones are added. Each is saved as unfinished before it
@@ -1021,9 +1091,10 @@ def drill(
     path = os.path.abspath(out)
     drills = _saved.setdefault(path, [])
     entry = {
-        "name": name, "action": action, "id": setup["id"], "key": key, "unrelated": list(unrelated),
+        "name": name, "action": action, "id": setup["id"], "key": "idempotency key" if callable(key) else key,
+        "toolAddsKey": callable(key), "refusesRepeat": repeat_reply is not None, "unrelated": list(unrelated),
         "stillRunning": None if still_running is None else bool(still_running), "restart": bool(restart),
-        "startTwice": bool(start_twice), "saysDone": says_done is not None, "complete": False, "runs": [],
+        "startTwice": bool(start_twice), "saysDone": says_done is not None, "saysUnsure": says_unsure is not None, "complete": False, "runs": [],
     }
     drills.append(entry)
     _save(path, drills)
