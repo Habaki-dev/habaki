@@ -16,7 +16,7 @@ import { afterAll, afterEach } from "vitest";
 
 /** Everything else in the environment is removed. A test that reads a new setting must add it here, or it is ignored. */
 export const KEEP =
-  /^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TMPDIR|TMP|TEMP|TZ|HABAKI_TARBALL|HABAKI_REQUIRE_PYTHON|HABAKI_DOCS_NPM|HABAKI_DOCS_PYTHON|UPDATE_EXAMPLES|UPDATE_DOCS|NODE_ENV|NODE_V8_COVERAGE|TEST|MODE|DEV|PROD|SSR|BASE_URL|VITEST.*|TINYPOOL.*)$/i;
+  /^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TMPDIR|TMP|TEMP|TZ|HABAKI_TARBALL|HABAKI_REQUIRE_(?:PYTHON|EXAMPLES)|HABAKI_DOCS_NPM|HABAKI_DOCS_PYTHON|UPDATE_EXAMPLES|UPDATE_DOCS|NODE_ENV|NODE_V8_COVERAGE|TEST|MODE|DEV|PROD|SSR|BASE_URL|VITEST.*|TINYPOOL.*)$/i;
 
 /**
  * Where agents keep sessions, relative to the home folder. These are the session folders themselves,

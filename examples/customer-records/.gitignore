@@ -1,0 +1,8 @@
+.habaki/
+node_modules/
+__pycache__/
+.pytest_cache/
+.venv/
+# Private files from before the rename. rename:keep-start
+.distr/
+# rename:keep-end

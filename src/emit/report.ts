@@ -471,7 +471,7 @@ export function formatFirstRun(opts: { color?: boolean; inFlight: number; window
   return `${ansiWrap(`habaki v${HABAKI_VERSION}`, "1", opts.color === true)}
 
 habaki fails your build when a change makes your AI agent skip a required action,
-do it twice, or use the wrong ID. It runs on your machine, with no account.
+do it twice, or use an ID that it didn't look up. It runs on your machine, with no account.
 
 See it catch four broken runs:   ${cyan("habaki showcase")}
 

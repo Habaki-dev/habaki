@@ -29,6 +29,12 @@ There is one exception. If a call's status field holds a single unexpected word,
 
 The hash doesn't show the input, but it has no secret added to it. **Someone who has the file and guesses an input exactly can confirm the guess.** That is easy when the input is short or predictable, such as an order number or an email address. Use invented inputs in your test cases, as the guides do. A case with a hidden name and no input gets no hash, because the hash would confirm a guess of the name.
 
+## Fingerprints of what a case sent
+
+`baseline.json` also holds what the action of each case sent, so that a check can [notice another value](protect-design.md#compare-a-case-with-its-saved-good-run). It holds no value. For each ID it has four characters of a hash that is made from the value and the whole input of the case, and for any other argument two. A report from `scan --contract --baseline` has the same.
+
+Four characters fit one value in 65,536 and two fit one in 256, so many values share them, and the same value looks different in every case. Someone who has only the file can't try out values, because the input is part of each hash. **Someone who also knows or guesses the exact input can.** An input such as `{"ticket": "TK-4001"}` is easy to guess, and it often lies in the same repository. They can then rule out most values, and confirm an ID if only a few are possible, such as one of 20 customers. With invented inputs and invented records there is nothing to find. Arguments that describe a person, such as `name`, `email`, `phone`, `address`, `birth_date` and `salary`, are left out completely. So are `password` and `ssn`, and values that look like email addresses, card numbers or keys. Habaki goes by common English names and by the form of the value, so it can miss one, such as a person's name in a field called `for`. To leave out more, add the argument to `notCompared` and run `rebaseline`.
+
 ## Names that are kept
 
 Reports, contracts and CI comments keep tool names, MCP server names, agent names, model names and error types when they are short identifiers. Names that contain spaces, paths, email addresses or secrets are replaced with `redacted_tool_...` or similar. A person's name used as a tool or agent name is kept, so don't put personal data there.

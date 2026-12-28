@@ -25,7 +25,7 @@ describe("test isolation", () => {
     expect(realHomes).not.toContain(os.homedir());
     expect(readdirSync(os.homedir())).toEqual([]);
     expect(Object.keys(process.env).filter((name) =>
-      /^(?:XDG_|CLAUDE|CODEX|FACTORY|ANTIGRAVITY|GEMINI|CURSOR|OPENCODE|LANGFUSE|LANGSMITH|OTEL_|HABAKI_(?!TARBALL|REQUIRE_PYTHON|DOCS_)|NO_COLOR|FORCE_COLOR|CI$|npm_)/.test(name),
+      /^(?:XDG_|CLAUDE|CODEX|FACTORY|ANTIGRAVITY|GEMINI|CURSOR|OPENCODE|LANGFUSE|LANGSMITH|OTEL_|HABAKI_(?!TARBALL|REQUIRE_PYTHON|REQUIRE_EXAMPLES|DOCS_)|NO_COLOR|FORCE_COLOR|CI$|npm_)/.test(name),
     )).toEqual([]);
   });
 

@@ -89,7 +89,7 @@ A rule covers the main agent's own calls. If a subagent repeats the protected ac
 - Agent frameworks in Go, Java, .NET and other languages. Any program that sends the OpenTelemetry attributes for generative AI should be readable, but no such framework has been run.
 - Mastra, AutoGen, Google ADK, Semantic Kernel, Haystack and other frameworks not in the tables.
 - OTLP over gRPC. `habaki capture` accepts HTTP only.
-- Real models. Streaming, retries and refusals from a live provider may record things that a scripted model doesn't.
+- Hosted models. We ran small open models on our own server through the Vercel AI SDK, LangChain's `create_agent` and the OpenAI Agents SDK for Python, [without streaming](https://github.com/habaki-dev/habaki/blob/main/examples/real-models.md). Every other row used a scripted model. Streaming, retries and refusals from a live provider may record other things.
 
 ## Limits to know about
 

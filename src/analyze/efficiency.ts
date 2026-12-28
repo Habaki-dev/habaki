@@ -5,6 +5,7 @@ import type { NormalizedTrace } from "../ir/trace.js";
 import type { ScanCostSummary, ScanReport } from "../ir/workflow.js";
 import { caseOf, isHiddenCaseLabel, isPublicCaseLabel, labelCases } from "./case-names.js";
 import { checkTracesAgainstContract } from "./check.js";
+import { compareCaseValues, describeCaseValues, type CaseCall, type ChangedValues } from "./case-values.js";
 import { computeScanCostSummary, pricedTokenPct } from "./cost.js";
 import { canonicalJson } from "./retries.js";
 
@@ -104,6 +105,8 @@ function caseInputFingerprints(
 /** Use the checker's per-input decisions so multiple rules never double-charge an attempt. */
 export function attachEfficiency(
   report: ScanReport, traces: NormalizedTrace[], contract: BehavioralContractFile, config: HabakiConfig,
+  /** Also describe what each case sent. `like` is the baseline to compare with, `earlier` one that this report replaces. */
+  values?: { like?: ScanReport; earlier?: ScanReport },
 ): void {
   if (contract.schemaVersion < 2) throw new Error("Cost per completion requires an outcome contract, version 2 or 3.");
   const eligible: NormalizedTrace[] = [];
@@ -113,11 +116,25 @@ export function attachEfficiency(
   const hasForbidRule = contract.contracts.some(c =>
     Boolean(c.hardInvariants.outcome?.forbidOnExcluded || c.hardInvariants.outcome?.forbidTagsAny?.length),
   );
+  const passed = new Set<number>();
+  const calls: Array<CaseCall & { index: number }> = [];
   const { outcomes } = checkTracesAgainstContract(traces, contract, {
     config,
-    onOutcome(index) {
+    onOutcome(index, { status }) {
       selected.add(index);
       eligible.push(traces[index]!);
+      if (status === "succeeded") passed.add(index);
+    },
+    onAction(index, action, steps, rule) {
+      if (!values) return;
+      const run = traces[index]!;
+      const prepared = (rule.hardInvariants.preparingSteps ?? []).flatMap(({ tool }) => {
+        const found = steps.filter(step => step.canonicalToolKey === tool && !step.isError);
+        return found.length === 1 ? found : [];
+      });
+      for (const call of [action, ...prepared]) {
+        calls.push({ index, id: caseOf(run.tags)?.id ?? "", label: labels[index]!, call, run: { ...run, steps }, contract: rule });
+      }
     },
     onForbidden(index) {
       forbidden.add(index);
@@ -135,6 +152,10 @@ export function attachEfficiency(
     scope: c.agentScopeId, selector: c.selector, outcome: c.hardInvariants.outcome,
     prerequisites: c.hardInvariants.writePreconditions,
   }));
+  // Without an input anybody could try out values, and nothing says that it is the same case.
+  const comparable = calls.filter(({ index, run }) => passed.has(index) && hasInput(run.rootInput));
+  const caseValues = values && describeCaseValues(comparable, values.like && (values.like.summary.efficiency?.caseValues ?? []),
+    tool => values.earlier?.summary.efficiency?.caseValues?.find(item => item.tool === tool)?.notCompared ?? []);
   report.summary.efficiency = {
     eligible: outcomes.eligible, succeeded: outcomes.succeeded, failed: outcomes.failed,
     unverified: outcomes.unverified, reasons: outcomes.reasons, pricedAttempts: cost?.pricedTraceCount ?? 0,
@@ -155,6 +176,7 @@ export function attachEfficiency(
       forbiddenChecked: outcomes.forbidden.checked,
       forbiddenViolated: outcomes.forbidden.violated,
     } : {}),
+    ...(caseValues ? { caseValues } : {}),
   };
 }
 
@@ -173,6 +195,16 @@ export interface CostComparison {
   missingCases?: string[];
   /** Why habaki can't tell whether a case is missing. Printed even when nothing else is wrong. */
   casesNotCompared?: string;
+  /** Cases that sent other values than their saved good run, with --strict-values. Names only. */
+  changedValues?: ChangedValues[];
+  /** Cases that sent another ID. A note, or part of `changedValues` with --strict-values. */
+  otherIds?: ChangedValues[];
+  /** Cases that sent the same IDs and another amount, date or choice. Reported the same way. */
+  otherChoices?: ChangedValues[];
+  /** Cases that only added or left out an argument. Reported, and never a failure. */
+  addedOrLeftOut?: ChangedValues[];
+  /** Why the values of the cases weren't compared at all. */
+  valuesNotCompared?: string;
   maxTotalUsd?: number;
 }
 
@@ -206,7 +238,7 @@ function savedCases(e: ScanEfficiency) {
 
 /** Keep volume budgets independent of unit economics. Unknown coverage is never a saving. */
 export function compareEfficiency(
-  before: ScanReport, after: ScanReport, maxTotalUsd?: number,
+  before: ScanReport, after: ScanReport, maxTotalUsd?: number, { strictValues = false }: { strictValues?: boolean } = {},
 ): CostComparison {
   if (maxTotalUsd !== undefined && (!Number.isFinite(maxTotalUsd) || maxTotalUsd < 0)) {
     throw new Error("--max-total-usd must be a finite non-negative amount.");
@@ -313,6 +345,18 @@ export function compareEfficiency(
       const sameCounts = x.length === y.length && x.every((count, i) => sameMix(count, y[i]!));
       if (!savedByOlder && (!sameCounts || (was.hidden.length === now.hidden.length && !sameNames))) limitations.push("Evaluation case mix changed.");
     }
+    const { changed: ids, otherwise, addedOrLeftOut } = compareCaseValues(a.caseValues ?? [], b.caseValues ?? []);
+    if (strictValues && ids.length + otherwise.length) {
+      result.changedValues = [...ids, ...otherwise];
+      regressions.push("case_values_changed");
+    } else {
+      if (ids.length) result.otherIds = ids;
+      if (otherwise.length) result.otherChoices = otherwise;
+    }
+    if (b.caseValues && !a.caseValues) result.valuesNotCompared = "An earlier version of habaki saved the baseline without them. Run habaki rebaseline on good runs.";
+    else if (b.caseValues && !a.caseValues!.length) result.valuesNotCompared = "The saved good runs have no recorded input, so habaki can't tell which item each case is about.";
+    if (a.caseValues?.length && !b.caseValues) result.valuesNotCompared = "The second report was saved without them. Pass --baseline to habaki scan.";
+    if (addedOrLeftOut.length) result.addedOrLeftOut = addedOrLeftOut;
     if ([a, b].some(e => e.pricedAttempts !== e.eligible || e.pricedTokenPct !== 100 || e.unmeteredTurns)) {
       limitations.push(coverage);
     }

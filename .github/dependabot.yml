@@ -23,6 +23,9 @@ updates:
     directories:
       - /
       - /examples
+      - /examples/bookings
+      - /examples/customer-records
+      - /examples/invoices
       - /examples/pr-triage
       - /examples/refunds
       - /examples/support-ticket-routing

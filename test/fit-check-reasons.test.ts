@@ -173,8 +173,8 @@ const rows: Record<Reason, Row | Row[]> = {
   ack_path_string: { runs: replying(() => ({ done: "true" })), flags: ["--success-path", "$.done"], says: [/as text/], next: /return true, not "true" as text/, fixed: { runs: replying(() => ({ done: true })), flags: ["--success-path", "$.done"] } },
   ack_path_mismatch: { runs: five(), flags: ["--success-path", "$.okay"], verdict: "needs flags", says: [/isn't true/, /Check the name of the field/], next: /correct --success-path/, fixed: { runs: five(), flags: ["--success-path", "$.ok"] } },
   ack_other_field: [
-    { runs: replying(() => ({ closed: true })), verdict: "needs flags", says: [/true in every run, but its name/], next: /--success-path/, fixed: { runs: replying(() => ({ closed: true })), flags: ["--success-path", "$.closed"] } },
-    { runs: replying(() => ({ state: "closed" })), verdict: "needs flags", says: [/same word in one field in every run/], next: /--success-equals/, fixed: { runs: replying(() => ({ state: "closed" })), flags: ["--success-path", "$.state", "--success-equals", "closed"] } },
+    { runs: replying(() => ({ closed: true })), verdict: "needs flags", says: [/One field is true in every run, but it isn't called ok/], next: /--success-path/, fixed: { runs: replying(() => ({ closed: true })), flags: ["--success-path", "$.closed"] } },
+    { runs: replying(() => ({ state: "closed" })), verdict: "needs flags", says: [/has the same word in every run/], next: /--success-equals/, fixed: { runs: replying(() => ({ state: "closed" })), flags: ["--success-path", "$.state", "--success-equals", "closed"] } },
   ],
   ack_negative_field: { runs: replying(() => ({ failed: false })), verdict: "needs flags", says: [/false in every run and none that is true/], next: /--success-equals/, fixed: { runs: replying(() => ({ failed: false })), flags: ["--success-path", "$.failed", "--success-equals", "false"] } },
   ack_string: { runs: replying(() => ({ ok: "true" })), says: [/"true" or "false" as text/], next: /return true, not "true" as text/, fixed: good },

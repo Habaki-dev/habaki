@@ -1,3 +1,4 @@
+import { unexpectedWrites } from "../emit/unexpected-writes.js";
 import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import { lstat, mkdir, open } from "node:fs/promises";
@@ -745,6 +746,8 @@ export async function assertContract(
   useRunNames(caseDetails, traces, contractFile.showCaseNames);
 
   if (report.passed) {
+    // A unit test that passes prints nothing else, so this would go unseen.
+    for (const { text, howToFail } of unexpectedWrites(report, caseDetails)) console.warn(`habaki: unexpected change. ${text} ${howToFail}`);
     return {
       passed: true,
       report,

@@ -1,6 +1,6 @@
 # Habaki
 
-Habaki is a TypeScript command-line tool, with a small SDK, that turns AI agent traces into offline regression tests. `protect` learns a rule from good runs and `check` fails when a later run skips the required write, repeats it or uses the wrong ID. Node.js 22 or later, npm, ES modules. zod is the only runtime dependency.
+Habaki is a TypeScript command-line tool, with a small SDK, that turns AI agent traces into offline regression tests. `protect` learns a rule from good runs and `check` fails when a later run skips the required write, repeats it or uses an ID that it didn't look up. It can't tell whether an ID that the agent looked up was the right one, unless a saved good run has the same case name and input. Node.js 22 or later, npm, ES modules. zod is the only runtime dependency.
 
 Read README.md first. Read SPEC.md before you change behavior, but trust the code where they differ: parts of the spec are plans.
 

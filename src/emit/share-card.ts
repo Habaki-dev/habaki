@@ -182,6 +182,7 @@ const CLOSED_CHECK_LABELS: Record<string, string> = {
   byte_ceiling_regression: "Output size regression",
   latency_ceiling_regression: "Latency regression",
   new_optional_tool: "New optional tool",
+  unexpected_write: "Unexpected change",
   first_step_unchecked: "First step not checked",
   list_items_unchecked: "Items of a list not compared",
   no_matching_traces: "No matching traces",
@@ -368,6 +369,7 @@ function collectClosedCheckFailureClasses(
       kind === "byte_ceiling_regression" ||
       kind === "latency_ceiling_regression" ||
       kind === "new_optional_tool" ||
+      kind === "unexpected_write" ||
       kind === "first_step_unchecked" ||
       kind === "list_items_unchecked" ||
       kind === "no_matching_traces"
@@ -582,6 +584,7 @@ function buildCheckModel(
       else if (r === "completion_rate_dropped") addDiffTag("Completion rate dropped");
       else if (r === "evaluation_cases_missing") addDiffTag("Missing baseline cases");
       else if (r === "case_inputs_changed") addDiffTag("Case inputs changed");
+      else if (r === "case_values_changed") addDiffTag("Other values than the good run");
       else if (r.startsWith("cost_increase:")) addDiffTag("Unit cost increased");
       else if (r === "forbidden_write_executed") addDiffTag("Write on no-op branch");
     }

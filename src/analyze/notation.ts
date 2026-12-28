@@ -470,3 +470,24 @@ export function isOtherCurrency(a: unknown, b: unknown, beside: Beside): boolean
 
 /** True when two values are one value, in the same or another notation. Never true for a pair that isn't clear. */
 export const isSameValue = (a: unknown, b: unknown, fields?: Fields, beside?: Beside): boolean => compareValues(a, b, fields, beside).result === "same";
+
+/** Whether a value is a date or a time. */
+export const isMoment = (value: string): boolean => !!parse(value).moment;
+
+/**
+ * One text for all notations of a value, for a comparison in which only a digest is left. Capitals, signs and zeros in
+ * front of a number don't count, so it takes a little more for the same than `compareValues` does.
+ */
+export function plainForm(value: string | number | boolean): string {
+  if (typeof value === "boolean") return String(value);
+  const { text, email, uuid, moment, phone, number } = parse(value);
+  if (email) return email;
+  if (uuid) return uuid;
+  if (moment?.days) {
+    const { ms, zone } = moment.clock ?? { ms: 0 };
+    return typeof zone === "string" ? `${moment.days[0]! + ms} ${zone}` : `day ${moment.days[0]! + ms - (zone ?? 0) * 60_000}`;
+  }
+  if (number) return number.readings[0]!;
+  if (phone && phone.digits.length >= 7) return phone.digits.replace(/^0+/, "");
+  return partsOf(text).map(part => part.replace(/^0+(?=\p{N})/u, "")).join(" ") || text;
+}

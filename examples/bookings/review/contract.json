@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T03:12:57.652Z",
+  "showCaseNames": true,
+  "contracts": [
+    {
+      "contractId": "contract_c_fecde55e",
+      "clusterId": "c_fecde55e",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "bookings_find",
+        "bookings_cancel"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "tagsAny": [
+          "must-cancel"
+        ]
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "bookings_cancel",
+          "bookings_find"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "bookings_cancel",
+            "requiredReadTool": "bookings_find",
+            "correlatedArgPath": "booking_id",
+            "correlatedSourcePath": "$.booking.id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "bookings_cancel",
+          "requiredArgPath": "booking_id",
+          "successPath": "$.cancelled",
+          "successEquals": true,
+          "forbidTagsAny": [
+            "too-late"
+          ],
+          "ignoreClearRefusals": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "bookings_find",
+            "requiredSuccessPaths": [
+              "$.booking.id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true,
+        "warnOnNewReads": true,
+        "warnOnSeparateWork": true,
+        "acceptOtherLookups": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "bookings_find": {
+          "canonicalToolKey": "bookings_find",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "bookings_cancel": {
+          "canonicalToolKey": "bookings_cancel",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

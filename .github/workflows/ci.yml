@@ -60,6 +60,14 @@ jobs:
           python -m pip install -r examples/pr-triage/requirements.txt
           echo "HABAKI_REQUIRE_PYTHON=1" >> "$GITHUB_ENV"
 
+      # The answers of the model are saved in the repository, so these examples need packages but no model.
+      - name: Install the packages of the examples with a real model
+        if: ${{ steps.python.outcome == 'success' && hashFiles('examples/bookings/package-lock.json') != '' }}
+        run: |
+          npm ci --prefix examples/bookings
+          python -m pip install -r examples/customer-records/requirements.txt -r examples/invoices/requirements.txt
+          echo "HABAKI_REQUIRE_EXAMPLES=1" >> "$GITHUB_ENV"
+
       - name: Run unit, E2E and offline tarball installation tests
         run: npm test
 

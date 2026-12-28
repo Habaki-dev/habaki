@@ -374,6 +374,21 @@ export function toolRole(toolKey: string, mcpServer?: string): ToolRole {
   return changes || canAct ? "acts" : "unclear";
 }
 
+/** `delete_customer` and `purge_logs`: what they take away can't be put back. */
+const REMOVES = new Set(["delete", "destroy", "drop", "erase", "kill", "purge", "remove", "terminate", "truncate", "wipe"]);
+/** `run_sql`, `call_api` and `bash` do whatever they are given, so their names and arguments don't say what they touched. */
+const RUNS_ANYTHING = new Set(["api", "bash", "browser", "cli", "code", "command", "eval", "exec", "execute", "http", "invoke", "powershell", "python", "query", "run", "script", "shell", "sql", "terminal"]);
+export const runsAnything = (toolKey: string, mcpServer?: string): boolean => {
+  const words = wordsOf(toolKey, mcpServer);
+  return words.every(word => SAYS_NOTHING.has(word)) || words.some(word => RUNS_ANYTHING.has(word));
+};
+/** Verbs for things that can't be taken back, or only with help from somebody else. */
+const HARD_TO_UNDO = new Set(["book", "buy", "cancel", "charge", "credit", "debit", "deploy", "email", "grant", "merge", "pay", "payroll", "publish", "purchase", "reset", "revoke", "sell", "send", "ship", "trade", "transfer", "wire", "withdraw"]);
+/** `create_refund`, `send_email` and `delete_user`: a rule for one of these should be as strict as it can be. */
+export const isHardToUndo = (toolKey: string, mcpServer?: string): boolean => removesByName(toolKey, mcpServer) ||
+  wordsOf(toolKey, mcpServer).some(word => HARD_TO_UNDO.has(word) || MONEY.has(word) || MONEY.has(word.replace(/s$/, "")));
+export const removesByName = (toolKey: string, mcpServer?: string): boolean => wordsOf(toolKey, mcpServer).some(word => REMOVES.has(word));
+
 /**
  * These can run again before the action without leaving a second record behind: `preview_transfer`, `create_quote`,
  * `prepare_payment` and `update_draft`.

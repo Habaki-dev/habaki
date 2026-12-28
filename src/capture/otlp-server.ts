@@ -50,6 +50,8 @@ export interface CaptureOtlpTracesOptions {
   command: string[];
   cwd?: string;
   env?: NodeJS.ProcessEnv;
+  /** Also take the traces that the Langfuse SDKs send. */
+  langfuse?: boolean;
   overwrite?: boolean;
   maxPayloadBytes?: number;
   maxCaptureBytes?: number;
@@ -847,7 +849,7 @@ export async function startOtlpLoopbackReceiver(
       return;
     }
 
-    if (pathname !== "/v1/traces" && pathname !== "/v1/traces/" && pathname !== "/") {
+    if (!["/v1/traces", "/v1/traces/", "/", LANGFUSE_TRACES_PATH].includes(pathname)) {
       req.resume();
       rejectRequest(res, 404, "Not found. Post OTLP trace payloads to /v1/traces.");
       return;
@@ -1109,6 +1111,23 @@ function resolveWindowsExecutable(cmd: string, env: NodeJS.ProcessEnv): {
   return { executable: cmd, isBatchShim: false };
 }
 
+/** Where the Langfuse SDKs send traces, under their base URL. */
+const LANGFUSE_TRACES_PATH = "/api/public/otel/v1/traces";
+
+/** Points the Langfuse SDKs at the receiver. The keys are placeholders, so the real ones aren't used. */
+function langfuseEnv(endpoint: string): Record<string, string> {
+  return {
+    LANGFUSE_BASE_URL: endpoint,
+    LANGFUSE_BASEURL: endpoint,
+    LANGFUSE_HOST: endpoint,
+    LANGFUSE_PUBLIC_KEY: "pk-lf-unused",
+    LANGFUSE_SECRET_KEY: "sk-lf-unused",
+    // Tests often turn tracing off, and a sample would leave out runs.
+    LANGFUSE_TRACING_ENABLED: "true",
+    LANGFUSE_SAMPLE_RATE: "1",
+  };
+}
+
 /** The command never ran. Carries the exit code a shell gives: 127 when it isn't there, 126 when it can't be run. */
 export class CommandStartError extends Error {
   constructor(message: string, readonly exitCode: number) {
@@ -1142,8 +1161,10 @@ export async function captureOtlpTraces(
     ...options.env,
     OTEL_EXPORTER_OTLP_ENDPOINT: receiver.endpoint,
     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: receiver.tracesEndpoint,
-    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
-    OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: "http/json",
+    // Every OpenTelemetry SDK can send protobuf over HTTP. The Python SDK stops at "http/json".
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
+    OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: "http/protobuf",
+    ...(options.langfuse ? langfuseEnv(receiver.endpoint) : {}),
   };
 
   const rawCommand = options.command[0]!;

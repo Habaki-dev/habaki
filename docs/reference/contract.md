@@ -106,7 +106,10 @@ A rule with an `outcome` needs either `tagsAny` or `allTraces`.
 | `preparingSteps` | Optional. The tools that make or prepare what the write uses. See [below](#preparingsteps) |
 | `waits` | Optional. The status checks that have to say that a job is done. See [below](#waits) |
 | `stepReplies` | Optional. What earlier tools have to reply before the write may run. See [below](#stepreplies) |
-| `enforceApprovedTools` | `true` fails a run that uses a tool outside `approvedTools`. With an `outcome`, a tool that your policy marks as verified and read-only only warns. `--allow-new-tools` sets this to `false` |
+| `enforceApprovedTools` | `true` fails a run that uses a tool outside `approvedTools`. With an `outcome`, a tool that your policy marks as verified and read-only only warns. The next two keys let more tools through. `--allow-new-tools` sets this to `false` |
+| `warnOnNewReads` | `true` warns, instead of failing, about a new tool whose name says that it only reads or calculates. Left out with `--strict` and in rules from 1.0.0-rc.1 |
+| `acceptOtherLookups` | `true` lets [another lookup](../protect-design.md#when-the-agent-uses-another-lookup) take the place of `requiredReadTool`, if that one never ran and the other opened the same record before the action. Left out with `--strict` and in rules from 1.0.0-rc.1 |
+| `warnOnSeparateWork` | `true` warns, instead of failing, about a new tool that was used on another record than the action, if the agent had opened that record before. [How Habaki tells](../protect-design.md#when-a-run-uses-a-new-tool). Left out with `--strict` and in rules from 1.0.0-rc.1 |
 | `approvedTools` | Tools the rule expects |
 | `consumerOutputPaths` | Fields a tool's output must contain because a later step uses them: `canonicalToolKey`, `requiredSuccessPaths`, and `emptyArrayTolerant`, which accepts an empty list |
 | `failOnHighSeveritySecurity` | Fail on a [security finding](results.md#security-findings) of high severity |
@@ -131,6 +134,8 @@ A rule with an `outcome` needs either `tagsAny` or `allTraces`.
 | `forbidOnExcluded` | `true` means no run outside `tagsAny` may call the tool |
 | `refusedPath` | Optional. The field in the reply that says the call was refused before it did anything, such as `$.refused`. See [below](#calls-your-code-refuses) |
 | `refusedEquals` | The value that means refused: `true` (default), `false`, or a status word such as `"refused"` |
+| `ignoreClearRefusals` | Optional. `true` leaves out a call whose reply only says what was wrong with the request, if the agent then sent another one. See [below](#calls-that-the-tool-turns-down). Left out with `--strict` and in rules from 1.0.0-rc.1 |
+| `retryKeyPath` | Optional. The argument by which the service recognizes a second try, such as `idempotency_key`. The same request sent again with the same key then counts as one call. See [below](#the-same-request-with-the-same-key) |
 | `allowOlderLookup` | Optional. `true` accepts a write on any record that the run looked up before it, not only the latest, and even if the run's input names another. If the rule also matches the ID with the run's input (`correlatedRootInputPath`), the ID still has to match that. See [How protect works](../protect-design.md#when-the-agent-looks-at-more-than-one-record). Set by `--allow-older-lookup` |
 
 #### How a reply proves success
@@ -140,13 +145,14 @@ A rule with an `outcome` needs either `tagsAny` or `allTraces`.
 | `{"ok": true}`, also as `success`, `succeeded` or `acknowledged` | Uses it | `false`, or no such field |
 | `{"assigned": true}` or `{"isError": false}` | Asks you | The other value |
 | `{"status": "created"}` or another common word for done | Uses it, unless the lookup had returned the same status for that record | Any other word. The message says that it differs, and says "failed" only for words such as `rejected` |
-| `{"status": "open"}`, `"pending"` or an unusual word | Asks you. A record can be open before and after | Any other word |
+| The same record with another status than the lookup returned, such as `"exchange requested"` after `"delivered"` | Uses it, if every good run ends with the same word. A word for a failure, or one that records often have, such as `"open"`, doesn't count | Any other word |
+| `{"status": "open"}`, `"pending"` or an unusual word, when no lookup showed another status before | Asks you. A record can be open before and after | Any other word |
 | The record, as in `{"ticket": {"id": "TK-1", "assignee_id": 55}}` | Uses the field that shows what the agent sent, if the lookup had something else there. The other fields may differ | The old value, `null`, or no such field |
 | A new ID, as in `{"id": "re_91"}` | Asks you, because some tools return an ID when they fail | An empty value, or an error word |
 | A count, as in `{"rowCount": 1}` | Asks you, because a search returns a count too | 0 |
 | A code, as in `{"statusCode": 200}` or `{"exit_code": 0}` | Asks you | Any code that isn't a success |
 | A sentence | Asks you to confirm [the wording](#tools-that-reply-in-words) | Any other wording |
-| Only what was sent, or what the lookup had returned before | Says that this proves nothing (`ack_unchanged`). You can still save a rule that checks the call and not its result | Depends on the field you choose |
+| Only what was sent, or what the lookup had returned before, also deeper in the record, such as an address | Says that this proves nothing (`ack_unchanged`). You can still save a rule that checks the call and not its result | Depends on the field you choose |
 | Nothing, `{}`, `[]`, `"true"` as text, or a list of results | Saves nothing | |
 
 If the tool is yours, `{"ok": true}` on success and `{"ok": false}` on failure is the simplest reply to check.
@@ -216,9 +222,37 @@ Many tools answer with a sentence, such as `Ticket 4522 assigned to billing`, an
 
 In a terminal, `habaki protect` shows the wording and you pick it. In a script, pass it yourself: `--success-text 'Ticket # assigned to billing'`, with `--success-path '$.message'` if the text is in a field.
 
+#### Calls that the tool turns down
+
+An agent sends a refund with the wrong card, the tool replies `Error: card not valid for this order`, and the agent sends it again with the right one. That is one refund. With `ignoreClearRefusals`, which `protect` saves by default, the first call doesn't count if all of this is true:
+
+- The whole reply is an error, such as a text that starts with `Error`, `{"error": "..."}` or `{"success": false, "message": "..."}`. Only fields that the agent sent may stand beside it, with the same name and value. So `"refunded_amount": 16` counts as a refund.
+- It says what was wrong with the request, in English: not found, invalid, required, not allowed, cannot be, declined or similar.
+- Nothing in it leaves open what happened. A timeout, a lost connection, a server error, too many requests, "already refunded", "in progress", "cannot be confirmed", "held for review", "cannot be undone" and an error without a reason all count. So does an error about something beside the action, such as an email, a webhook, a file or a database table.
+- The agent sent a different request afterwards. The same request again counts, and so does any call after the one that worked.
+
+A run where every call was turned down fails with `outcome_failed`. The line under the verdict shows `Calls: 1 refused, not counted`.
+
+**What you lose:** Habaki believes the reply. If a tool does the work and then only reports an error about something else, such as `Error: address not found`, a second call after it isn't noticed. If your tool can do that, save the rule with `habaki protect --strict`, which counts every call.
+
+#### The same request with the same key
+
+A refund times out, and the agent sends it again with the same idempotency key. A service that goes by the key pays once, so this is one refund. `retryKeyPath` names the argument with the key. Habaki then counts such calls as one if all of this is true:
+
+- Every argument is the same in each call, also the key.
+- None of the earlier calls had clearly worked. Once the action has worked, another call fails the run, also with the same key.
+- Each call started after the one before it had ended, and there are at most three.
+- The replies don't name two results, such as `re_1` and then `re_2`.
+
+The first try may have done the work, so everything that has to come before the action has to come before the first try. The last call then has to say that it worked, as usual. If it timed out too, the result is "can't tell". The line under the verdict shows `Calls: 1 sent again with the same key, counted once`.
+
+`protect` saves the setting if the argument's name has `idempot` or `dedup` in it and every good run sent another key. The preview says so. A `request_id` isn't taken for a key, because it is often a new one for each try. If your service goes by an argument with another name, add `"retryKeyPath": "request_id"` to the `outcome` of the rule, and run [`rebaseline`](commands.md#rebaseline).
+
+**What you lose:** Habaki can't know whether the service really honors the key. If it ignores the key, a second refund isn't noticed. Habaki also looks at one run at a time, so it doesn't notice two runs that use one key for different refunds. Leave the setting out then, or save the rule with `habaki protect --strict`. If your traces hide the key, Habaki can't compare it and the second call fails the run.
+
 #### Calls your code refuses
 
-Some agent loops turn a write down before it runs, for example because the model asked for the lookup and the write in the same turn. The model reads the lookup and asks again. The trace then shows two requests and one write. By default Habaki counts both and fails the run, because an error alone doesn't show whether the first one went through.
+Some agent loops turn a write down before it runs, for example because the model asked for the lookup and the write in the same turn. The model reads the lookup and asks again with the same request. The trace then shows two requests and one write. By default Habaki counts both and fails the run, because the same request may have gone through the first time.
 
 If your own code refuses the call, have it say so in a field of its own, and record that reply in the trace:
 

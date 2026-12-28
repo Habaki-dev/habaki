@@ -68,6 +68,24 @@ A case called `t1` gets the tag `case:t1`, and `late-order` gets `case:late-orde
 
 `--approve` accepts the rule without asking. Leave it off the first time you use your own agent, and read the rule.
 
+## Tools from an MCP server
+
+Record each call where your agent makes it, and pass the result on as it came. Habaki reads the JSON inside the result's text, so you don't have to unpack it. Put this in place of the MCP client that your agent uses:
+
+```js
+const recordedClient = {
+  callTool: async (request) => {
+    const result = await client.callTool(request);
+    run.tool(request.name, request.arguments, result);
+    return result;
+  },
+};
+```
+
+`client` is your connected client, and `run` is the case from the recorder. Add the times as in the wrapper above if your agent can ask for two tools at once. Connect it to a test server, because the calls are real. We tried this with version 1.32 of the official JavaScript client, an invented server that is started as a command, and no real model.
+
+To lose a reply on purpose, see [drill over MCP](../tutorials/lost-reply-mcp.md).
+
 ## Timing
 
 The wrapper passes real times, so Habaki can tell when a write started before its lookup finished. If you leave the times out, the recorder writes calls one after another, 100 ms each, and that kind of bug can't show up.

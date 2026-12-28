@@ -14,13 +14,14 @@ Habaki reads recordings of your agent's runs. Each recording has to show which t
 | Your setup | Guide |
 | --- | --- |
 | A test or eval suite in JavaScript or TypeScript | [TypeScript recorder](./typescript-recorder.md) |
+| An agent in JavaScript or TypeScript that gets its tools from an MCP server | [TypeScript recorder](./typescript-recorder.md#tools-from-an-mcp-server) |
 | Your own code in Python, JavaScript or another language with OpenTelemetry | [OpenTelemetry](./opentelemetry.md) |
 | PydanticAI | [PydanticAI](./pydantic-ai.md) |
-| Langfuse | [Langfuse](./langfuse.md) |
+| Langfuse | [Langfuse](./langfuse.md). One flag, no code to change |
 | LangSmith | [LangSmith](./langsmith.md) |
 | OpenInference | [OpenInference](./openinference.md) |
 | Arize Phoenix | [Runs from Arize Phoenix](./openinference.md#runs-from-arize-phoenix) |
-| LangGraph or LangChain | [LangGraph](./langgraph.md) |
+| LangGraph or LangChain | [LangGraph](./langgraph.md). Three packages, no code to change |
 | Vercel AI SDK | [Vercel AI SDK](./vercel-ai-sdk.md) |
 | Claude Code, Codex and other coding agents | [Coding agent sessions](./coding-agents.md). Reports only |
 
@@ -66,7 +67,7 @@ It ends with a verdict:
 
 | Verdict | What to do |
 | --- | --- |
-| `eligible` | Go on to `habaki protect --file good.json --out review` |
+| `eligible` | Go on to `habaki protect --file good.json` |
 | `needs_flags` | It fits once you do what the `Next` line says, such as naming the tag of the runs that must act |
 | `unsupported` | It says which check failed and what to change in the export |
 

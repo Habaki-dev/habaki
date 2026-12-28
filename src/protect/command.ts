@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -14,12 +14,14 @@ import { ScanPrivacySession } from "../analyze/redact.js";
 import { describeConfigProblem, emptyConfig, readHabakiConfig, resolveToolPolicy, withObservedPolicies, type HabakiConfig } from "../config.js";
 import { openHtmlFileInBrowser, renderCheckHtmlReport, writeCheckHtmlReport } from "../emit/check-html.js";
 import { TraceDepthError } from "../ingest/depth.js";
-import { isTooLarge, loadTracesFromFile, traceErrorPlace } from "../ingest/file.js";
+import { isTooLarge, loadTracesFromFile, OBSERVATION_IDS_ONLY, traceErrorPlace } from "../ingest/file.js";
 import { describeSuccess, isSafeStaticJsonPath, OutcomeRuleSchema, type BehavioralContractFile, type CheckCaseDetail } from "../ir/contract.js";
 import { detectExportFormat, diagnoseInvalidExport, diagnoseWorkflow, formatDiagnosis, type Diagnosis } from "./diagnose.js";
-import { saveReview } from "./output.js";
-import { checkCommand, MISSING_TRACE_HELP, PACKAGE_FOLDER, recordCandidate, unusedCandidate } from "../next-steps.js";
-import { describeFlagged, describeMatchLimits, eligible, inputNamesRecord, ReviewError, reviewWorkflow, splitAutoHoldout, uncoveredTools, type Choices } from "./review.js";
+import { describeSavedValues } from "../emit/case-values.js";
+import { RULE_EXISTS, saveReview } from "./output.js";
+import { checkCommand, MISSING_TRACE_HELP, PACKAGE_FOLDER, recordCandidate, REVIEW_FOLDER, unusedCandidate } from "../next-steps.js";
+import { describeFlagged, describeMatchLimits, eligible, inputNamesRecord, makeStrict, ReviewError, reviewWorkflow, splitAutoHoldout, uncoveredTools, type Choices } from "./review.js";
+import { isHardToUndo } from "../ingest/tool-names.js";
 import { labelCases, listHiddenNames } from "../analyze/case-names.js";
 import { plural } from "../messages.js";
 import { isPrivateTerminal, print } from "../terminal.js";
@@ -53,6 +55,15 @@ export function unusableValue(value: string, successPath?: string): string {
     `If a good reply always has this wording, use --success-path ${quote(successPath ?? "$.status")} --success-text ${plain ? quote(value) : "'WORDING'"} instead.`;
 }
 
+/** Which runs to look at. A run without a case tag has nothing to call it by that wouldn't change with the file. */
+function describeRuns(runs: NormalizedTrace[], terminal: boolean): string {
+  const names = labelCases(runs, true).labels.filter(label => !label.startsWith("Case #"));
+  if (!names.length) return "\nTag each run with its test case, such as case:late-order, and habaki can say which runs these are.";
+  if (!terminal) return "\nCase names are left out of piped output. To see which runs these are, run this in a terminal or add --show-names.";
+  const more = runs.length - Math.min(names.length, MAX_CHOICES);
+  return `\nLook at: ${names.slice(0, MAX_CHOICES).join(", ")}${more ? ` and ${more} more` : ""}`;
+}
+
 const TAG_FLAGS = ["--selector-tag", "--forbid-tag"];
 const CHOICE_FLAGS = ["--require-outcome", "--required-arg", "--success-path", "--success-equals", "--success-present", "--success-text", "--success-arg"];
 const MAX_CHOICES = 8;
@@ -65,11 +76,11 @@ export function describeChoices(error: ReviewError, args: string[], terminal: bo
   const choices = error.alternatives.filter(c => c.tool || c.arg || c.successPath || c.selectorTags || c.forbidTags);
   if (error.flagged) {
     return terminal ? `\n${describeFlagged(error.flagged).map(line => `  ${line}`).join("\n")}`
-      : "\nThe tool's name is left out of piped output. To see it with the flag to paste, run this in a terminal.";
+      : "\nThe tool's name is left out of piped output. To see it with the flag to paste, run this in a terminal or add --show-names.";
   }
-  const idle = terminal && error.skipped ? `\n${describeSkipped(error.skipped)}` : "";
+  const idle = terminal && error.skipped ? `\n${describeSkipped(error.skipped)}` : error.runs ? describeRuns(error.runs, terminal) : "";
   if (!choices.length) return idle;
-  if (!terminal) return "\nNames are left out of piped output. To see each choice with a command to paste, run this in a terminal.";
+  if (!terminal) return "\nNames are left out of piped output. Run this in a terminal, and habaki asks you. Or add --show-names to see each choice with a command to paste.";
   const kept: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const flag = args[i]!.split("=", 1)[0]!;
@@ -104,7 +115,7 @@ function errorCode(error: unknown): string {
 function parseOptions(args: string[]) {
   if (args.length === 0) {
     throw new ReviewError(
-      "Use habaki protect --demo for the synthetic walkthrough, or habaki protect --file train.json [--holdout holdout.json] --out ./review to review your own exports.",
+      "Use habaki protect --demo for the synthetic walkthrough, or habaki protect --file train.json [--holdout holdout.json] to review your own exports.",
     );
   }
   let values: {
@@ -112,7 +123,7 @@ function parseOptions(args: string[]) {
     config?: string; "no-config"?: boolean; offline?: boolean;
     diagnose?: boolean; format?: string;
     html?: string; open?: boolean;
-    approve?: boolean; "all-traces"?: boolean; "allow-new-tools"?: boolean;
+    approve?: boolean; "all-traces"?: boolean; "allow-new-tools"?: boolean; strict?: boolean;
     "selector-tag"?: string[];
     "forbid-tag"?: string[];
     "forbid-excluded"?: boolean;
@@ -123,6 +134,7 @@ function parseOptions(args: string[]) {
     "fixed-arg"?: string[];
     "accept-call"?: string[];
     "show-case-names"?: boolean;
+    "show-names"?: boolean;
   };
   try {
     ({ values } = parseCommandArgs("protect", {
@@ -133,11 +145,11 @@ function parseOptions(args: string[]) {
         diagnose: { type: "boolean" }, format: { type: "string" },
         html: { type: "string" }, open: { type: "boolean" },
         approve: { type: "boolean" }, "all-traces": { type: "boolean" },
-        "allow-new-tools": { type: "boolean" },
+        "allow-new-tools": { type: "boolean" }, strict: { type: "boolean" },
         "allow-older-lookup": { type: "boolean" },
         "accept-call": { type: "string", multiple: true },
         "fixed-arg": { type: "string", multiple: true },
-        "show-case-names": { type: "boolean" },
+        "show-case-names": { type: "boolean" }, "show-names": { type: "boolean" },
         "selector-tag": { type: "string", multiple: true },
         "forbid-tag": { type: "string", multiple: true },
         "forbid-excluded": { type: "boolean" },
@@ -151,7 +163,8 @@ function parseOptions(args: string[]) {
   } catch (error) {
     throw new ReviewError(error instanceof Error ? error.message : "Could not parse flags for protect.");
   }
-  const { file, holdout, out, config, approve, diagnose = false, format = "text", html, open: openHtml = false } = values;
+  const { file, holdout, config, approve, diagnose = false, format = "text", html, open: openHtml = false } = values;
+  const out = values.out ?? (diagnose ? undefined : `./${REVIEW_FOLDER}`);
   if (values.format !== undefined && !diagnose) {
     throw new ReviewError("--format is only available with habaki protect --diagnose.");
   }
@@ -170,12 +183,11 @@ function parseOptions(args: string[]) {
   }
   const missing = [
     !file && "--file",
-    !diagnose && !out && "--out",
   ].filter(Boolean) as string[];
   if (missing.length > 0) {
     throw new ReviewError(
       diagnose ? "Missing required flag: --file. Run habaki protect --diagnose --file train.json, with --holdout holdout.json if you have one."
-        : `Missing required flag${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}. Run habaki protect --file traces.json [--holdout holdout.json] --out ./review, or try habaki protect --demo.`,
+        : "Missing required flag: --file. Run habaki protect --file traces.json [--holdout holdout.json], or try habaki protect --demo.",
     );
   }
   if (config === "" || (config && values["no-config"])) {
@@ -189,6 +201,7 @@ function parseOptions(args: string[]) {
   if (forbidExcluded && !selectorTags?.length) {
     throw new ReviewError("--forbid-excluded requires --selector-tag so habaki knows which cases are excluded.");
   }
+  if (values.strict && values["allow-new-tools"]) throw new ReviewError("Choose --strict or --allow-new-tools. The first fails on every new tool, and the second on none.");
   const privacy = new ScanPrivacySession();
   if (selectorTags?.some(t => !t || privacy.sanitizeLabel(t, "scope") !== t)) {
     throw new ReviewError("Use static, non-sensitive --selector-tag labels.");
@@ -282,6 +295,7 @@ function parseOptions(args: string[]) {
       tool, arg, successPath, successEquals, successPresent: successPresent || undefined, successText, successArg,
       refusedPath, refusedEquals: refusedPath === undefined ? undefined : refusedEquals ?? true,
       allowNewTools: values["allow-new-tools"] ?? false,
+      strict: values.strict || undefined,
       allowOlderLookup: values["allow-older-lookup"] || undefined,
       acceptCalls, fixedArgs,
       showCaseNames: values["show-case-names"] || undefined,
@@ -299,7 +313,7 @@ function classifyLoadError(error: unknown, flag: string): ReviewError {
     return new ReviewError(`Permission denied reading ${flag}. Check local file permissions and try again.`);
   }
   if (code === "EISDIR") {
-    return new ReviewError(`${flag} must be a single local JSON or JSONL file, not a directory. Combine the export into one file and rerun.`);
+    return new ReviewError(`${flag} must be a single local JSON or JSONL file, not a directory. Combine the export into one file, for example with jq -s . FOLDER/*.json > good.json, and rerun.`);
   }
   if (isTooLarge(error)) {
     return new ReviewError(`${flag} is too large. habaki can read files up to about 512 MB. Export fewer runs and try again.`);
@@ -337,6 +351,11 @@ function classifyLoadError(error: unknown, flag: string): ReviewError {
   if (message.startsWith("Invalid observation. Its traceId conflicts")) {
     return new ReviewError(
       `Conflicting observation traceId in ${flag}. Make each observation's traceId match its parent trace or omit it, and check every record.`,
+    );
+  }
+  if (message.startsWith(OBSERVATION_IDS_ONLY)) {
+    return new ReviewError(
+      `The traces in ${flag} have only the IDs of their observations, so the tool calls are missing. This is Langfuse's list of traces. Export the observations instead: /api/public/v2/observations with fields=core,basic,io. docs/traces/langfuse.md has the command.`,
     );
   }
   if (message.startsWith("Invalid trace bundle")) {
@@ -378,7 +397,7 @@ async function loadCases(file: string, flag: string, config: HabakiConfig) {
   try {
     const info = await stat(file);
     if (!info.isFile()) {
-      throw new ReviewError(`${flag} must be a single local JSON or JSONL file, not a directory. Combine the export into one file and rerun.`);
+      throw new ReviewError(`${flag} must be a single local JSON or JSONL file, not a directory. Combine the export into one file, for example with jq -s . FOLDER/*.json > good.json, and rerun.`);
     }
     const { traces } = await loadTracesFromFile(file, config, { strictEvaluation: true });
     const policy = withObservedPolicies(config, traces.flatMap(trace => trace.steps));
@@ -415,7 +434,8 @@ async function diagnose(
   }
 }
 
-async function confirmReview(): Promise<boolean> {
+/** `offersStrict` adds a third answer, for a rule about something that is hard to undo. */
+async function confirmReview(offersStrict: boolean): Promise<boolean | "strict"> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   let closed = false;
@@ -432,11 +452,12 @@ async function confirmReview(): Promise<boolean> {
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
       const q = attempt === 0
-        ? "Save this test? [y/approve = save, Enter/n = cancel] > "
-        : "Type y (or approve) to save, or Enter/n to cancel > ";
+        ? `Save this test? [y/approve = save, ${offersStrict ? "s = save it as --strict, " : ""}Enter/n = cancel] > `
+        : `Type y (or approve) to save, ${offersStrict ? "s to save it as --strict, " : ""}or Enter/n to cancel > `;
       const raw = await ask(q);
       if (raw === null) return false;
       const ans = raw.trim().toLowerCase();
+      if (offersStrict && (ans === "s" || ans === "strict" || ans === "--strict")) return "strict";
       if (ans === "y" || ans === "yes" || ans === "approve") return true;
       if (ans === "" || ans === "n" || ans === "no" || ans === "q" || ans === "cancel") return false;
     }
@@ -530,6 +551,7 @@ export async function handleProtect(args: string[]): Promise<number> {
     }
     const loadedFile = await loadCases(options.file, "--file", config);
     const isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY && !options.approve);
+    if ((isInteractive || options.approve) && existsSync(options.out!)) throw new ReviewError(RULE_EXISTS);
     let train = loadedFile;
     let held;
     if (options.holdout !== undefined) {
@@ -540,7 +562,7 @@ export async function handleProtect(args: string[]): Promise<number> {
       held = split.held;
       print(`Split · auto-holdout from --file · ${train.length} training + ${held.length} holdout cases (pass --holdout to supply a separate file)`);
     }
-    let contract;
+    let contract: ReturnType<typeof reviewWorkflow>;
     let selectorTags = options.choices.selectorTags;
     if (isInteractive) {
       const guided = await runGuidedReview({
@@ -617,30 +639,46 @@ export async function handleProtect(args: string[]): Promise<number> {
           "",
         ].join("\n"));
       }
-      if (!await confirmReview()) {
+      const { hardInvariants } = contract.contracts[0]!;
+      const { outcome } = hardInvariants;
+      const strict = structuredClone(contract);
+      makeStrict(strict);
+      const action = outcome?.canonicalToolKey;
+      const server = traces.flatMap(({ steps }) => steps).find(step => step.canonicalToolKey === action)?.mcpServer;
+      const offersStrict = !!hardInvariants.warnOnSeparateWork && !!action && isHardToUndo(action, server) &&
+        checkTracesAgainstContract(traces, strict, { config }).passed;
+      const answer = await confirmReview(offersStrict);
+      if (!answer) {
         print("Preview only. Nothing saved. Rerun with edits or --approve to accept this scope and rule.");
         return 0;
       }
+      if (answer === "strict") contract = strict;
     }
 
     // The frozen contract comes from training only. Compare CI against the entire approved suite.
     const baseline = analyzeTraces(traces, { source: "file", config });
-    attachEfficiency(baseline, traces, contract, config);
+    attachEfficiency(baseline, traces, contract, config, {});
     await saveReview(options.out!, contract, baseline, !!options.config);
     // Only a terminal gets the real paths. Piped output often ends up in a shared log.
-    const displayOut = isInteractive ? options.out!.replace(/[\\/]+$/, "") || "." : "review";
+    const folder = path.normalize(options.out!).replace(/[\\/]+$/, "") || ".";
+    const named = isInteractive || folder === REVIEW_FOLDER;
+    const displayOut = named ? folder : "review";
     const candidate = unusedCandidate();
+    // The recorder writes the file itself. `capture` would wait for traces that never come.
+    const fromRecorder = detectExportFormat(await readFile(options.file!, "utf8").catch(() => "")) === "recorder";
     const check = checkCommand({
       file: candidate,
-      review: formatShellArg(displayOut),
-      policy: !options.config ? "--no-config" : isInteractive ? `--config ${formatShellArg(options.config)}` : "--config <policy>",
+      // The short command would check ./review, so it is only for a rule that is there.
+      review: named ? formatShellArg(displayOut) : "review",
+      policy: !options.config ? (folder === REVIEW_FOLDER ? undefined : "--no-config") : isInteractive ? `--config ${formatShellArg(options.config)}` : "--config <policy>",
     });
     print(`
-Saved ${isInteractive ? `to ${displayOut}` : "in your --out directory"}: contract.json (the rule), baseline.json (${traces.length} cases) and ci.sh.${isInteractive ? "" : "\nIn these commands, replace review/ with your --out directory."}
+Saved ${named ? `to ${displayOut}` : "in your --out directory"}: contract.json (the rule), baseline.json (${traces.length} cases) and ci.sh.${named ? "" : "\nIn these commands, replace review/ with your --out directory."}
+${describeSavedValues(baseline.summary.efficiency?.caseValues)}
 
 Next
   1. Make a change, record the same ${traces.length} cases again, and check them
-     ${recordCandidate(candidate)}
+     ${fromRecorder ? `Run your evals as before, and save the runs as ${candidate}` : recordCandidate(candidate)}
      ${check}
   2. Commit the review folder. Don't commit the trace files
   3. For CI, run ci.sh on every pull request. How to set it up:
@@ -651,7 +689,7 @@ Next
     if (error instanceof ReviewError) {
       // Every other code means the runs don't fit yet. "unclassified" is a problem with a flag or a file.
       if (error.code === "unclassified" || args.includes("--diagnose")) throw error;
-      const choices = describeChoices(error, args, isPrivateTerminal(process.stderr));
+      const choices = describeChoices(error, args.filter(arg => arg !== "--show-names"), args.includes("--show-names") || isPrivateTerminal(process.stderr));
       // The fit check would only repeat this message, which already has the next step.
       if (error.code === "skipped_action") throw new ReviewError(error.message + choices, error.code, error.alternatives, error.reasons, error.skipped);
       throw new ReviewError(

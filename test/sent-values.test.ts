@@ -49,7 +49,7 @@ async function save(name: string, cases: Case[], first = 1): Promise<string> {
 async function learn(cases: Case[], ...flags: string[]) {
   rmSync(at("rule"), { recursive: true, force: true });
   const { code, out } = await run("protect", "--file", await save("good.json", cases), "--out", at("rule"), "--approve", "--require-outcome", "update_ticket", ...flags);
-  return { code, out, notChecked: out.slice(out.indexOf("Not checked by this contract")) };
+  return { code, out, notChecked: out.slice(out.indexOf("Not checked by this contract")).split("\n\nSaved ")[0]! };
 }
 const text = () => readFileSync(join(at("rule"), "contract.json"), "utf8");
 const outcome = () => JSON.parse(text()).contracts[0].hardInvariants.outcome as { shownArguments?: Fields[]; fixedArguments?: Fields[]; acceptDespite?: string[] };

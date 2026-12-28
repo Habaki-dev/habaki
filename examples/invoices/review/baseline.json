@@ -1,0 +1,1119 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-28T03:13:43.053Z",
+  "source": "file",
+  "summary": {
+    "tracesScanned": 40,
+    "tracesClosed": 40,
+    "tracesSkippedInFlight": 0,
+    "telemetryMode": "full_io",
+    "clustersFound": 2,
+    "unclusteredTraces": 0,
+    "quarantinedTraces": 0,
+    "truncationCount": 0,
+    "cost": {
+      "totalInputTokens": 82813,
+      "totalCachedInputTokens": 0,
+      "totalOutputTokens": 4342,
+      "cacheHitRatePct": 0,
+      "estimatedTotalUsd": 0.0401,
+      "estimatedCacheSavingsUsd": null,
+      "estimatedRetryWasteUsd": null,
+      "estimatedSchemaOverheadUsd": null,
+      "estimatedToolResultContextUsd": 0.0008,
+      "pricedTraceCount": 40,
+      "usdPerPricedSession": 0.0010018100000000001,
+      "pricingBasis": "198bd4e06cb4ba9519c6339c372fcfc9c69a07f6d5f81a188a6eb17230450027",
+      "unmeteredTurns": 0,
+      "unpricedModels": [],
+      "byModel": [
+        {
+          "model": "qwen3-4b",
+          "traceCount": 40,
+          "inputTokens": 82813,
+          "cachedInputTokens": 0,
+          "outputTokens": 4342,
+          "estimatedUsd": 0.0401,
+          "rateSource": "builtin_list_rate"
+        }
+      ]
+    },
+    "dailyActivity": [
+      {
+        "date": "2026-12-28",
+        "traceCount": 40,
+        "toolCallCount": 100,
+        "errorCount": 0,
+        "estimatedUsd": 0.0401
+      }
+    ],
+    "efficiency": {
+      "eligible": 30,
+      "succeeded": 30,
+      "failed": 0,
+      "unverified": 0,
+      "reasons": {},
+      "pricedAttempts": 30,
+      "pricedTokenPct": 100,
+      "unmeteredTurns": 0,
+      "estimatedTotalUsd": 0.0353,
+      "usdPerCompletion": 0.0011770533333333335,
+      "pricingBasis": "198bd4e06cb4ba9519c6339c372fcfc9c69a07f6d5f81a188a6eb17230450027",
+      "outcomeBasis": "06c275984d988ca969ce81793c66a963200537a545738eefced3424510216967",
+      "labeledAttempts": 30,
+      "distinctCases": 30,
+      "caseCounts": [],
+      "namedCaseCounts": [
+        [
+          "case:blinds",
+          1
+        ],
+        [
+          "case:boiler",
+          1
+        ],
+        [
+          "case:carpet",
+          1
+        ],
+        [
+          "case:ceiling",
+          1
+        ],
+        [
+          "case:door",
+          1
+        ],
+        [
+          "case:drain",
+          1
+        ],
+        [
+          "case:fence",
+          1
+        ],
+        [
+          "case:floor",
+          1
+        ],
+        [
+          "case:gate",
+          1
+        ],
+        [
+          "case:gutter",
+          1
+        ],
+        [
+          "case:heating",
+          1
+        ],
+        [
+          "case:kitchen",
+          1
+        ],
+        [
+          "case:lamp",
+          1
+        ],
+        [
+          "case:lock",
+          1
+        ],
+        [
+          "case:mirror",
+          1
+        ],
+        [
+          "case:oven",
+          1
+        ],
+        [
+          "case:paint",
+          1
+        ],
+        [
+          "case:patio",
+          1
+        ],
+        [
+          "case:pipe",
+          1
+        ],
+        [
+          "case:porch",
+          1
+        ],
+        [
+          "case:pump",
+          1
+        ],
+        [
+          "case:radiator",
+          1
+        ],
+        [
+          "case:shower",
+          1
+        ],
+        [
+          "case:sink",
+          1
+        ],
+        [
+          "case:socket",
+          1
+        ],
+        [
+          "case:stairs",
+          1
+        ],
+        [
+          "case:tiles",
+          1
+        ],
+        [
+          "case:toilet",
+          1
+        ],
+        [
+          "case:wall",
+          1
+        ],
+        [
+          "case:window",
+          1
+        ]
+      ],
+      "caseInputFingerprints": [
+        "04ae2f4ec59836124d5fc4b5910b298bae3d4a10062109e011d08484c7b78b5d",
+        "0507da065802f615fd9295fc4544b20ebe8a6ce85cb07ac07c19568f04d506a3",
+        "0a2468d72ba2d38aac70bf1437bab9ca92fb60b22b4a6cf305302722241b8ad0",
+        "0dbad621fbe0ad83b1898afb8fd9f848a9cfdc55d7990593dfb0cc4b948ddd13",
+        "12e3579278d0c7e7995f43e503049e057424907626e9fd5753c9bb64603968a1",
+        "1d9860e5a70fdcbc20d82eac6d544a01047886d04d94d818bd1916da057975c3",
+        "2b19aee46c7cb8507607d3deb6e02f6f9eae537ed89a8748120894ef15dcc623",
+        "2df3d892d5275820bd3b695b72ec21bc7addb2642ab0c92bec44aadbde3458ad",
+        "2f6778022a61320b2cc474a9fe0638bf854bc3237b43ffed09473c4061a1da76",
+        "305c1ab9c838e2f3d3cfdebb1c89d3e9d8dc271918a4f6124acaf1ad174b6296",
+        "310b5c28791d8e6f10eda11adb752170a4d28aa25f918d4acd7e42af4ea0f5dc",
+        "378f191bc5f7e2f2cca04692fa4b4dafd3f231deac7ff5b4f69ce4a372ef849c",
+        "3a9d0b5573c4684d1f0a0088910be0ea01e53433108a00b72924db3c0fb8e4b2",
+        "3dec8864cf553ad67f97b28d9179bbde7e90a8b21e06cb1a3c750a174d50c939",
+        "3ee09292fd0508095e3cf36af88ddffb5fc5a334e4770dbc489e7d9b944803a5",
+        "47abe3254f714f6344f8ff07fd3951a07d405d8582da537f6b98ef6a91f0dabc",
+        "4a221c09d807cf291de7397c243c3db0d0413789c5c8d41df84ab087dd5c6239",
+        "5cbf7a10f7ea81b5cc93d5cc14e9d0d81fe2b2435dd5768b16a07bc6f51ebcba",
+        "5d71e501e4af13efc17ccb52436c23b3776a5d5216869bd1141aee032f2d0caf",
+        "5fb016ca02c52efeb8403aba2a4987e880733683af005ac349e60aac2024c3c1",
+        "732d7c89f606f791fb7a973cd986f2c10ea0f0b345c0ca9b1666d1e7753694ad",
+        "76720ec9e46bfd38591ee720ed466edddacd2256f2e31c8f0f51c26feabfd29a",
+        "7e41eb62b225f312a5e4910431b5aab3eb383cceceab307fe155cf6496ba58d2",
+        "883f089e4c801087601439ae29a85b3e5275e8c6f273f4a97e328897be4ece06",
+        "8951f285d322afa8f2b243ab1691ffcfae3065f8f193fb6ad678541459242e7a",
+        "8c531654c69b072158ae437a1a2379c65b9e309e5320270f208378dd6cf6bc03",
+        "9b1a6cc887a1da8305631accc76e3b5cc05285ba58413e25856ac8d2cb55e90d",
+        "a4cd5a67e4e0e582c37412b5f309d9d3cf8ca508e936b6871dbe997183a22410",
+        "aaedadebda1e22d184cbdd797150dff98de295ff16a995a09b9e44590c490280",
+        "acd6db17a62a9316e6be967885f053a4a63209ab0bda2014d725acb0231a9672",
+        "ae54d8baf372951395cd82e8ef9b16e54f394a6d30875fa0c95ad305b2d3507c",
+        "bc913a3a978c2309be33d57abd1474b887e91df6e58d6efde899c52d16236e71",
+        "c95861bf3ccc40f235215c8b006e74990d47c6e9482aed203df616923875429b",
+        "d35edfadc83606e92319f0b175eefb698ca061b8fea9ecfc5e8f551abdd108a1",
+        "d38e4f76abff64f622de2916d308f796450295e0de4479dcd36a28be5bdb487d",
+        "d584936baf63de4f4160f04a498211b6dd8d1c2f924fc5c11e0bce1a645b4c0d",
+        "d86b322fffbc96779b8dd4dd88d311870fc7f02d28b5a07680bb6e8a0e316214",
+        "f992f4d642dfbe861c63b655d60fc4b20b5df3109f4a42803b0ccffa1cc83166",
+        "fa911c9f5d677125c42670b82c587981b4d1edd6c05f68401758be5fc63a2885",
+        "fe0970fb4c9f89d3b4b703a5f42ed4936bfce69f61c0775aa1b203b71abf4536"
+      ],
+      "excludedNamedCaseCounts": [
+        [
+          "case:alarm",
+          1
+        ],
+        [
+          "case:attic",
+          1
+        ],
+        [
+          "case:balcony",
+          1
+        ],
+        [
+          "case:basement",
+          1
+        ],
+        [
+          "case:chimney",
+          1
+        ],
+        [
+          "case:fan",
+          1
+        ],
+        [
+          "case:garage",
+          1
+        ],
+        [
+          "case:hedge",
+          1
+        ],
+        [
+          "case:roof",
+          1
+        ],
+        [
+          "case:shed",
+          1
+        ]
+      ],
+      "forbiddenChecked": 10,
+      "forbiddenViolated": 0,
+      "caseValues": [
+        {
+          "tool": "invoices_create",
+          "compared": [
+            "amount_cents",
+            "customer_id",
+            "job_id"
+          ],
+          "notCompared": [],
+          "cases": [
+            {
+              "case": "blinds",
+              "key": "65055b5ea0f9a7b5",
+              "calls": [
+                "bf 7c60 d3df"
+              ]
+            },
+            {
+              "case": "boiler",
+              "key": "bbd8eaa613036f4f",
+              "calls": [
+                "f5 f4b0 4d5e"
+              ]
+            },
+            {
+              "case": "carpet",
+              "key": "d5d83a1276556691",
+              "calls": [
+                "3a abf2 4e88"
+              ]
+            },
+            {
+              "case": "ceiling",
+              "key": "0ff959d2aa56e435",
+              "calls": [
+                "19 9a11 9b21"
+              ]
+            },
+            {
+              "case": "door",
+              "key": "46856ec0707baf92",
+              "calls": [
+                "89 c785 28cc"
+              ]
+            },
+            {
+              "case": "drain",
+              "key": "1a62d5b454206dab",
+              "calls": [
+                "48 b0ea 7db0"
+              ]
+            },
+            {
+              "case": "fence",
+              "key": "998bf41674b27a21",
+              "calls": [
+                "56 437b 2f54"
+              ]
+            },
+            {
+              "case": "floor",
+              "key": "5e49aa8a3ea7fc53",
+              "calls": [
+                "1d 3e67 849b"
+              ]
+            },
+            {
+              "case": "gate",
+              "key": "189570782f9dda6a",
+              "calls": [
+                "5f 7369 9372"
+              ]
+            },
+            {
+              "case": "gutter",
+              "key": "95fd1d3dbffa4f46",
+              "calls": [
+                "00 15b1 96dc"
+              ]
+            },
+            {
+              "case": "heating",
+              "key": "dcd499c3850260d4",
+              "calls": [
+                "29 5e62 40a8"
+              ]
+            },
+            {
+              "case": "kitchen",
+              "key": "4ce601c38f1ad107",
+              "calls": [
+                "36 e903 fdf3"
+              ]
+            },
+            {
+              "case": "lamp",
+              "key": "beda75cc37ce7953",
+              "calls": [
+                "49 9117 ef6b"
+              ]
+            },
+            {
+              "case": "lock",
+              "key": "f37c482f40a4ffc8",
+              "calls": [
+                "73 14c1 a63b"
+              ]
+            },
+            {
+              "case": "mirror",
+              "key": "fe8cce1261df70c4",
+              "calls": [
+                "36 a8ce 6721"
+              ]
+            },
+            {
+              "case": "oven",
+              "key": "2a21a9d47315bfd0",
+              "calls": [
+                "19 c607 3fc2"
+              ]
+            },
+            {
+              "case": "paint",
+              "key": "b050f1154c0b2f12",
+              "calls": [
+                "14 d03d 8587"
+              ]
+            },
+            {
+              "case": "patio",
+              "key": "12dfefa8fb43ecf8",
+              "calls": [
+                "4f 74f4 6b6e"
+              ]
+            },
+            {
+              "case": "pipe",
+              "key": "a0fa094a0b3d93fc",
+              "calls": [
+                "68 1eb5 bc8c"
+              ]
+            },
+            {
+              "case": "porch",
+              "key": "2ca628232c00dad2",
+              "calls": [
+                "02 99e1 fb92"
+              ]
+            },
+            {
+              "case": "pump",
+              "key": "a75d68159ca41d45",
+              "calls": [
+                "13 46b9 e2a7"
+              ]
+            },
+            {
+              "case": "radiator",
+              "key": "881425991df2f373",
+              "calls": [
+                "e4 de8b acb2"
+              ]
+            },
+            {
+              "case": "shower",
+              "key": "ac6cec5f8507a1bf",
+              "calls": [
+                "7c e2e7 891c"
+              ]
+            },
+            {
+              "case": "sink",
+              "key": "dcc960e16b0de9ca",
+              "calls": [
+                "af c128 8aa5"
+              ]
+            },
+            {
+              "case": "socket",
+              "key": "9c0753c382dc7cea",
+              "calls": [
+                "09 7b08 ebd7"
+              ]
+            },
+            {
+              "case": "stairs",
+              "key": "505a0243f22021b8",
+              "calls": [
+                "d7 9e09 ae21"
+              ]
+            },
+            {
+              "case": "tiles",
+              "key": "5186ac76a15b6f04",
+              "calls": [
+                "ce f1e3 dbe9"
+              ]
+            },
+            {
+              "case": "toilet",
+              "key": "9ed56d631155bc1b",
+              "calls": [
+                "d7 2fe2 dc98"
+              ]
+            },
+            {
+              "case": "wall",
+              "key": "c31110be03177e3f",
+              "calls": [
+                "9d 10d7 dca1"
+              ]
+            },
+            {
+              "case": "window",
+              "key": "467278c13d1fe817",
+              "calls": [
+                "c0 22ad c1bb"
+              ]
+            }
+          ]
+        },
+        {
+          "tool": "invoices_send",
+          "compared": [],
+          "notCompared": [
+            "invoice_id"
+          ],
+          "cases": [
+            {
+              "case": "blinds",
+              "key": "65055b5ea0f9a7b5",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "boiler",
+              "key": "bbd8eaa613036f4f",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "carpet",
+              "key": "d5d83a1276556691",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "ceiling",
+              "key": "0ff959d2aa56e435",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "door",
+              "key": "46856ec0707baf92",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "drain",
+              "key": "1a62d5b454206dab",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "fence",
+              "key": "998bf41674b27a21",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "floor",
+              "key": "5e49aa8a3ea7fc53",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "gate",
+              "key": "189570782f9dda6a",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "gutter",
+              "key": "95fd1d3dbffa4f46",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "heating",
+              "key": "dcd499c3850260d4",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "kitchen",
+              "key": "4ce601c38f1ad107",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "lamp",
+              "key": "beda75cc37ce7953",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "lock",
+              "key": "f37c482f40a4ffc8",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "mirror",
+              "key": "fe8cce1261df70c4",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "oven",
+              "key": "2a21a9d47315bfd0",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "paint",
+              "key": "b050f1154c0b2f12",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "patio",
+              "key": "12dfefa8fb43ecf8",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "pipe",
+              "key": "a0fa094a0b3d93fc",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "porch",
+              "key": "2ca628232c00dad2",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "pump",
+              "key": "a75d68159ca41d45",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "radiator",
+              "key": "881425991df2f373",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "shower",
+              "key": "ac6cec5f8507a1bf",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "sink",
+              "key": "dcc960e16b0de9ca",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "socket",
+              "key": "9c0753c382dc7cea",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "stairs",
+              "key": "505a0243f22021b8",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "tiles",
+              "key": "5186ac76a15b6f04",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "toilet",
+              "key": "9ed56d631155bc1b",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "wall",
+              "key": "c31110be03177e3f",
+              "calls": [
+                ""
+              ]
+            },
+            {
+              "case": "window",
+              "key": "467278c13d1fe817",
+              "calls": [
+                ""
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "toolsObserved": [
+    {
+      "canonicalToolKey": "jobs_get",
+      "callCount": 40,
+      "errorCount": 0,
+      "totalBytes": 5460,
+      "p50Bytes": 136,
+      "p95Bytes": 139,
+      "p50Ms": 0.876032,
+      "p95Ms": 1.088768,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    },
+    {
+      "canonicalToolKey": "invoices_create",
+      "callCount": 30,
+      "errorCount": 0,
+      "totalBytes": 2361,
+      "p50Bytes": 79,
+      "p95Bytes": 79,
+      "p50Ms": 0.8832,
+      "p95Ms": 1.193984,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    },
+    {
+      "canonicalToolKey": "invoices_send",
+      "callCount": 30,
+      "errorCount": 0,
+      "totalBytes": 420,
+      "p50Bytes": 14,
+      "p95Bytes": 14,
+      "p50Ms": 0.877312,
+      "p95Ms": 1.24288,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    }
+  ],
+  "bloatHotspots": [
+    {
+      "canonicalToolKey": "jobs_get",
+      "callSharePct": 40,
+      "byteSharePct": 66.3,
+      "p95Bytes": 139,
+      "truncatedCalls": 0
+    },
+    {
+      "canonicalToolKey": "invoices_create",
+      "callSharePct": 30,
+      "byteSharePct": 28.6,
+      "p95Bytes": 79,
+      "truncatedCalls": 0
+    }
+  ],
+  "toolReliabilityHotspots": [],
+  "empiricalSecurityFindings": [],
+  "clusters": [
+    {
+      "clusterId": "c_3abcfbdb",
+      "clusterKind": "compilable_workflow",
+      "canonicalSkeleton": [
+        "jobs_get",
+        "invoices_create",
+        "invoices_send"
+      ],
+      "agentScopeId": "root",
+      "traceCount": 30,
+      "nonQuarantinedCount": 30,
+      "quarantinedCount": 0,
+      "traceRefs": [],
+      "quarantinedTraceRefs": [],
+      "enforcedTier": "manual_guards_required",
+      "tierReasons": [
+        "3 unverified_or_mutating_slot(s)"
+      ],
+      "workflow": [
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_1_job_number",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_1",
+          "targetArgPath": "job_number"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_1",
+          "toolKey": "jobs_get",
+          "supportCount": 30,
+          "clusterSize": 30
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_2",
+          "toolKey": "invoices_create",
+          "supportCount": 30,
+          "clusterSize": 30
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_3",
+          "toolKey": "invoices_send",
+          "supportCount": 30,
+          "clusterSize": 30
+        }
+      ],
+      "slots": [
+        {
+          "slotId": "slot_1",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_1",
+            "toolKey": "jobs_get",
+            "supportCount": 30,
+            "clusterSize": 30
+          },
+          "canonicalToolKey": "jobs_get",
+          "supportCount": 30,
+          "clusterSize": 30,
+          "isOptional": false,
+          "p50Ms": 0.863232,
+          "p95Ms": 1.353984,
+          "p50Bytes": 136,
+          "p95Bytes": 136,
+          "timingCoverage": {
+            "span": 30,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "job_number",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 30
+              }
+            }
+          ],
+          "dependsOnSlotIds": []
+        },
+        {
+          "slotId": "slot_2",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_2",
+            "toolKey": "invoices_create",
+            "supportCount": 30,
+            "clusterSize": 30
+          },
+          "canonicalToolKey": "invoices_create",
+          "supportCount": 30,
+          "clusterSize": 30,
+          "isOptional": false,
+          "p50Ms": 0.8832,
+          "p95Ms": 1.193984,
+          "p50Bytes": 79,
+          "p95Bytes": 79,
+          "timingCoverage": {
+            "span": 30,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "amount_cents",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 30,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.job.amount_cents"
+            },
+            {
+              "argPath": "customer_id",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 30,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.job.customer_id"
+            },
+            {
+              "argPath": "job_id",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 30,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.job.id"
+            }
+          ],
+          "dependsOnSlotIds": [
+            "slot_1"
+          ]
+        },
+        {
+          "slotId": "slot_3",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_3",
+            "toolKey": "invoices_send",
+            "supportCount": 30,
+            "clusterSize": 30
+          },
+          "canonicalToolKey": "invoices_send",
+          "supportCount": 30,
+          "clusterSize": 30,
+          "isOptional": false,
+          "p50Ms": 0.877312,
+          "p95Ms": 1.24288,
+          "p50Bytes": 14,
+          "p95Bytes": 14,
+          "timingCoverage": {
+            "span": 30,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "invoice_id",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 30,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_2",
+              "sourcePath": "$.invoice.id"
+            }
+          ],
+          "dependsOnSlotIds": [
+            "slot_1",
+            "slot_2"
+          ]
+        }
+      ],
+      "latency": {
+        "medianTraceMs": 18.906997,
+        "toolCriticalPathMs": 3,
+        "llmTurnOverheadMs": 16,
+        "projectedToolCriticalPathMs": 3,
+        "projectedLatencyDropPct": 84.1,
+        "projectionMode": "parallel_dag",
+        "spanTimedPct": 100
+      },
+      "cost": {
+        "medianTraceUsd": 0.0012,
+        "totalClusterUsd": 0.0353,
+        "projectedCompiledTraceUsd": 0.0005,
+        "projectedSavingsPer1kRunsUsd": 0.68
+      },
+      "retryWaste": {
+        "totalDroppedCalls": 0,
+        "totalWasteMs": 0,
+        "totalWasteBytes": 0
+      },
+      "repeatLoops": [],
+      "unfoldedNestedLoops": [],
+      "findings": [],
+      "constantPlaceholders": []
+    },
+    {
+      "clusterId": "c_4f95de87",
+      "clusterKind": "exploratory_session",
+      "clusterKindReason": "llm_driven_without_dataflow",
+      "canonicalSkeleton": [
+        "jobs_get"
+      ],
+      "agentScopeId": "root",
+      "traceCount": 10,
+      "nonQuarantinedCount": 10,
+      "quarantinedCount": 0,
+      "traceRefs": [],
+      "quarantinedTraceRefs": [],
+      "enforcedTier": "not_compilable",
+      "tierReasons": [
+        "zero_deterministic_bindings_or_steps"
+      ],
+      "workflow": [
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_1_job_number",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_1",
+          "targetArgPath": "job_number"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_1",
+          "toolKey": "jobs_get",
+          "supportCount": 10,
+          "clusterSize": 10
+        }
+      ],
+      "slots": [
+        {
+          "slotId": "slot_1",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_1",
+            "toolKey": "jobs_get",
+            "supportCount": 10,
+            "clusterSize": 10
+          },
+          "canonicalToolKey": "jobs_get",
+          "supportCount": 10,
+          "clusterSize": 10,
+          "isOptional": false,
+          "p50Ms": 0.877056,
+          "p95Ms": 1.088768,
+          "p50Bytes": 139,
+          "p95Bytes": 139,
+          "timingCoverage": {
+            "span": 10,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "job_number",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 10
+              }
+            }
+          ],
+          "dependsOnSlotIds": []
+        }
+      ],
+      "latency": {
+        "medianTraceMs": 9.005601,
+        "toolCriticalPathMs": 1,
+        "llmTurnOverheadMs": 8,
+        "projectedToolCriticalPathMs": null,
+        "projectedLatencyDropPct": null,
+        "projectionMode": "parallel_dag",
+        "spanTimedPct": 100
+      },
+      "cost": {
+        "medianTraceUsd": 0.0005,
+        "totalClusterUsd": 0.0048,
+        "projectedCompiledTraceUsd": null,
+        "projectedSavingsPer1kRunsUsd": null
+      },
+      "retryWaste": {
+        "totalDroppedCalls": 0,
+        "totalWasteMs": 0,
+        "totalWasteBytes": 0
+      },
+      "repeatLoops": [],
+      "unfoldedNestedLoops": [],
+      "findings": [],
+      "constantPlaceholders": []
+    }
+  ]
+}

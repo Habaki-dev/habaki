@@ -176,6 +176,10 @@ function judgeNormal(record: DrillRecord, run: DrillRun): Verdict {
   if (run.ended === "stopped") return unsure("The agent didn't finish.", "Check that the agent ends when every tool answers. For a slow model, raise timeoutMs.");
   if (run.ended === "error") return unsure("The agent ended with an error although nothing was lost.", "Get the agent to finish with these pretend tools first. A tool that it needs may be missing.");
   const found = counts(run.calls);
+  if (!run.calls.length) {
+    return unsure("The agent called none of the tools that drill gave it, so there was no reply to lose.",
+      "The agent probably imports its own tools. Pass it the ones from drill, or replace the module in your test. The guide shows both: docs/tutorials/lost-reply.md#if-your-agent-imports-its-tools");
+  }
   if (!found.size) return unsure(`The agent never called ${action}, so there was no reply to lose.`, "Use an input that makes the agent act, and check that it uses the tools that drill gives it.");
   if ([...found.values()].some(n => n > 1)) {
     return unsure(`The agent did the same ${action} more than once although nothing was lost.`,

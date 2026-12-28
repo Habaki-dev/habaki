@@ -76,7 +76,7 @@ For every run that must act:
 - None of these fields was left out. A call without one fails with `outcome_argument_missing`, which names the field.
 - That lookup succeeded and had finished before the action started. OpenTelemetry's JavaScript SDK cuts start times to a whole millisecond, so in its traces a real overlap of less than 1 ms isn't caught.
 - If the good runs took several values from one item of a list, they came from one item again. An ID from one contact with the email address of another fails. See [When several values come from a list](#when-several-values-come-from-a-list).
-- No tool was called that wasn't in the good runs. A [lookup](#which-tools-count-as-lookups) may be made twice, and tried again up to twice after an error. See [When a lookup runs twice](#when-a-lookup-runs-twice). A tool that only asks for approval may [be tried again](#asking-again-after-a-timeout) too. The preview lists the tools this applies to.
+- No tool was called that wasn't in the good runs, or only [a harmless one](#when-a-run-uses-a-new-tool), which gives a warning. A [lookup](#which-tools-count-as-lookups) may be made twice, and tried again up to twice after an error. See [When a lookup runs twice](#when-a-lookup-runs-twice). A tool that only asks for approval may [be tried again](#asking-again-after-a-timeout) too. The preview lists the tools this applies to.
 - If the good runs waited for a job before the action, this run waited for it too. How often it asked doesn't matter. See [When the agent waits for a job](#when-the-agent-waits-for-a-job).
 
 The ID can come from a single field, from one item in a list that the lookup returned, or from the run's input if a lookup confirmed it. The agent may also read a list page by page, or make one lookup that leads to the next, such as an order and then its invoice.
@@ -86,6 +86,17 @@ If the ID comes from a list, any item in it passes. Habaki can't tell which one 
 An ID in a list with one entry, such as `to: ["a@example.com"]`, counts the same as the plain value. Habaki can't check a list with several entries.
 
 Before it asks for approval, Habaki tests the rule on altered copies of your runs: one without the action, one with an ID from another run, and one with the action done twice. The rule must catch all three.
+
+### When a good run has a call that failed
+
+A good run may have a call that failed. `protect` leaves these out when it works out the rule, and then tests the rule on the runs as they were recorded:
+
+- A lookup that failed, for whatever reason.
+- A call of the action that the tool [clearly turned down](reference/contract.md#calls-that-the-tool-turns-down), if the agent then sent another request that worked.
+- A call of any other tool that was clearly turned down, if you name the action with `--require-outcome`. A tool that only ever said no isn't added to the approved tools.
+- A call of the action that the agent sent again with [the same idempotency key](reference/contract.md#the-same-request-with-the-same-key).
+
+Any other failed call, such as a refund that timed out and has no key, may have done something. Take that run out, or record it again. With `--strict`, nothing is left out.
 
 ### Which call is the action
 
@@ -324,6 +335,19 @@ Habaki goes by the tool's name to tell whether it can open a record. `tickets_ge
 
 Lookups after the first may run in any order, side by side, or not at all. Those that the action doesn't depend on are listed under "Not checked", because a run that skips them still passes.
 
+### When the agent uses another lookup
+
+The rule names the lookup that the good runs used, such as `find_customer`. A later run may skip it and find the order with `get_order`. That passes if the other lookup
+
+- only reads, by its name or your config, and worked
+- returned what the action sent, before the action ran, in a field that is named like an ID or like the field in the rule
+- opened that record: it returned nothing else, or was asked for this ID. A search that only lists it isn't enough
+- was given an ID that the run already had from somewhere, or found the ID itself
+
+If the action copies several values, such as an ID and a total, one opened record has to have them all. If the lookup in the rule did run and returned something else, that still counts, and the run fails. An approval, or a step that makes something, can't be replaced.
+
+**What you lose:** Habaki no longer notices that the agent skipped one lookup in favour of another. If the skipped one has something the agent needs to read first, such as a credit limit, save the rule with `habaki protect --strict`. Rules that were saved with 1.0.0-rc.1 still need the lookup that they name.
+
 ### When several values come from a list
 
 A search returns three contacts, and the agent sends `contact_id` and `email`. Both can be in the list and still belong to two people. If both came from the same contact in every good run, they have to in every later run. Otherwise the check fails, names the field and says which item it should have come from:
@@ -471,6 +495,33 @@ The name is a guess, so read the tools after "Lookups" in the preview. A tool th
 
 Habaki can't tell what `query_db`, `load_order` or a name in another language, such as `obtener_ticket`, does, so it doesn't let them run twice. If such a tool only reads, mark it in your config and pass that with `--config`. This works on a saved rule too.
 
+### When a run uses a new tool
+
+An agent may use a tool that none of the good runs used. Most of the time that is fine, such as one more lookup. So the check only gives a warning in three cases:
+
+- **The tool only reads.** Its name says that it reads or calculates, such as `get_policy` or `calculate_total`, and it wasn't given something that writes, such as `DELETE FROM orders`.
+- **It was used on another record that the agent had opened.** The call names a record by an ID of its own, and a lookup opened that record before. Every ID in the call came from an earlier reply or the run's input. It has neither the ID that the action uses, nor an ID that a lookup returned with that record, such as its customer. This warning has a code of its own, `unexpected_write`, and stands right beside the verdict: `UNEXPECTED CHANGE  cancel_order may have changed something else in 1 run`.
+- **It was turned down.** The tool replied to every call with [an error that says what was wrong with the request](reference/contract.md#calls-that-the-tool-turns-down), so nothing changed.
+
+The run fails with `unapproved_tool` if the new tool:
+
+- was given the same record as the action, or the customer or another ID that belongs to it
+- deletes or removes something, by its name, on any record
+- runs commands or code, or sends any request, such as `bash` or `call_api`
+- doesn't name a record by an ID, or its arguments weren't recorded
+- was given a record that the agent hadn't opened, such as a transfer to an account that no lookup returned
+
+**What you lose:** Habaki doesn't check whether the new call was right. If the agent refunds the right order and then also cancels somebody else's, the run passes with a warning. So does a tool that is called `get_order` and changes the order. Read the warnings, or choose one of these. If the action may move money or be hard to undo, such as `create_refund` or `send_email`, `protect` suggests `--strict`, and in a terminal you can answer `s` to save the rule that way.
+
+| You want | Do this |
+| --- | --- |
+| Every new tool fails | `habaki protect --strict` |
+| Every warning fails, also about speed and size | `habaki check --strict-warnings` |
+| No new tool fails | `habaki protect --allow-new-tools` |
+| One tool that reads but has an unclear name passes | [Mark it as read-only](reference/config.md#tool-entries) |
+
+Rules that were saved with 1.0.0-rc.1 fail on every new tool that your config doesn't mark as read-only, until you learn them again.
+
 ## What it doesn't check
 
 - **Values the agent chose itself.** The ID can match while the queue, amount or message is wrong. Habaki checks one of those only if it was [copied in every good run](#which-fields-are-checked).
@@ -515,7 +566,7 @@ If some good runs never did the action, Habaki says how many and doesn't guess w
 | File | What it's for |
 | --- | --- |
 | `contract.json` | The rule |
-| `baseline.json` | Which cases you had, how many completed, and what they cost |
+| `baseline.json` | Which cases you had, how many completed, what they cost, and fingerprints of what each one sent |
 | `ci.sh` | The script for CI. [Run Habaki in CI](./ci/README.md) shows how to use it |
 
 Read them before you commit them. They contain tool names, field names and the tags you selected. Recorded values are left out, apart from simple ones that were the same in every run, such as `true` or `open`. A customer's name can stay if every run uses it as a field name. [What Habaki keeps out of its reports](./redaction.md) has the full list.
@@ -524,13 +575,50 @@ Read them before you commit them. They contain tool names, field names and the t
 
 | What Habaki found | `check` with `--baseline` | To change it |
 | --- | --- | --- |
-| Action skipped, repeated, forbidden or refused, wrong ID, lookup not finished, or, in a run that has to act, a tool that wasn't in the good runs | Fails | Fix the agent, or [save a new rule](./tutorials/change-the-rule.md) if the change was intended |
+| Action skipped, repeated, forbidden or refused, an ID that the run didn't look up, lookup not finished, or, in a run that has to act, [a new tool that may have done harm](#when-a-run-uses-a-new-tool) | Fails | Fix the agent, or [save a new rule](./tutorials/change-the-rule.md) if the change was intended |
 | A run it can't judge, such as a timeout or a reply of `"true"` as text | Fails | Make the pretend tool give a clear answer. `--allow-unverified` lets these through, but the drop in completed runs still counts |
 | A case is missing, fewer runs completed, more tool errors, or the cost of each completed action rose by 20% or more | Fails | `habaki rebaseline`, if you meant it |
+| A case sent [another ID, amount, date or choice than its saved good run](#compare-a-case-with-its-saved-good-run) | Passes with a note | `--strict-values` makes it fail |
 | A slower call or a larger reply | Fails | `--allow-performance-drift` turns this into a note |
 | An extra tool that your config marks as read-only | Passes with a warning | `--strict-warnings` makes it fail |
 
 `--max-total-usd 5` also fails the check if the runs cost more than $5 by Habaki's estimate, or if the cost can't be worked out.
+
+## Compare a case with its saved good run
+
+An agent can look up the right order and then pick the wrong item from it. Nothing in that run shows the mistake. A good run of the same case does, so `check --baseline` and `ci.sh` compare the two. In the terminal, a line under `PASS` tells you to look. The end of the result names the case:
+
+```text
+Another ID than the saved good run · case:late-order: return_item (item_id). Look whether the agent picked the right one. This doesn't fail the check. Use --strict-values to make it fail.
+```
+
+**Which runs are compared.** Two runs are the same case if they have the same `case:` tag and exactly the same input. Without a tag, the input alone counts. A case that has no saved good run isn't compared, and neither is a baseline whose runs have no recorded input. If a model plays the customer in your tests, the first message is often different each time, and then the case doesn't match. Record the fixed task as the input of the run instead, such as `{"task": "Return the lamp from order A-1005"}`.
+
+**What you see.** Another ID, such as another `item_id`, `order_number` or `payment_method_id`, is printed as `Another ID than the saved good run`. Habaki goes by the name of the argument. Any other difference, such as an amount, a date or a reason, is printed as `Other values, same IDs`. Neither fails the check, because a task often has more than one right answer. Pass `--strict-values` if each of your cases has exactly one right answer and the test data stays the same. Then both fail with `case_values_changed`.
+
+This comparison is new. We tried it on public test runs that we had already used while building it. In runs that we hadn't seen, only two wrong ones could be compared, so we don't know yet how often it finds a mistake. It also named some correct runs, mostly because each recording made new IDs. So read it as a hint.
+
+**Which arguments are compared.** `protect` prints the list, and `baseline.json` has it under `caseValues`. It covers the action, and tools that [make what the action uses](#when-one-step-makes-what-the-next-one-uses), such as `create_invoice`. These aren't compared:
+
+- text the agent writes itself, such as a note, a subject or a reason in its own words. A reason that comes from a short list is compared
+- times, keys and IDs that nothing in the good run shows, and IDs that an earlier step made in that run, such as a draft ID
+- what describes a person, such as a name, an email address, a phone number, an address, a birth date or a salary, and passwords, card numbers and similar secrets. [Nothing is saved for these](redaction.md#fingerprints-of-what-a-case-sent), so Habaki doesn't notice an email to the wrong person
+- arguments that differ between good runs of one case, if that happens in at least two cases and in half of those that have several runs
+
+The order of a list doesn't count, and neither do capitals, spaces or [another way to write](#values-written-another-way) a date, phone number or amount. An argument that only one of the two runs sent is reported and doesn't fail. In public test runs, agents did that more often when they were right than when they were wrong.
+
+**When a case has several right answers.** Save several good runs of it in one file, and run `habaki rebaseline`. Any of those calls counts as the same, but not a mix of two. A case with more than 10 different answers isn't compared.
+
+**When a new value is right too.** Run this on the new runs, and look at the cases it names before you commit:
+
+<!-- not run: needs runs of your own -->
+```bash
+habaki rebaseline --contract review/contract.json --file new.jsonl --out review/baseline.json --offline --no-config --force --keep-values
+```
+
+Leave out `--keep-values` if the old value is now wrong. If an earlier `--keep-values` accepted a second answer, use it at every later refresh too. Otherwise only the answers in the new runs stay, and the command says so. If an argument should never be compared, add its name to `notCompared` in the baseline. That counts from the next check, and later refreshes keep it.
+
+**What it can't tell.** It knows what a good run did, not what is right. If your saved run picked the wrong item, a correct one is named. If a task can be solved with several items and you saved one, the others are named. With `--strict-values` they fail. If the data that your lookups return changes from run to run, use fixed test data and leave `--strict-values` out.
 
 ## Several workflows
 

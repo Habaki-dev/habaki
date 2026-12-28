@@ -13,7 +13,7 @@ A saved rule describes how the agent works today. When you change the agent on p
 | --- | --- |
 | New prompt or model, same tools | Nothing. If the check fails, it found a problem |
 | You added or removed test cases | [Refresh the baseline](#you-added-or-removed-test-cases) |
-| The agent calls a new tool that only reads | [List it as read-only](#the-agent-uses-a-new-tool-that-only-reads) |
+| The agent calls a new tool that only reads | [Usually nothing. If the check fails, list it as read-only](#the-agent-uses-a-new-tool-that-only-reads) |
 | The agent calls a new tool that changes something | [Save a new rule](#the-required-steps-changed) |
 | The required action or its lookup changed | [Save a new rule](#the-required-steps-changed) |
 
@@ -35,7 +35,9 @@ const recorder = createTraceRecorder();
 for (let i = 1; i <= Number(cases); i++) {
   const run = recorder.case(`t${i}`, { input: { order: i } });
   run.tool("orders_lookup", { order: i }, { charge_id: `ch_${i}` });
-  if (extra.includes("policy_lookup")) run.tool("policy_lookup", { order: i }, { return_days: 30 });
+  for (const tool of ["policy_lookup", "policy_page"]) {
+    if (extra.includes(tool)) run.tool(tool, { order: i }, { return_days: 30 });
+  }
   run.tool("refunds_create", { charge_id: `ch_${i}` }, { ok: true });
   if (extra.includes("email_send")) run.tool("email_send", { order: i }, { sent: true });
   run.finish();
@@ -76,9 +78,8 @@ If you removed the cases on purpose, run `rebaseline` again.
 
 ## The agent uses a new tool that only reads
 
-A tool that wasn't in the good runs fails the check, because Habaki can't tell whether it changes something:
+If the name says that the tool reads, the check passes with a warning:
 
-<!-- exit 1 -->
 ```bash
 node evals.mjs policy.json 6 policy_lookup
 habaki check --contract review/contract.json --baseline review/baseline.json --file policy.json --offline --no-config --allow-performance-drift
@@ -86,7 +87,23 @@ habaki check --contract review/contract.json --baseline review/baseline.json --f
 
 <!-- output -->
 ```text
-  ✗ case:t1  Called unexpected tool policy_lookup
+  ! 6 times: New tool "policy_lookup": the good runs never used it. By its name it only reads. (new_optional_tool)
+```
+
+Habaki goes by the name, so read the warning. A tool called `policy_lookup` that changes something would get the same one.
+
+If the name doesn't say what the tool does, the check fails:
+
+<!-- exit 1 -->
+```bash
+node evals.mjs policy.json 6 policy_page
+habaki check --contract review/contract.json --baseline review/baseline.json --file policy.json --offline --no-config --allow-performance-drift
+```
+
+<!-- output -->
+```text
+  ✗ 6 runs  Called unexpected tool policy_page
+      case:t1, case:t2, case:t3, case:t4, case:t5, case:t6
 ```
 
 If you know the tool only reads, say so in a config file next to the rule:
@@ -95,7 +112,7 @@ If you know the tool only reads, say so in a config file next to the rule:
 {
   "version": 1,
   "tools": {
-    "policy_lookup": { "sideEffect": "read_only", "verified": true }
+    "policy_page": { "sideEffect": "read_only", "verified": true }
   }
 }
 ```
@@ -111,6 +128,8 @@ The check now passes and mentions the new tool as a warning.
 `review/ci.sh` finds the file there by itself. Commit it with the rule. If you gave `habaki protect` a config file, add the tool to that one instead.
 
 ## The required steps changed
+
+A new tool that changes the record in your rule, or deletes something, fails the check. A new tool that changes [another record that the agent had opened](../protect-design.md#when-a-run-uses-a-new-tool) only gives a warning, so look at those too.
 
 If the agent has a new tool that changes something, or a different action is now required, save a new rule from new good runs. Habaki never overwrites a saved rule, so write it to a new folder and compare:
 
@@ -139,4 +158,4 @@ The first line keeps your edits to `ci.sh` and your config file. Leave out the s
 
 - **Don't save a new rule because the check failed and you're in a hurry.** If the runs are broken, the new rule may describe the broken behaviour.
 - **Don't run `habaki protect` in CI.** CI should check against the rule a person approved.
-- **Avoid `--allow-new-tools`.** It lets any new tool through with a warning, including tools that change things.
+- **Avoid `--allow-new-tools`.** It lets any new tool through with a warning, including tools that change the same record. If you want the opposite, save the rule with `--strict`: then every new tool fails.

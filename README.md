@@ -2,7 +2,7 @@
 
 **Catch the action your AI agent skipped.**
 
-Habaki is a free command-line tool that turns good AI agent runs into a CI check, so the build fails when a change makes your agent skip a required action, repeat it, or use the wrong ID. It runs on your machine, with no account.
+Habaki is a free command-line tool that turns good AI agent runs into a CI check, so the build fails when a change makes your agent skip a required action, repeat it, or use an ID that it didn't look up in that run. It runs on your machine, with no account.
 
 In this run, a support agent looked up one ticket and then routed a different one. No tool returned an error. This is what Habaki printed:
 
@@ -17,7 +17,7 @@ In this run, a support agent looked up one ticket and then routed a different on
 
 The run is one of eight invented ones in the [demo](#see-the-demo).
 
-[Install](#install) · [Catch a bug yourself](#catch-a-bug-yourself) · [Use it on your own agent](#use-it-on-your-own-agent) · [What it can't tell you](#what-it-cant-tell-you) · [Get help](#get-help) · [Have it set up with you](#have-it-set-up-with-you)
+[Install](#install) · [Where to start](#where-to-start) · [Catch a bug yourself](#catch-a-bug-yourself) · [Use it on your own agent](#use-it-on-your-own-agent) · [What it can't tell you](#what-it-cant-tell-you) · [Get help](#get-help) · [Have it set up with you](#have-it-set-up-with-you)
 
 ## Install
 
@@ -30,9 +30,23 @@ npm install --save-dev habaki@1.0.0-rc.1
 export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
-The `export` line makes `habaki` work in this terminal until you close it.
+The `export` line makes `habaki` work in this terminal until you close it. In your own project, skip the first two lines. Is it a Python project? Then run all four in a folder beside it, and work in your project from the same terminal.
 
 The package is called `habaki`, with no name in front of it. Name the version when you install it, so that you get the one these pages describe.
+
+## Where to start
+
+Pick the line that fits.
+
+| You have | Start with |
+| --- | --- |
+| An agent that sends traces to Langfuse, in TypeScript or Python | `habaki capture --out good.jsonl --langfuse -- <your command>`. No code to change. [Langfuse](./docs/traces/langfuse.md) |
+| A Python agent with LangGraph or LangChain, and no traces yet | Three packages, no code to change. [LangGraph](./docs/traces/langgraph.md#record-the-agent-you-have) |
+| An agent that might act twice when a reply is lost | `habaki drill --demo`, then [a test for yours](./docs/tutorials/lost-reply.md). It needs no traces |
+| Another setup | [Getting traces in](./docs/traces/README.md) |
+| No agent at hand, or ten minutes to look around | [The demo](#see-the-demo) and [an example to break yourself](#catch-a-bug-yourself) |
+
+`drill` and `--langfuse` need a version after 1.0.0-rc.1, and so does the LangGraph way.
 
 ## See the demo
 
@@ -88,7 +102,7 @@ Record four good runs and let Habaki work out the rule:
 
 ```bash
 node evals.mjs good.json
-habaki protect --file good.json --out review --approve
+habaki protect --file good.json --approve
 ```
 
 The rule is now in `review/`: look up the order, then make exactly one refund, with the charge ID from that lookup.
@@ -122,7 +136,7 @@ But the last refund for order 1004 had failed, so that customer never got the mo
 
 <!-- exit 1 -->
 ```bash
-habaki check --contract review/contract.json --file new.json --offline --no-config
+habaki check --file new.json
 ```
 
 <!-- output with "✗ case:t1004" -->
@@ -147,7 +161,7 @@ Then run the same two commands again, as you would after any change:
 
 ```bash
 node evals.mjs new.json
-habaki check --contract review/contract.json --file new.json --offline --no-config
+habaki check --file new.json
 ```
 
 <!-- output with "PASS" -->
@@ -156,6 +170,7 @@ Order 1001 has been refunded.
 Order 1002 has been refunded.
 Order 1003 has been refunded.
 Order 1004 has been refunded.
+Using the rule in review/, compared with its baseline.
 ✓ PASS  All 4 runs passed.
 Outcomes: 4 eligible, 4 succeeded, 0 failed, 0 unverified
 Checked: new.json
@@ -176,21 +191,24 @@ Install Habaki in your project as above. If your agent sends OpenTelemetry trace
 <!-- own agent -->
 ```bash
 habaki capture --out good.jsonl --require-traces -- npm run eval
-habaki protect --file good.jsonl --out review
+habaki protect --file good.jsonl
 ```
 
-`protect` shows you the rule, what it checks and what it doesn't. Type `y` to save it. If `capture` says that no traces arrived, your program may have ended before it sent them. [Troubleshooting](./docs/troubleshooting.md#0-traces-or-no-traces-arrived) has the fix.
+`protect` shows you the rule, what it checks and what it doesn't. Type `y` to save it.
+
+Your tool may not answer `{"ok": true}`. If it says `{"status": "confirmed"}` or replies in a sentence, `protect` first asks which part of the reply means that the action worked. In a script or a pipe it can't ask, so it stops. Add `--show-names` there, and it prints a command for each choice.
+
+If `capture` says that no traces arrived, your program may have ended before it sent them. [Troubleshooting](./docs/troubleshooting.md#0-traces-or-no-traces-arrived) has the fix.
 
 Then change the prompt, model or code, record the same cases again and check them:
 
 <!-- own agent -->
 ```bash
 habaki capture --out new.jsonl --force --require-traces -- npm run eval
-habaki check --contract review/contract.json --baseline review/baseline.json \
-  --file new.jsonl --offline --no-config --allow-performance-drift
+habaki check --file new.jsonl
 ```
 
-`--force` replaces the last `new.jsonl`. `--baseline` also fails the check if a case is missing, fewer runs complete, or each completed action costs at least 20% more. For that, each run needs a tag that names its test case, such as `case:late-order`. The recorder adds it for you. Habaki shows the name when a case fails if it is made of everyday words. [Any other name](./docs/reference/results.md#case-names) could be a customer, so it shows as `Hidden case 1`.
+`--force` replaces the last `new.jsonl`. `check` finds the rule in `review/`, and compares the runs with `review/baseline.json`. That also fails the check if a case is missing, fewer runs complete, or each completed action costs at least 20% more. For that, each run needs a tag that names its test case, such as `case:late-order`. The recorder adds it for you. Habaki shows the name when a case fails if it is made of everyday words. [Any other name](./docs/reference/results.md#case-names) could be a customer, so it shows as `Hidden case 1`.
 
 Not sure your agent fits? This reads the recording, tells you, and saves nothing:
 
@@ -216,17 +234,18 @@ In every run that has to act, the action:
 - was called exactly once
 - uses an ID returned by an earlier completed lookup in the same run. If the agent looked up other records after that one, the run's input has to name the record, or you [allow it](./docs/protect-design.md#when-the-agent-looks-at-more-than-one-record)
 - got a reply that says it worked
+- sends the same IDs as the saved good run, if you pass `--baseline` and it is a test case with the same name and exactly the same input
 
-Every other field that was copied from a lookup in every good run has to match too, and so do IDs that were copied from a field of the run's input. An amount from the input may be less, but not more. If the action sends something that an earlier call made, such as an invoice, that call is held to the same rules. If an earlier step says no, such as a refused approval, and the agent acts anyway, the run fails. A call that leaves one of these fields out fails too. In these runs, calling a tool that the good runs never used fails the check too. In a run that must not act, only the action itself is forbidden. A timeout or an unclear reply counts as "can't tell", which also fails. [How protect works](./docs/protect-design.md) has the details, and [when the agent must not act](./docs/tutorials/must-not-act.md) covers drafts, spam and other exceptions.
+Every other field that was copied from a lookup in every good run has to match too, and so do IDs that were copied from a field of the run's input. An amount from the input may be less, but not more. If the action sends something that an earlier call made, such as an invoice, that call is held to the same rules. If an earlier step says no, such as a refused approval, and the agent acts anyway, the run fails. A call that leaves one of these fields out fails too. In these runs, a tool that the good runs never used fails the check too, unless it only reads or [worked on another record that the agent had opened](./docs/protect-design.md#when-a-run-uses-a-new-tool). Then you get a warning. In a run that must not act, only the action itself is forbidden. A timeout or an unclear reply counts as "can't tell", which also fails. [How protect works](./docs/protect-design.md) has the details, and [when the agent must not act](./docs/tutorials/must-not-act.md) covers drafts, spam and other exceptions.
 
 No model is involved. The same runs and the same rule always give the same result.
 
 ## What it can't tell you
 
-- **Whether it was the right action.** If your agent picks the queue itself and picks the wrong one, Habaki passes it. If a field had the same value in every good run, the preview names it, and for a short value [`--fixed-arg` holds it](./docs/protect-design.md#a-value-that-is-always-the-same).
+- **Whether it was the right action.** If your agent picks the queue itself and picks the wrong one, the rule passes it. In a test case that you run again with the same input, `--baseline` [compares it with the saved good run](./docs/protect-design.md#compare-a-case-with-its-saved-good-run) and prints a note when something differs. With `--strict-values` it fails. If a field had the same value in every good run, the preview names it, and for a short value [`--fixed-arg` holds it](./docs/protect-design.md#a-value-that-is-always-the-same).
 - **Whether the agent skipped a safety step.** One rule covers one action. If the agent refunds without calling `request_approval` first, Habaki passes the refund. The preview names such tools and gives the command for a second rule.
-- **Whether the lookup fetched the record the user meant.** If the agent looked up the wrong order and refunded that one, the IDs still match.
-- **Whether it picked the right search result.** If a lookup returns a list, any item in it passes, even when the agent chose the wrong one. Only mixing two items, such as the ID of one and the price of another, fails. If your good runs open an item first, the action has to be on the item that was opened.
+- **Whether the lookup fetched the record the user meant.** If the agent looked up the wrong order and refunded that one, the IDs still match and the run passes. Habaki notices it only in a test case that you run again with exactly the same input, where `--baseline` compares the ID with the saved good run and prints a note.
+- **Whether it picked the right search result.** If a lookup returns a list, any item in it passes, even when the agent chose the wrong one. Here too, `--baseline` notes it in a test case that you run again with the same input. Otherwise only mixing two items, such as the ID of one and the price of another, fails. If your good runs open an item first, the action has to be on the item that was opened.
 - **Whether the change really happened.** Habaki reads the recorded reply. It doesn't ask the payment service.
 - **Whether the answer is any good.** Use evals for that.
 - **What the agent will do next time.** It judges only the runs you give it.
@@ -247,7 +266,7 @@ There is no account, no server and no telemetry. `showcase`, `protect` and `chec
 | You want to | Read |
 | --- | --- |
 | Learn it step by step | [Quickstart](./docs/quickstart.md) and [tutorials](./docs/tutorials/README.md) |
-| See three small agents with a hidden bug | [Examples](./examples/README.md) |
+| See six small agents with a hidden bug, and what a real model got wrong in three of them | [Examples](./examples/README.md) |
 | Compare what each completed action costs | [Cost per completion](./docs/cost-per-completion.md) |
 | Look up a command, setting, result or function | [Reference](./docs/reference/README.md) |
 | Understand an error | [Troubleshooting](./docs/troubleshooting.md) |

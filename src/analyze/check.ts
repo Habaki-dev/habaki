@@ -1,7 +1,7 @@
 import { findingTitles } from "../emit/labels.js";
 import {
   ANOTHER_VALUE, overlapFix,
-  describeAlso, describeComparisonGap, describeNoMatch, describeOtherFailures, describeRefused, describeReportHeadline, describeWait, loopAdvice, markReadOnlyAdvice, plainCaseHeadline, plainExplanation, safeToRetryAdvice,
+  describeAlso, describeComparisonGap, describeNoMatch, describeOtherFailures, describeUncounted, describeReportHeadline, describeWait, ERROR_REPLY, errorReplyFix, groupSame, loopAdvice, markReadOnlyAdvice, plainCaseHeadline, plainExplanation, safeToRetryAdvice,
   describeLostCall, lostCallFix,
 } from "../emit/plain-english.js";
 import { writePrivateJson } from "../private-file.js";
@@ -42,11 +42,16 @@ import { runEmpiricalSecurityAudit } from "./security.js";
 import { acceptedCallsOf, acceptedKindOf, describeAcceptedCalls, describeDanger, isAcceptedCall } from "./accepted-calls.js";
 import type { SecurityFindingKind } from "../ir/workflow.js";
 import { amountsOf, compareValues, isCurrency, isCurrencyName, isOtherCurrency, isSameValue, type Beside, type Comparison } from "./notation.js";
-import { anyLeaf, holdsValue, isNameable, isSameThing, isTextId, mentions, showsValue, standsInText } from "./same-value.js";
+import { anyLeaf, hasExactly, holdsValue, isNameable, isSameThing, isTextId, mentions, showsValue, standsInText } from "./same-value.js";
 import { isCodeField, isCountField, readCode } from "./reply-fields.js";
 import { contradictedArgument, readFixed } from "./shown-arguments.js";
 import { trialArguments, DOUBTS, ERROR_KEY_RE, isFailedWord, fieldSaysWorked, isFilled, readReply, receiptDoubt, replyDoubt } from "./reply.js";
 import { quoteArg, quoted } from "../messages.js";
+import { unexpectedWrites } from "../emit/unexpected-writes.js";
+import { judgeNewTool } from "./new-tools.js";
+import { otherLookups } from "./other-lookups.js";
+import { earlierTries, isRetryKey, retryKeyOf } from "./same-key.js";
+import { correctedCalls, isClearRefusal } from "./clear-refusals.js";
 
 export interface CheckTracesOptions {
   config?: HabakiConfig;
@@ -59,6 +64,8 @@ export interface CheckTracesOptions {
   includeTraceIds?: boolean;
   /** RAM-only hook, once per eligible input index after merging overlapping rules. */
   onOutcome?: (traceIndex: number, result: OutcomeResult) => void;
+  /** RAM-only hook, for every run in the scope of an outcome rule that has the action: the call, and the steps of its scope. */
+  onAction?: (traceIndex: number, action: NormalizedStep, steps: NormalizedStep[], contract: WorkflowContract) => void;
   /** RAM-only hook, once per forbidden-branch input index evaluated against forbid rules. */
   onForbidden?: (traceIndex: number, violated: boolean) => void;
   /** RAM-only privacy-safe per-case breakdown for local visual inspection (--html). */
@@ -340,6 +347,7 @@ function buildCaseStepsDetail(
   flaggedTools?: Map<string, string>,
 ): { steps: CheckCaseStepDetail[]; totalDurationMs: number | null } {
   const readTools = new Set(preconditions.map((p) => p.requiredReadTool));
+  const refusedCalls = outcome && refusedCallsIn(steps, outcome);
   let minStart: bigint | null = null;
   let maxEnd: bigint | null = null;
   const parsedTimes = steps.map((s) => {
@@ -372,7 +380,7 @@ function buildCaseStepsDetail(
         : readTools.has(s.canonicalToolKey)
           ? "read"
           : "other";
-    const refused = outcome !== undefined && isRefusedCall(s, outcome);
+    const refused = !!refusedCalls?.has(s);
     const flaggedKind = refused ? undefined : flaggedTools?.get(s.canonicalToolKey);
     return {
       stepIndex: s.stepIndex,
@@ -555,7 +563,7 @@ function relearnCommand({ selector, hardInvariants, tools }: WorkflowContract, o
     ...(outcome.allowOlderLookup ? ["--allow-older-lookup"] : []),
     ...(outcome.fixedArguments ? ["--fixed-arg", quoteArg(outcome.fixedArguments.map(({ argPath }) => argPath).join(","))] : []),
     ...acceptedCallsOf(tools).flatMap(({ tool, kind }) => ["--accept-call", quoteArg(`${tool}=${kind}`)]),
-    ...(hardInvariants.enforceApprovedTools ? [] : ["--allow-new-tools"]),
+    ...(hardInvariants.enforceApprovedTools ? hardInvariants.warnOnNewReads || hardInvariants.warnOnSeparateWork ? [] : ["--strict"] : ["--allow-new-tools"]),
     "--out ./review-new",
   ].join(" ");
 }
@@ -665,7 +673,7 @@ function describeWrongValue(
       ? `${rule.writeTool} argument "${rule.correlatedArgPath}" did not match both ${rule.requiredReadTool} (${rule.correlatedSourcePath}) and trigger input (${rule.correlatedRootInputPath}).`
       : `${rule.writeTool} argument "${rule.correlatedArgPath}" did not match ${rule.requiredReadTool} output at ${rule.correlatedSourcePath}.`;
   const fix = inText
-    ? `Pass a "${rule.correlatedArgPath}" from this run's ${rule.requiredReadTool} into ${rule.writeTool}. Check for state shared between runs.`
+    ? `Pass a "${rule.correlatedArgPath}" from this run's ${rule.requiredReadTool} into ${rule.writeTool}. ${idComparison!.matchedCaseLabel ? "Check for state shared between runs." : "If the model wrote the value itself, tell it to copy the one that the lookup returned."}`
     : idComparison?.matchedCaseLabel
     ? `Pass ${rule.correlatedSourcePath} from this run's ${rule.requiredReadTool} into ${rule.writeTool}.${rule.correlatedArgPath}. Check for state shared between runs.`
     : !idComparison && rule.correlatedRootInputPath
@@ -813,9 +821,12 @@ function describeCaseDiagnosis(
     }
     const hadRead = reqRead && steps.some(s => s.canonicalToolKey === reqRead && !s.isError);
     if (hadRead) {
+      // Name the call where the run stopped. That is often a later one than the lookup that the rule names.
+      const last = steps.at(-1)!;
+      const stoppedAfter = last.isError ? reqRead : last.canonicalToolKey;
       return {
         detail: `Completed ${reqRead}, then stopped without calling ${outcome.canonicalToolKey}.`,
-        fix: `Check for an early return or missing tool dispatch after ${reqRead}, and wait for the acknowledgement before reporting success.`,
+        fix: `Check for an early return or missing tool dispatch after ${stoppedAfter}, and wait for the acknowledgement before reporting success.`,
       };
     }
     return {
@@ -835,6 +846,8 @@ function describeCaseDiagnosis(
           `Set ${outcome.refusedPath} only where your own code turns a call down before anything is sent.`,
       };
     }
+    const keys = describeKeys(calls, outcome);
+    if (keys) return { writeCallCount: count, ...keys };
     if (calls.filter(s => confirmsSuccess(s, outcome)).length === 1) {
       return {
         writeCallCount: count,
@@ -842,7 +855,8 @@ function describeCaseDiagnosis(
         fix: `Check whether the ${count === 2 ? "other call" : "other calls"} may have gone through, and guard retries with an idempotency key. ` +
           `If your own code turned ${count === 2 ? "it" : "them"} down before anything ran, ` + (outcome.refusedPath
             ? `the reply has to say ${outcome.refusedPath} = ${JSON.stringify(outcome.refusedEquals ?? true)}.`
-            : "return a field that says so and name it with refusedPath in the rule."),
+            : "return a field that says so and name it with refusedPath in the rule.") +
+          (outcome.ignoreClearRefusals ? " An error that only says what was wrong with the request isn't counted, if the agent then sends another request." : ""),
       };
     }
     return {
@@ -929,7 +943,7 @@ function describeCaseDiagnosis(
         : `Preserve ${outcome.successPath} with ${expected} in ${outcome.canonicalToolKey}'s response.`,
     };
   }
-  if (result.reason === "outcome_failed" && !write) {
+  if (result.reason === "outcome_failed" && (!write || (outcome.ignoreClearRefusals && trace.steps.filter(s => s.canonicalToolKey === outcome.canonicalToolKey).length > 1))) {
     return {
       observedReply: "refused",
       detail: `${outcome.canonicalToolKey} was refused and never went through.`,
@@ -1023,7 +1037,9 @@ function describeCaseDiagnosis(
     }
     return {
       detail: reqRead ? `${reqRead} did not complete before ${outcome.canonicalToolKey} started.` : undefined,
-      fix: reqRead ? `Run and await ${reqRead} before calling ${outcome.canonicalToolKey}.` : undefined,
+      fix: !reqRead ? undefined : steps.some(s => s.canonicalToolKey === reqRead)
+        ? overlapFix(reqRead, outcome.canonicalToolKey)
+        : `Run and await ${reqRead} before calling ${outcome.canonicalToolKey}.`,
     };
   }
   if (result.reason === "write_precondition_errored") {
@@ -1133,7 +1149,19 @@ function describeCaseDiagnosis(
     if (cause) return cause;
   }
   if (result.reason === "outcome_value_unclear" && write && primaryRule && failed.length) {
-    return describeUnclearValue(write, primaryRule, failed.find(f => f.rule === primaryRule)?.read, trace.rootInput) ?? {};
+    const unclear = describeUnclearValue(write, primaryRule, failed.find(f => f.rule === primaryRule)?.read, trace.rootInput);
+    const doubt = replyDoubt(write, outcome);
+    const arg = unclear?.mismatchedArgs[0];
+    // Whether the two forms mean the same matters less when the reply already says that the call was turned down.
+    if (unclear && arg && (doubt === "error" || doubt === "failed_status") && !fieldSaysWorked(write, outcome)) {
+      return {
+        ...unclear,
+        observedReply: ERROR_REPLY,
+        detail: `The reply of ${outcome.canonicalToolKey} reports an error, so the change was probably not made. ${unclear.detail}`,
+        fix: errorReplyFix(arg),
+      };
+    }
+    return unclear ?? {};
   }
   if (result.reason === "write_precondition_uncorrelated" && write && primaryRule && isInputRule(primaryRule)) {
     return describeWrongInput(write, primaryRule, [...new Set(blamed.flatMap(p => p.correlatedArgPath ?? []))].filter(a => a !== primaryRule.correlatedArgPath), contract, trace.rootInput);
@@ -1191,8 +1219,8 @@ function refusalDoubt(step: NormalizedStep, rule: OutcomeRule): string | undefin
 /**
  * True when the reply says, in the field that the rule names, that the call was turned down before it did anything.
  *
- * Without `refusedPath` this is never true: an error alone can't show whether the action went through. A marked
- * call still counts when anything else in its reply puts the marker in doubt.
+ * Without `refusedPath` this is never true. See `refusedCallsIn` for a reply that explains itself. A marked call still
+ * counts when anything else in its reply puts the marker in doubt.
  */
 export function isRefusedCall(step: NormalizedStep, rule: OutcomeRule): boolean {
   return hasRefusalMarker(step, rule) && refusalDoubt(step, rule) === undefined;
@@ -1200,11 +1228,39 @@ export function isRefusedCall(step: NormalizedStep, rule: OutcomeRule): boolean 
 
 const confirmsSuccess = (step: NormalizedStep, rule: OutcomeRule): boolean => readReply(step, rule) === "worked";
 
-/** The run without the calls that were turned down, so that only attempts at the write are judged. */
+/** The calls that don't count, because the reply is marked as refused or says clearly why the request was turned down. */
+function refusedCallsIn(steps: NormalizedStep[], rule: OutcomeRule): Set<NormalizedStep> {
+  const marked = steps.filter(step => isRefusedCall(step, rule));
+  const others = marked.length ? steps.filter(step => !marked.includes(step)) : steps;
+  return new Set([...marked, ...rule.ignoreClearRefusals ? correctedCalls(others, rule.canonicalToolKey) : []]);
+}
+
+/** The calls that a later one with the same key repeated, judged without the calls that were turned down. */
+function retriedCallsIn(steps: NormalizedStep[], rule: OutcomeRule, refused = refusedCallsIn(steps, rule)): Set<NormalizedStep> {
+  if (!rule.retryKeyPath) return new Set();
+  const calls = steps.filter(step => step.canonicalToolKey === rule.canonicalToolKey && !refused.has(step));
+  return new Set(earlierTries(calls, rule.retryKeyPath, step => !step.isError && confirmsSuccess(step, rule)));
+}
+
+/**
+ * The run without the calls that were turned down, and with one call in place of a request that was sent again with the
+ * same key. That call began with the first try, which may have done the work. So a lookup or an approval that came
+ * between the tries came too late.
+ */
 export function withoutRefusedCalls(trace: NormalizedTrace, rule: OutcomeRule | undefined): NormalizedTrace {
-  if (!rule?.refusedPath) return trace;
-  const steps = trace.steps.filter(s => !isRefusedCall(s, rule));
-  return steps.length === trace.steps.length ? trace : { ...trace, steps };
+  if (!rule) return trace;
+  const refused = refusedCallsIn(trace.steps, rule);
+  const retried = retriedCallsIn(trace.steps, rule, refused);
+  if (!refused.size && !retried.size) return trace;
+  const steps = trace.steps.filter(s => !refused.has(s) && !retried.has(s));
+  const [first] = retried;
+  if (first) {
+    // Only the last try is left of the action.
+    const [last] = steps.splice(steps.findIndex(s => s.canonicalToolKey === rule.canonicalToolKey), 1);
+    const at = trace.steps.slice(0, trace.steps.indexOf(first)).filter(s => !refused.has(s)).length;
+    steps.splice(at, 0, { ...last!, stepIndex: first.stepIndex, startedAt: first.startedAt });
+  }
+  return { ...trace, steps };
 }
 
 function evaluateOutcomeCall(
@@ -1216,7 +1272,7 @@ function evaluateOutcomeCall(
   // Exactly once applies to the entire trace, before retry folding. The one
   // authorized call still has to belong to the reviewed scope.
   const calls = trace.steps.filter(s => s.canonicalToolKey === rule.canonicalToolKey);
-  if (calls.length > 1) return { status: "failed", reason: "outcome_duplicate" };
+  if (calls.length > 1) return { status: "failed", reason: rule.ignoreClearRefusals && calls.every(isClearRefusal) ? "outcome_failed" : "outcome_duplicate" };
   const call = steps.find(s => s.canonicalToolKey === rule.canonicalToolKey);
   if (trace.status === "timeout" || call?.errorClass === "timeout" || call?.httpStatus === 408 || call?.httpStatus === 504) {
     return { status: "unverified", reason: "outcome_timeout" };
@@ -1515,10 +1571,11 @@ export const repeatsRequest = (read: NormalizedStep, value: unknown): boolean =>
  */
 export function askedFor(read: NormalizedStep, value: unknown): "yes" | "unclear" | "no" {
   const request = read.input ?? read.rawInput;
-  const text = String(value).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const wanted = String(value).trim();
   // TK-1-2 isn't TK-1, and neither is TK-1.2.
-  const inText = new RegExp(`(?<![\\p{L}\\p{N}]|[\\p{L}\\p{N}][-_.])${text}(?![\\p{L}\\p{N}]|[-_.][\\p{L}\\p{N}])`, "u");
-  if (anyLeaf(request, leaf => isSameValue(leaf, value) || (typeof leaf === "string" && inText.test(leaf)))) return "yes";
+  const isInText = (text: string) => text.includes(wanted) && (wanted.length > 1000 ? hasExactly(text, wanted)
+    : new RegExp(`(?<![\\p{L}\\p{N}]|[\\p{L}\\p{N}][-_.])${wanted.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}]|[-_.][\\p{L}\\p{N}])`, "u").test(text));
+  if (anyLeaf(request, leaf => isSameValue(leaf, value) || (typeof leaf === "string" && isInText(leaf)))) return "yes";
   return repeatsRequest(read, value) || anyLeaf(request, leaf => compareValues(leaf, value).result === "unclear") ? "unclear" : "no";
 }
 
@@ -1659,6 +1716,9 @@ function modelWasTold(trace: Pick<NormalizedTrace, "steps" | "modelTurns">, valu
   }
   return false;
 }
+
+/** Whether a prompt or a message of the user had the value, or an answer that the model was given. */
+export const isShownToModel = (trace: Pick<NormalizedTrace, "modelTurns">, value: unknown): boolean => !!trace.modelTurns?.some(turn => showsValue(turn.told, value));
 
 /** The rules that copy a value. When the lookup was given that value too, it has to come from somewhere. */
 export const sourcedRules = (rules: WritePreconditionRule[]): WritePreconditionRule[] =>
@@ -1919,13 +1979,22 @@ const mayTryAgain = (step: Pick<NormalizedStep, "canonicalToolKey" | "mcpServer"
  * Marks the retries that the rule allows, so that a comparison with a baseline without them doesn't fail either. `check`
  * judges every one of them, and stops at the limit.
  */
-export function markAllowedRetries(report: { empiricalSecurityFindings: EmpiricalSecurityFinding[] }, { contracts }: BehavioralContractFile): void {
+export function markAllowedRetries(
+  report: { empiricalSecurityFindings: EmpiricalSecurityFinding[] }, { contracts }: BehavioralContractFile, traces: NormalizedTrace[],
+): void {
   for (const finding of report.empiricalSecurityFindings) {
     if (finding.kind !== "retry_after_error_unverified") continue;
     const { canonicalToolKey, metadata: { sideEffect, verified } } = finding;
     const policy = { sideEffect: sideEffect as NormalizedStep["policy"]["sideEffect"], verified: verified === true };
     const rules = contracts.filter(({ tools }) => Object.hasOwn(tools, canonicalToolKey));
-    if (rules.length && rules.every(rule => mayTryAgain({ canonicalToolKey, policy }, rule))) finding.accepted = true;
+    // A finding covers all runs, so one retry of the action that wasn't clearly refused before, or sent with the same key, is enough to keep it.
+    const wasCorrected = ({ hardInvariants: { outcome } }: WorkflowContract) => (!!outcome?.ignoreClearRefusals || !!outcome?.retryKeyPath) && outcome.canonicalToolKey === canonicalToolKey &&
+      traces.every(({ steps }) => {
+        const corrected = [...outcome.ignoreClearRefusals ? correctedCalls(steps, canonicalToolKey) : [], ...retriedCallsIn(steps, outcome)];
+        return [...new Set(steps.map(step => step.agentScopeId))].every(scope => collapseScopeRetries(steps.filter(step => step.agentScopeId === scope))
+          .droppedSteps.every(step => step.canonicalToolKey !== canonicalToolKey || corrected.includes(step)));
+      });
+    if (rules.length && rules.every(rule => mayTryAgain({ canonicalToolKey, policy }, rule) || wasCorrected(rule))) finding.accepted = true;
   }
 }
 
@@ -2018,13 +2087,20 @@ function summarizeOutcomes(results: Iterable<OutcomeResult>): OutcomeSummary {
   return summary;
 }
 
+/** Dotted names of the arguments that are safe to show. */
+function argumentNames(step: NormalizedStep): string[] {
+  const privacy = new ScanPrivacySession();
+  return flattenObjectLeaves(step.input).map(({ pathSegments }) => pathSegments.join("."))
+    .filter(path => /^[\w.-]{1,80}$/.test(path) && privacy.sanitizeJsonPath(path.split(".")).replace(/^\$\.?/, "") === path);
+}
+
 type RefusedCount = NonNullable<OutcomeSummary["refused"]>;
 
 function countRefused(recorded: NormalizedTrace, attempted: NormalizedTrace, rule: OutcomeRule): RefusedCount | undefined {
   if (recorded === attempted) return undefined;
-  const kept = new Set(attempted.steps);
   const worked = attempted.steps.find(s => s.canonicalToolKey === rule.canonicalToolKey && confirmsSuccess(s, rule));
-  const refused = recorded.steps.filter(s => !kept.has(s));
+  const refused = [...refusedCallsIn(recorded.steps, rule)];
+  if (!refused.length) return undefined;
   return { calls: refused.length, afterSuccess: worked ? refused.filter(s => s.stepIndex > worked.stepIndex).length : 0 };
 }
 
@@ -2036,6 +2112,40 @@ function sumRefused(counts: Map<number, RefusedCount>): Pick<OutcomeSummary, "re
     afterSuccess: all.reduce((n, c) => n + c.afterSuccess, 0),
   } };
 }
+
+/** Says why a second try with an idempotency key still counts. Undefined if the calls have no such key. */
+function describeKeys(calls: NormalizedStep[], outcome: OutcomeRule): { detail: string; fix: string } | undefined {
+  const path = outcome.retryKeyPath ?? argumentNames(calls.at(-1)!).find(isRetryKey);
+  if (!path) return undefined;
+  const tool = outcome.canonicalToolKey;
+  const keys = calls.map(call => retryKeyOf(call, path));
+  const ran = `${tool} was called ${calls.length} times (expected exactly once).`;
+  if (keys.some(key => key === undefined)) return {
+    detail: `${ran} Not every call has a readable ${path}.`,
+    fix: `Send the same ${path} from the first try on, so that the service can recognize the second one.`,
+  };
+  if (new Set(keys).size > 1) return {
+    detail: `${ran} The calls have different values in ${path}, so the service can't tell that they are one request.`,
+    fix: `Make the ${path} once for each job, before the first try, and send the same one again.`,
+  };
+  const worked = calls.filter(call => !call.isError && confirmsSuccess(call, outcome)).length;
+  if (new Set(calls.map(requestOf)).size > 1) return {
+    detail: `${ran} They have the same ${path}, but other arguments differ.`,
+    fix: `Send exactly the same request again, or use a new ${path} for another one.`,
+  };
+  if (worked > 1 || (worked === 1 && confirmsSuccess(calls[0]!, outcome))) return {
+    detail: `${ran} They have the same ${path}, but the agent sent the request again after it had worked.`,
+    fix: `Stop after ${tool} has confirmed. If two code paths can start it, let only one of them do so.`,
+  };
+  if (!outcome.retryKeyPath) return {
+    detail: `${ran} They are the same request with the same ${path}, and this rule counts each of them.`,
+    fix: `If the service does the work only once for each ${path}, add "retryKeyPath": ${JSON.stringify(path)} to the "outcome" of contract.json, or learn the rule again without --strict. If it doesn't, check whether the first call went through.`,
+  };
+  return undefined;
+}
+
+const sumRetried = (counts: Map<number, number>): Pick<OutcomeSummary, "sameKey"> =>
+  counts.size ? { sameKey: [...counts.values()].reduce((n, c) => n + c, 0) } : {};
 
 const outcomeFailures: Record<OutcomeFailureReason, string> = {
   outcome_missing: "The required call was missing.",
@@ -2155,6 +2265,7 @@ export function checkTracesAgainstContract(
   const outcomeByIndex = new Map<number, OutcomeResult>();
   const forbiddenByIndex = new Map<number, boolean>();
   const refusedByIndex = new Map<number, RefusedCount>();
+  const retriedByIndex = new Map<number, number>();
   const brokenByIndex = new Set<number>();
   const caseDetails = opts.onCaseDetail ? new Map<number, CheckCaseDetail>() : undefined;
   const { labels } = labelCases(rawTraces, contractFile.showCaseNames);
@@ -2184,7 +2295,10 @@ export function checkTracesAgainstContract(
       const trace = withoutRefusedCalls(recorded, outcome);
       const scopeSteps = trace.steps.filter((s) => s.agentScopeId === contract.agentScopeId);
       const recordedSteps = recorded.steps.filter((s) => s.agentScopeId === contract.agentScopeId);
-      const refusedSteps = recordedSteps.filter((s) => !scopeSteps.includes(s));
+      const retriedSteps = outcome ? retriedCallsIn(recorded.steps, outcome) : new Set();
+      const refusedCalls = outcome ? refusedCallsIn(recorded.steps, outcome) : new Set();
+      const refusedSteps = recordedSteps.filter((s) => refusedCalls.has(s));
+      if (retriedSteps.size) retriedByIndex.set(traceIndex, retriedSteps.size);
       const noteRefused = () => {
         const refused = outcome && countRefused(recorded, trace, outcome);
         if (!refused) return;
@@ -2263,13 +2377,17 @@ export function checkTracesAgainstContract(
 
       // 1. Approved tools gate (hard fail or soft warning)
       const seenUnapproved = new Set<string>();
+      const { warnOnNewReads, warnOnSeparateWork } = contract.hardInvariants;
       for (const step of scopeSteps) {
         if (!approvedSet.has(step.canonicalToolKey) && !seenUnapproved.has(step.canonicalToolKey)) {
           seenUnapproved.add(step.canonicalToolKey);
+          const use = !outcome || (contract.hardInvariants.enforceApprovedTools && !warnOnNewReads && !warnOnSeparateWork) ? undefined
+            : judgeNewTool(scopeSteps.filter(s => s.canonicalToolKey === step.canonicalToolKey), scopeSteps, contract, trace.rootInput);
+          const isHarmless = (warnOnNewReads && use === "reads") || (warnOnSeparateWork && use === "separate") || (use === "refused" && !!outcome?.ignoreClearRefusals);
           // Only a policy-verified read can be advisory under an outcome rule.
           // Unknown and mutating tools retain the approved-tools gate.
           const extraRead = outcome && step.policy.verified && step.policy.sideEffect === "read_only";
-          if (contract.hardInvariants.enforceApprovedTools && !extraRead) {
+          if (contract.hardInvariants.enforceApprovedTools && !extraRead && !isHarmless) {
             violations.push({
               kind: "unapproved_tool",
               contractId: contract.contractId,
@@ -2282,15 +2400,22 @@ export function checkTracesAgainstContract(
               },
             });
           } else if (contract.softDrift.warnOnNewOptionalTools) {
+            // It passes, but a person has to see it: every format shows this beside the verdict.
+            const mayHaveChanged = !extraRead && (use === "separate" || use === "risky");
             warnings.push({
-              kind: "new_optional_tool",
+              kind: mayHaveChanged ? "unexpected_write" : "new_optional_tool",
               contractId: contract.contractId,
               traceRef,
               canonicalToolKey: step.canonicalToolKey,
-              message: `Newly observed tool "${step.canonicalToolKey}" is outside the baseline contract.`,
+              message: mayHaveChanged
+                ? `New tool "${step.canonicalToolKey}" may have changed something else. The good runs never used it, and habaki doesn't check whether that was right.`
+                : isHarmless
+                ? `New tool "${step.canonicalToolKey}": the good runs never used it. ${use === "reads" ? "By its name it only reads." : "It turned down every call, so nothing changed."}`
+                : `New tool "${step.canonicalToolKey}": the good runs never used it. Your ${extraRead ? "settings say that it only reads" : "rule lets every new tool through"}.`,
               metadata: {
                 sideEffect: step.policy.sideEffect,
                 verified: step.policy.verified,
+                ...(mayHaveChanged && !contract.hardInvariants.enforceApprovedTools ? { allowedByFlag: true } : {}),
               },
             });
           }
@@ -2399,13 +2524,18 @@ export function checkTracesAgainstContract(
       for (const readTool of new Set(targetRules.map(rule => rule.requiredReadTool))) {
         const rules = targetRules.filter(rule => rule.requiredReadTool === readTool);
         for (const ws of readsOf(outcome!.canonicalToolKey)) {
-          const judge = (reads: NormalizedStep[]) => checkValueSources(
-            checkOutcomeReads(ws, withoutUnusedRefusals(ws, reads, rules, contract, trace.rootInput), rules, trace.rootInput, !!outcome!.allowOlderLookup), trace, ws);
+          const judge = (reads: NormalizedStep[], by = rules) => checkValueSources(
+            checkOutcomeReads(ws, withoutUnusedRefusals(ws, reads, by, contract, trace.rootInput), by, trace.rootInput, !!outcome!.allowOlderLookup), trace, ws);
           const judged = judge(readsOf(readTool));
           // Two approvers may answer in any order. Then the call for the one that the ID belongs to counts, not the last.
           const own = judged.some(({ result: r }) => r.status !== "succeeded") ? callsBehindIds(contract, readTool, rules, readsOf(readTool)) : [];
           const byOwn = own.length ? judge(own) : [];
-          targetReads.push(...(byOwn.length && byOwn.every(({ result: r }) => r.status === "succeeded") ? byOwn : judged));
+          const works = (results: RuleResult[]) => results.length > 0 && results.every(({ result: r }) => r.status === "succeeded");
+          // The agent may have found the record another way than the good runs did. That lookup has to hold up just the same.
+          const isSkipped = judged.every(({ result: r }) => r.status === "failed" && r.reason === "write_precondition_missing");
+          const byOther = isSkipped ? otherLookups(ws, readTool, rules, scopeSteps, contract).map(other => judge(other.reads, other.rules)).find(works) : undefined;
+          // Under the names of the rule, so that nothing after this has to know about it.
+          targetReads.push(...(works(byOwn) ? byOwn : byOther ? judged.map(({ rule }, i) => ({ ...byOther[i]!, rule })) : judged));
         }
       }
       // Keep the order of the rules, because the first problem of a kind is the one reported.
@@ -2426,6 +2556,10 @@ export function checkTracesAgainstContract(
               s.stepIndex < ws.stepIndex &&
               !(s.parallelGroupId && ws.parallelGroupId && s.parallelGroupId === ws.parallelGroupId),
           );
+
+          // A lookup that is called with an ID the run already had, instead of searching for it first, does no harm.
+          if (precedingReads.length === 0 && contract.hardInvariants.acceptOtherLookups && isCopiedRule(rule) && isLookupHere(ws, contract) &&
+              !preparingTools(contract).has(rule.requiredReadTool) && valueSource(trace, ws, ws, extractStepArgValue(ws, rule.correlatedArgPath)) === "seen") continue;
 
           if (precedingReads.length === 0) {
             violations.push({
@@ -2596,6 +2730,7 @@ export function checkTracesAgainstContract(
         if (action && failure?.reason === "outcome_argument_changed") for (const arg of fixedIn(action, outcome, "different")) changedArgs.add(arg);
         if (action && failure?.reason === "outcome_argument_missing" && !failedRules.length) for (const arg of fixedIn(action, outcome, "missing")) missingArgs.add(arg);
         results.push(result);
+        if (action) opts.onAction?.(traceIndex, action, scopeSteps, contract);
         outcomeByIndex.set(traceIndex, combineOutcomes(outcomeByIndex.get(traceIndex), result));
       }
 
@@ -2988,7 +3123,7 @@ export function checkTracesAgainstContract(
     outcomes.forbidden = { checked: forbiddenByIndex.size, violated };
   }
   if (outcomes) {
-    Object.assign(outcomes, sumRefused(refusedByIndex));
+    Object.assign(outcomes, sumRefused(refusedByIndex), sumRetried(retriedByIndex));
     const broke = [...brokenByIndex].filter(index => outcomeByIndex.get(index)?.status === "succeeded").length;
     if (broke) outcomes.brokeOtherRules = broke;
   }
@@ -3072,12 +3207,13 @@ export function formatCheckReport(
 
   if (format === "github") {
     if (report.outcomes) {
-      const { eligible, succeeded, failed, unverified, reasons, forbidden, refused } = report.outcomes;
+      const { eligible, succeeded, failed, unverified, reasons, forbidden } = report.outcomes;
+      const uncounted = describeUncounted(report.outcomes);
       const other = describeOtherFailures(report);
       const forbidPart = forbidden
         ? ` | Forbidden branches: ${forbidden.checked - forbidden.violated}/${forbidden.checked} clean${forbidden.violated ? `, ${forbidden.violated} violated` : ""}`
         : "";
-      lines.push(`Outcomes: ${eligible} eligible, ${succeeded} succeeded, ${failed} failed, ${unverified} unverified${other ? `, ${other}` : ""}${forbidPart}${refused ? ` | Calls: ${describeRefused(refused)}` : ""}`);
+      lines.push(`Outcomes: ${eligible} eligible, ${succeeded} succeeded, ${failed} failed, ${unverified} unverified${other ? `, ${other}` : ""}${forbidPart}${uncounted ? ` | Calls: ${uncounted}` : ""}`);
       const counts = Object.entries(reasons).map(([reason, count]) => `${reason}=${count}`);
       if (counts.length) lines.push(`Outcome reasons: ${counts.join(", ")}`);
     }
@@ -3104,7 +3240,8 @@ export function formatCheckReport(
     }
     lines.push(
       `habaki check ${passed ? "PASSED" : "FAILED"}: ${report.tracesChecked} trace(s), ` +
-        `${report.violations.length} violation(s), ${report.warnings.length} warning(s).`,
+        `${report.violations.length} violation(s), ${report.warnings.length} warning(s).` +
+        unexpectedWrites(report, formatOpts.caseDetails).map(({ text, howToFail }) => ` UNEXPECTED CHANGE: ${text} ${howToFail}`).join(""),
     );
     // A log is read from the top, so the verdict comes first.
     return [lines.pop(), ...lines].join("\n");
@@ -3160,15 +3297,20 @@ export function formatCheckReport(
     : describeReportHeadline(report, cases);
   lines.push(`${verdictBadge}  ${bold(headline)}${report.strictWarnings ? dim(" (strict warnings)") : ""}`);
 
+  // Beside the verdict, so that nobody reads the pass and stops there.
+  const unexpected = unexpectedWrites(report, cases);
+  for (const { text, howToFail } of unexpected) lines.push(`${yellow(bold("! UNEXPECTED CHANGE"))}  ${bold(text)}`, `    ${howToFail}`);
+
   lines.push(...comparison);
 
   if (report.outcomes && !noMatch) {
-    const { eligible, succeeded, failed, unverified, forbidden, refused } = report.outcomes;
+    const { eligible, succeeded, failed, unverified, forbidden } = report.outcomes;
+    const uncounted = describeUncounted(report.outcomes);
     const other = describeOtherFailures(report);
     const forbidPart = forbidden
       ? ` | Should not act: ${forbidden.checked - forbidden.violated}/${forbidden.checked} untouched${forbidden.violated ? `, ${forbidden.violated} acted` : ""}`
       : "";
-    lines.push(dim(`Outcomes: ${eligible} eligible, ${succeeded} succeeded, ${failed} failed, ${unverified} unverified${other ? `, ${other}` : ""}${forbidPart}${refused ? ` | Calls: ${describeRefused(refused)}` : ""}`));
+    lines.push(dim(`Outcomes: ${eligible} eligible, ${succeeded} succeeded, ${failed} failed, ${unverified} unverified${other ? `, ${other}` : ""}${forbidPart}${uncounted ? ` | Calls: ${uncounted}` : ""}`));
   }
   if (report.acceptedCalls && !noMatch) lines.push(dim(`Accepted by this rule: ${describeAcceptedCalls(report.acceptedCalls)}`));
   if (formatOpts.sourceLabel) {
@@ -3187,12 +3329,8 @@ export function formatCheckReport(
     const cleanNoOpCases = cases.filter(c => c.status === "clean");
     const excludedCases = cases.filter(c => c.status === "excluded");
 
-    const renderRunBlock = (c: CheckCaseDetail, mark: string) => {
-      const headline = plainCaseHeadline(c, writeTool);
-      const refSuffix = c.traceRef && c.traceRef !== c.caseLabel ? dim(` [${c.traceRef}]`) : "";
-      lines.push("");
-      lines.push(`  ${mark} ${bold(c.caseLabel)}  ${bold(headline)}${refSuffix}`);
-
+    const describeRun = (c: CheckCaseDetail): string[] => {
+      const lines: string[] = [];
       if (c.idComparison) {
         const cmp = c.idComparison;
         lines.push(`      ${cmp.readTool}  returned  ${cmp.lookupToken}`);
@@ -3223,10 +3361,21 @@ export function formatCheckReport(
       }
       const also = describeAlso(c);
       if (also) lines.push(`      Also: ${also}`);
+      return lines;
+    };
+    const renderRuns = (runs: CheckCaseDetail[], mark: string) => {
+      const described = runs.map(c => ({ c, headline: plainCaseHeadline(c, writeTool), body: describeRun(c) }));
+      for (const group of groupSame(described, ({ headline, body }) => [headline, ...body].join("\n"))) {
+        const { headline, body } = group[0]!;
+        const names = group.map(({ c }) => ({ label: c.caseLabel, ref: c.traceRef && c.traceRef !== c.caseLabel ? dim(` [${c.traceRef}]`) : "" }));
+        lines.push("", group.length === 1 ? `  ${mark} ${bold(names[0]!.label)}  ${bold(headline)}${names[0]!.ref}` : `  ${mark} ${bold(`${group.length} runs`)}  ${bold(headline)}`);
+        if (group.length > 1) lines.push(`      ${names.map(({ label, ref }) => label + ref).join(", ")}`);
+        lines.push(...body);
+      }
     };
 
-    for (const c of failedCases) renderRunBlock(c, red("✗"));
-    for (const c of uncertainCases) renderRunBlock(c, yellow("?"));
+    renderRuns(failedCases, red("✗"));
+    renderRuns(uncertainCases, yellow("?"));
 
     const fineParts: string[] = [];
     if (passedCases.length > 0) {
@@ -3258,13 +3407,19 @@ export function formatCheckReport(
     ], { ...formatOpts.caseNotes, showCaseNames: report.showCaseNames });
     if (notes.length) lines.push("", ...notes.map(note => dim(`  ${note}`)));
 
-    const advisoryWarnings = report.warnings.filter(w => !w.metadata.blocking && w.kind !== "no_matching_traces");
+    const advisoryWarnings = report.warnings.filter(w => !w.metadata.blocking && w.kind !== "no_matching_traces" && w.kind !== "unexpected_write");
     if (advisoryWarnings.length > 0) {
       lines.push("");
       lines.push(dim(report.strictWarnings ? "Warnings (strict mode, blocks CI):" : "Advisory warnings (does not block CI):"));
+      // The same new tool in fifty runs is one thing to look at.
+      const sentences = new Map<string, { count: number; kind: string }>();
       for (const w of advisoryWarnings) {
-        const exp = plainExplanation(w.kind);
-        lines.push(w.kind === "first_step_unchecked" || w.kind === "list_items_unchecked" ? `  ${yellow("!")} ${w.message} ${dim(`(${w.kind})`)}` : `  ${yellow("!")} ${exp.headline}${w.canonicalToolKey ? ` on ${w.canonicalToolKey}` : ""} ${dim(`(${w.kind})`)}`);
+        const inFull = ["first_step_unchecked", "list_items_unchecked", "new_optional_tool"].includes(w.kind);
+        const text = inFull ? w.message : `${plainExplanation(w.kind).headline}${w.canonicalToolKey ? ` on ${w.canonicalToolKey}` : ""}`;
+        sentences.set(text, { count: (sentences.get(text)?.count ?? 0) + 1, kind: w.kind });
+      }
+      for (const [text, { count, kind }] of sentences) {
+        lines.push(`  ${yellow("!")} ${count > 1 ? `${count} times: ` : ""}${text} ${dim(`(${kind})`)}`);
       }
     }
     return lines.join("\n");
@@ -3300,7 +3455,7 @@ export function formatCheckReport(
   }
 
   const blockingWarnings = report.warnings.filter(w => Boolean(w.metadata.blocking));
-  const advisoryWarnings = report.warnings.filter(w => !w.metadata.blocking);
+  const advisoryWarnings = report.warnings.filter(w => !w.metadata.blocking && w.kind !== "unexpected_write");
 
   if (blockingWarnings.length > 0) {
     lines.push("");

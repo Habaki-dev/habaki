@@ -204,7 +204,7 @@ describe.concurrent("guides", () => {
               writeFileSync(path.join(own, "evals.mjs"), OWN_EVALS);
               writeFileSync(path.join(own, "package.json"), JSON.stringify({ private: true, scripts: { eval: "node evals.mjs" } }));
             }
-            result = await run(block.text.replace(/^habaki protect .*--out .*$/gm, "$& --approve"), own, `${own}-state`, true);
+            result = await run(block.text.replace(/^habaki protect (?!.*--diagnose).*--file .*$/gm, "$& --approve"), own, `${own}-state`, true);
           } else {
             // Once the pages install from npm, the packed file stands in for the published one.
             const script = block.text.replace(/^(npm install (?:-\S+ )*)habaki@\S+/gm, `$1--offline "${tarball}"`);

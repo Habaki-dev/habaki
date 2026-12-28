@@ -7,7 +7,41 @@ order: 8
 
 # LangGraph and LangChain
 
-LangGraph doesn't send OpenTelemetry traces by itself. Add an instrumentation package that records its tool calls, and Habaki captures them. This guide uses OpenInference. OpenLLMetry and LangSmith's own OpenTelemetry export work too. The versions that were tried are in [Supported frameworks](../support-matrix.md).
+LangGraph doesn't send OpenTelemetry traces by itself. Three packages do it for you, and you don't change any code.
+
+## Record the agent you have
+
+Work in your agent's folder, in the Python environment that it runs in:
+
+<!-- not run: downloads packages -->
+```bash
+pip install opentelemetry-distro opentelemetry-exporter-otlp-proto-http openinference-instrumentation-langchain
+```
+
+Put this in front of the command that runs your test cases. `python run_evals.py` stands for yours:
+
+<!-- not run: needs your own agent -->
+```bash
+habaki capture --out good.jsonl --require-traces -- opentelemetry-instrument python run_evals.py
+habaki protect --file good.jsonl
+```
+
+`opentelemetry-instrument` turns the tracing on when Python starts. Each `invoke` of your graph becomes one run. We tried this with an invented LangGraph agent, a scripted model, `opentelemetry-distro` 0.67b2 and `openinference-instrumentation-langchain` 0.1.94 on Python 3.13. It needs a Habaki version after 1.0.0-rc.1.
+
+- **Mock the tools that change things.** Habaki records what happens. It doesn't stop a real refund.
+- **Record at least four good runs**, each about another record.
+- **Name your test cases** when you want results to say `case:late-order` and not `Case #3`. Put this around each run:
+
+```python
+from openinference.instrumentation import using_tags
+
+with using_tags(["case:late-order"]):
+    agent.invoke(...)
+```
+
+If your script already sets up OpenTelemetry itself, leave `opentelemetry-instrument` out and use only the part after the comment in the example below. This guide uses OpenInference. OpenLLMetry and LangSmith's own OpenTelemetry export work too. The versions that were tried are in [Supported frameworks](../support-matrix.md).
+
+## A complete example
 
 You need Python 3, and Habaki installed as in the [quickstart](../quickstart.md). Start in that folder and make a new one inside it. If you opened a new terminal, run the `export` line from the quickstart again first.
 
@@ -21,8 +55,6 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install langgraph openinference-instrumentation-langchain opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
 ```
-
-## A complete example
 
 The agent looks up an order and refunds its charge. A scripted model stands in for a real one, so this runs offline. With `--broken` it says that order 1004 was refunded without calling the tool. We ran it with LangGraph 1.3.6 on Python 3.13.
 
@@ -99,12 +131,9 @@ habaki check --contract review/contract.json --file new.jsonl --offline --no-con
       orders_lookup ✓ → refunds_create never called
 ```
 
-## Use it with your agent
+## Good to know
 
-- **Keep your graph as it is.** You need only the part after the comment, in the code that runs your evals.
 - **Use one instrumentation package at a time.** With two, each call is recorded twice.
-- **Give each run its own outer span with a case tag**, as the loop above does. The tag tells Habaki which test case broke.
-- **Mock the tools that change things.** Habaki records what happens. It doesn't stop a real refund.
 - **If a node calls a tool itself**, without a model asking for it, OpenInference leaves out the name of a single argument. The saved rule then says `input` where your code says `charge_id`. It still works.
 
 ## Next

@@ -310,7 +310,7 @@ describe("protect", () => {
 
     // Flag & file loading mistakes
     expect((await run(["protect"])).text).toMatch(/--demo[\s\S]*--file train\.json/);
-    expect((await run(["protect", "--file", file("train.json")])).text).toMatch(/Missing required flag: --out/);
+    expect((await run(["protect", "--holdout", file("held.json")])).text).toMatch(/Missing required flag: --file/);
     expect((await run(["protect", "--file", "-", "--holdout", file("held.json"), "--out", file("r")])).text).toContain("stdin");
 
     const missing = await run(["protect", "--file", file("PRIVATE-missing.json"), "--holdout", file("held.json"), "--out", file("r")]);
@@ -393,7 +393,7 @@ describe("protect", () => {
     expect((await mutate("from-input-only", ([a, b], t) => { (t.input as Record<string, string>).private_arg = (b!.input as { private_arg: string }).private_arg; a!.output = { found: true } as unknown as typeof a.output; })).text)
       .toContain("Everything that the action sends was in the run's input or written by the agent");
     expect((await mutate("custom-ack", ([, b]) => { b!.output = { private_receipt: { accepted: true } } as unknown as typeof b.output; })).text)
-      .toMatch(/a field that is true in every run[\s\S]*--success-path/);
+      .toMatch(/One field is true in every run[\s\S]*--success-path/);
     expect(output.join("\n")).not.toContain("private_receipt");
     expect((await mutate("negative-ack", ([, b]) => { b!.output = { private_err: false } as unknown as typeof b.output; })).text)
       .toContain("--success-equals false");
@@ -463,7 +463,7 @@ describe("protect", () => {
     // Existing --out and check error hygiene (no paths or raw inputs leaked)
     const existsErr = await run(["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("PRIVATE-out"), "--approve"]);
     expect(existsErr.code).toBe(1);
-    expect(existsErr.text).toContain("--out already exists");
+    expect(existsErr.text).toContain("The folder for the rule already exists (--out");
     expect(existsErr.text).not.toContain("PRIVATE-out");
 
     const checkMissing = await run(["check", "--offline", "--no-config", "--contract", file("PRIVATE-out/contract.json"), "--file", file("PRIVATE-cand.json")]);

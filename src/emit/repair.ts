@@ -1,3 +1,5 @@
+import { describeCaseValueChanges, listCases } from "./case-values.js";
+import { unexpectedWrites } from "./unexpected-writes.js";
 import { describeAcceptedCalls } from "../analyze/accepted-calls.js";
 import { explainCaseLabels, isHiddenCaseLabel, isPublicCaseLabel, type CaseLabelNotes } from "../analyze/case-names.js";
 import { plural } from "../messages.js";
@@ -20,7 +22,7 @@ import type { EfficiencySummary } from "../ir/workflow.js";
 import type { ReportDiff } from "./diff.js";
 import { findingTitles } from "./labels.js";
 import {
-  describeAlsoWrong, describeComparisonGap, describeNoMatch, describeOtherFailures, describeRuleInPlainEnglish, overlapFix, plainCaseHeadline, plainExplanation,
+  describeAlsoWrong, describeComparisonGap, describeNoMatch, describeOtherFailures, describeRuleInPlainEnglish, ERROR_REPLY, errorReplyFix, groupSame, overlapFix, plainCaseHeadline, plainExplanation,
 } from "./plain-english.js";
 
 function hasMaskedInput(value: unknown): boolean {
@@ -90,6 +92,7 @@ const repairs: Record<Finding["kind"], string> = {
   trusted_arg_violation: "Take the restricted argument from validated input. Test that tool output cannot override it.",
   byte_ceiling_regression: "Project only consumed fields or paginate large results. Verify that the consumer still receives each required field.",
   latency_ceiling_regression: "Use a timed mock to isolate stalls. Bound waits and test that a timeout leaves the task incomplete.",
+  unexpected_write: "Check in the trace whether this call was right. If it wasn't, fix the agent. To make such a call fail, learn the rule again with habaki protect --strict.",
   new_optional_tool: "Review why this path now uses another tool and whether its permissions are necessary.",
   first_step_unchecked: "Learn the rule again from the good runs, so that it also covers the tool that makes the record.",
   list_items_unchecked: "Learn the rule again with habaki protect, so that it compares which item of the list each value comes from. Test a mock that returns two items.",
@@ -392,6 +395,9 @@ export function sanitizeCaseSummary(
     } else if (reason === "outcome_argument_changed" && mismatchedArgs?.length && writeTool) {
       evidence = `\`${writeTool}\` got another value for ${mismatchedArgs.map(arg => `\`${arg}\``).join(" and ")} than every good run`;
       fix = repairs.outcome_argument_changed;
+    } else if (reason === "outcome_value_unclear" && observedReply === ERROR_REPLY && mismatchedArgs?.[0]) {
+      evidence = `Replied with an error, and \`${mismatchedArgs[0]}\` is written in another form than its source`;
+      fix = errorReplyFix(mismatchedArgs[0]);
     } else if (reason) {
       const unnamed = offendingTool && !headline.includes(offendingTool) ? `\`${offendingTool}\`: ` : "";
       evidence = unnamed + plainExplanation(reason).shortCause;
@@ -437,6 +443,9 @@ function renderGroupedFindings(findings: readonly Finding[], privacy: ScanPrivac
 /** A case name can hold underscores and square brackets, which Markdown would read as emphasis or a link. */
 const markdownText = (text: string): string => text.replace(/[_[\]]/g, "\\$&");
 
+/** Everything that a report says about a run, apart from which run it is. */
+const sameProblem = ({ caseLabel: _, traceIndex: __, ...rest }: SanitizedCaseSummary): string => JSON.stringify(rest);
+
 function escapeTableCell(text: string): string {
   return text.replaceAll("|", "\\|").replaceAll("\n", " ");
 }
@@ -444,6 +453,15 @@ function escapeTableCell(text: string): string {
 function fmtSignedPct(pct: number | null): string {
   if (pct === null) return "";
   return pct > 0 ? ` (+${pct}%)` : ` (${pct}%)`;
+}
+
+/** GitHub shows this as a coloured box. It comes before everything but the verdict, also when that is a pass. */
+function alertUnexpectedWrites(current: CheckReport, opts: CheckMarkdownOptions | undefined, privacy: ScanPrivacySession): string[] {
+  const found = unexpectedWrites(current, opts?.caseDetails, {
+    tool: name => privacy.sanitizeLabel(name, "tool"),
+    label: detail => markdownText(safePublicCaseLabel(detail.caseLabel, detail.traceIndex, opts?.contractFile?.showCaseNames)),
+  });
+  return found.length ? ["> [!WARNING]", ...found.flatMap(({ text, howToFail }, i) => [...(i ? [">"] : []), `> **Unexpected change:** ${text} ${howToFail}`]), ""] : [];
 }
 
 /** A shareable repair brief for a developer or coding agent. Never interpolate raw
@@ -485,6 +503,7 @@ export function formatCheckMarkdown(
   const lines = [
     `# Workflow check · ${passed ? "Pass" : "Fail"}`,
     "",
+    ...alertUnexpectedWrites(current, opts, privacy),
     ...(current.passed && !passed ? ["The rules passed, but the runs are worse than the baseline.", ""] : []),
     summaryParts.join(" · "),
   ];
@@ -609,16 +628,20 @@ export function formatCheckPrompt(
     lines.push(`Status: ${plural(current.tracesChecked, "trace")} checked | ${plural(current.violations.length, "violation")} | ${plural(current.warnings.length, "warning")}`);
   }
 
+  for (const { text } of unexpectedWrites(current, [], { tool: name => privacy.sanitizeLabel(name, "tool") })) lines.push(`Unexpected change: ${text}`);
+
   if (affected.length > 0) {
     lines.push("", "Failing / unverified cases:");
-    affected.forEach((c, idx) => {
+    groupSame(affected, sameProblem).forEach((group, idx) => {
+      const c = group[0]!;
       const tag = c.status === "unverified" ? "UNVERIFIED" : c.selection === "forbidden" ? "FORBIDDEN" : "FAIL";
       const plainEvidence = c.evidence?.replaceAll("`", "").replaceAll("**", "");
       // A coding agent must not get the advice to accept the call. Only a person can say that it is right.
       const plainFix = c.reason === "security_finding" ? undefined : c.fix?.replaceAll("`", "");
       // A coding agent can't look up a hidden name, but it can count the runs in the file.
-      const place = isHiddenCaseLabel(c.caseLabel) ? ` (run ${c.traceIndex + 1} in the trace file)` : "";
-      lines.push(`${idx + 1}. ${c.caseLabel}${place} [${tag}] ${c.headline}${c.reason ? ` (${c.reason})` : ""}`);
+      const names = group.map(({ caseLabel, traceIndex }) => caseLabel + (isHiddenCaseLabel(caseLabel) ? ` (run ${traceIndex + 1} in the trace file)` : ""));
+      lines.push(`${idx + 1}. ${group.length > 1 ? `${group.length} runs` : names[0]} [${tag}] ${c.headline}${c.reason ? ` (${c.reason})` : ""}`);
+      if (group.length > 1) lines.push(`   Runs: ${names.join(", ")}`);
       if (plainEvidence) lines.push(`   Evidence: ${plainEvidence}`);
       if (plainFix) lines.push(`   Fix: ${plainFix}`);
     });
@@ -645,6 +668,7 @@ export function formatCheckPrompt(
     for (const r of safeReasons) {
       lines.push(`- ${r}`);
     }
+    if (diff.efficiency.changedValues?.length) lines.push(`Sent another value than the saved good run: ${listCases(diff.efficiency.changedValues)}`);
   }
 
   const verifyContract = opts?.contractPath?.trim() || "review/contract.json";
@@ -690,12 +714,14 @@ export function formatPrComment(
   } else {
     verdict = "PASS";
   }
-  const verdictEmoji = verdict === "PASS" || verdict === "FIXED" ? "✅" : verdict === "UNVERIFIED" ? "⚠️" : "❌";
+  const unexpected = alertUnexpectedWrites(current, opts, privacy);
+  const verdictEmoji = verdict === "PASS" || verdict === "FIXED" ? unexpected.length ? "⚠️" : "✅" : verdict === "UNVERIFIED" ? "⚠️" : "❌";
 
   const lines: string[] = [
     "<!-- habaki-pr-comment -->",
-    `## ${verdictEmoji} habaki check · ${verdict}`,
+    `## ${verdictEmoji} habaki check · ${verdict}${unexpected.length && current.passed && !effectiveDiffFailing ? ", but look at an unexpected change" : ""}`,
     "",
+    ...unexpected,
   ];
 
   const noMatch = describeNoMatch(current);
@@ -747,11 +773,13 @@ export function formatPrComment(
       "| Case | Status | Issue | Evidence | Fix |",
       "| :--- | :--- | :--- | :--- | :--- |",
     );
-    for (const c of affected) {
+    for (const group of groupSame(affected, sameProblem)) {
+      const c = group[0]!;
       const badge = c.status === "unverified" ? "UNVERIFIED" : c.selection === "forbidden" ? "FORBIDDEN" : "FAIL";
+      const names = group.map(({ caseLabel }) => `\`${escapeTableCell(caseLabel)}\``).join(", ");
       const issue = c.reason ? `${c.headline} (\`${c.reason}\`)` : c.headline;
       lines.push(
-        `| \`${escapeTableCell(c.caseLabel)}\` | ${badge} | ${escapeTableCell(issue)} | ${escapeTableCell(c.evidence ?? "-")} | ${escapeTableCell(c.fix ?? "-")} |`,
+        `| ${group.length > 1 ? `**${group.length} runs:** ` : ""}${names} | ${badge} | ${escapeTableCell(issue)} | ${escapeTableCell(c.evidence ?? "-")} | ${escapeTableCell(c.fix ?? "-")} |`,
       );
     }
     const notes = explainCaseLabels(affected.map(c => c.caseLabel), { ...opts?.caseNotes, showCaseNames: current.showCaseNames });
@@ -838,6 +866,7 @@ export function formatPrComment(
       lines.push("", `**Missing cases:** ${names.map(name => `\`${name}\``).join(", ")}${e.missingCases.length > names.length ? ` and ${e.missingCases.length - names.length} more` : ""}`);
     }
     if (e.casesNotCompared) lines.push("", `**Cases not compared:** ${e.casesNotCompared}`);
+    for (const { title, text } of describeCaseValueChanges(e)) lines.push("", `**${title}:** ${text}`);
     if (e.limitations.length > 0) {
       lines.push("", `**Unit cost note:** ${e.limitations.join(" ")}`);
     }

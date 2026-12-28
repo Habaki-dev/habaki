@@ -36,7 +36,7 @@ habaki protect --demo
 
 ## 2. Pick the workflow and the incident
 
-Choose a workflow that looks something up and then changes something, such as finding a pull request's issue and posting about it. A good incident is one where the action was skipped, repeated, done with the wrong ID, or started too early. Habaki can't catch a badly written answer, or a wrong amount or queue that the agent chose itself.
+Choose a workflow that looks something up and then changes something, such as finding a pull request's issue and posting about it. A good incident is one where the action was skipped, repeated, done with an ID that the agent never looked up, or started too early. An agent that looked up the wrong record and acted on that one is caught only in a test case with exactly the same input as a saved good run. Habaki can't catch a badly written answer, or a wrong amount or queue that the agent chose itself.
 
 Write down what should happen before you run anything:
 

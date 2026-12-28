@@ -6,7 +6,7 @@ order: 1
 
 # Quickstart
 
-Habaki checks your AI agent's recorded runs and fails when the agent skips a required action, does it twice, or uses the wrong ID. In this guide you install it and catch a skipped refund in a small agent. It takes about five minutes. You need Node.js 22 or later, npm and Bash.
+Habaki checks your AI agent's recorded runs and fails when the agent skips a required action, does it twice, or uses an ID that it didn't look up. In this guide you install it and catch a skipped refund in a small agent. It takes about five minutes. You need Node.js 22 or later, npm and Bash.
 
 Nothing here calls a model or the network. The orders are invented.
 
@@ -87,7 +87,7 @@ node evals.mjs good.json
 ## 4. Turn them into a rule
 
 ```bash
-habaki protect --file good.json --out review --approve
+habaki protect --file good.json --approve
 ```
 
 Habaki works out what the good runs have in common and tests the rule on a run it held back:
@@ -134,7 +134,7 @@ But the last refund for order 1004 failed. The customer never got the money. Che
 
 <!-- exit 1 -->
 ```bash
-habaki check --contract review/contract.json --file new.json --offline --no-config
+habaki check --file new.json
 ```
 
 <!-- output -->
@@ -143,7 +143,7 @@ habaki check --contract review/contract.json --file new.json --offline --no-conf
       orders_lookup ✓ → refunds_create never called
 ```
 
-The command exits with code 1, so it fails a build.
+`check` finds the rule in `review/` by itself. It exits with code 1, so it fails a build.
 
 ## 6. Fix it
 
@@ -160,7 +160,7 @@ export async function refund(order, tools) {
 
 ```bash
 node evals.mjs fixed.json
-habaki check --contract review/contract.json --file fixed.json --before new.json --offline --no-config
+habaki check --file fixed.json --before new.json
 ```
 
 <!-- output -->

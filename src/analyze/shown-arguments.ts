@@ -3,7 +3,7 @@ import type { NormalizedStep, NormalizedTrace } from "../ir/trace.js";
 import { evaluateSanitizedJsonPath, extractStepArgValue, isIdField } from "./check.js";
 import { flattenObjectLeaves } from "./loops.js";
 import { compareValues } from "./notation.js";
-import { echoes, isHidden } from "./reply.js";
+import { echoes, isHidden, STATUS_KEY_RE } from "./reply.js";
 import { leafKey, plainKey } from "./reply-fields.js";
 
 /**
@@ -67,13 +67,33 @@ const earlierReplies = (write: NormalizedStep, run: Pick<NormalizedTrace, "steps
   (run?.steps.slice(0, Math.max(0, run.steps.indexOf(write))) ?? [])
     .filter(step => step.canonicalToolKey !== write.canonicalToolKey && !step.isError).map(step => step.output);
 
+const fieldOf = (object: Fields, key: string): unknown => object[Object.keys(object).find(name => plainKey(name) === key)!];
+const holdersOf = (write: NormalizedStep, run: Pick<NormalizedTrace, "steps"> | undefined, key: string): Fields[] =>
+  earlierReplies(write, run).flatMap(reply => objectsIn(reply)).filter(object => Object.keys(object).some(name => plainKey(name) === key));
+
+/** The same, but only from an earlier reply that names the record. */
+export function valueOfRecord(write: NormalizedStep, run: Pick<NormalizedTrace, "steps"> | undefined, key: string, ids: unknown[]): { value: unknown } | undefined {
+  const last = holdersOf(write, run, key).filter(object => identityOf(object).some(value => ids.some(id => echoes(id, value)))).at(-1);
+  return last && { value: fieldOf(last, key) };
+}
+
 /** What the latest earlier reply had under this name, for the same record when a reply names it. */
 export function valueBefore(write: NormalizedStep, run: Pick<NormalizedTrace, "steps"> | undefined, key: string, ids: unknown[]): { value: unknown } | undefined {
-  const holders = earlierReplies(write, run).flatMap(reply => objectsIn(reply))
-    .filter(object => Object.keys(object).some(name => plainKey(name) === key));
-  const own = holders.filter(object => identityOf(object).some(value => ids.some(id => echoes(value, id))));
-  const last = (own.length ? own : holders).at(-1);
-  return last && { value: last[Object.keys(last).find(name => plainKey(name) === key)!] };
+  const own = valueOfRecord(write, run, key, ids);
+  if (own) return own;
+  const last = holdersOf(write, run, key).at(-1);
+  return last && { value: fieldOf(last, key) };
+}
+
+/**
+ * Whether an earlier reply already had this value under this name. An address inside an order has no ID of its own, so
+ * when no reply names the record right there, any part without an ID counts: it may be the order's or the customer's.
+ */
+export function wasShownBefore(write: NormalizedStep, run: Pick<NormalizedTrace, "steps"> | undefined, key: string, ids: unknown[], value: unknown): boolean | undefined {
+  const found = valueBefore(write, run, key, ids);
+  if (!found || echoes(found.value, value)) return found && true;
+  if (STATUS_KEY_RE.test(key) || valueOfRecord(write, run, key, ids)) return false;
+  return holdersOf(write, run, key).some(object => !identityOf(object).length && echoes(fieldOf(object, key), value));
 }
 
 /** Words with which the agent leaves the choice to the tool. "auto" may well become the value that was there before. */

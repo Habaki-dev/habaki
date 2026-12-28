@@ -282,6 +282,25 @@ export interface ScanCostSummary {
   byModel: ModelCostBreakdown[];
 }
 
+/** What each case of a baseline sent to one tool, as parts of digests. See src/analyze/case-values.ts. */
+export interface CaseValues {
+  tool: string;
+  /** The arguments that a later run of the same case has to repeat. */
+  compared: string[];
+  /** Arguments that may differ, such as free text. */
+  notCompared: string[];
+  cases: Array<{
+    /** The name of the case without `case:`, if results may show it. In a new report also "Hidden case 2" or "Case #3". */
+    case?: string;
+    key: string;
+    /**
+     * One text for each right answer: a fingerprint for each name in `compared`, with spaces between them. "-" stands for
+     * an argument that wasn't sent, "*" for one that may have any value, and "hidden" for one that wasn't recorded.
+     */
+    calls: string[];
+  }>;
+}
+
 export interface EfficiencySummary {
   eligible: number;
   succeeded: number;
@@ -307,6 +326,7 @@ export interface EfficiencySummary {
   excludedCaseCounts?: [number, number][];
   excludedNamedCaseCounts?: [string, number][];
   excludedHiddenCaseCounts?: number[];
+  caseValues?: CaseValues[];
 }
 
 export interface AgentSourceSummary {

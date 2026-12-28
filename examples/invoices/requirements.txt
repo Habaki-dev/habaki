@@ -1,0 +1,5 @@
+# Tested with Python 3.13. Pinned so the example behaves the same everywhere.
+openai-agents==0.29.0
+openinference-instrumentation-openai-agents==2.9.4
+opentelemetry-sdk==1.46.2
+opentelemetry-exporter-otlp-proto-http==1.46.2

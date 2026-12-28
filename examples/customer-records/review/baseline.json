@@ -1,0 +1,843 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-28T03:13:25.654Z",
+  "source": "file",
+  "summary": {
+    "tracesScanned": 40,
+    "tracesClosed": 40,
+    "tracesSkippedInFlight": 0,
+    "telemetryMode": "full_io",
+    "clustersFound": 2,
+    "unclusteredTraces": 0,
+    "textOnlyTraces": 2,
+    "quarantinedTraces": 0,
+    "truncationCount": 0,
+    "cost": {
+      "totalInputTokens": 42518,
+      "totalCachedInputTokens": 0,
+      "totalOutputTokens": 2996,
+      "cacheHitRatePct": 0,
+      "estimatedTotalUsd": 0.0218,
+      "estimatedCacheSavingsUsd": null,
+      "estimatedRetryWasteUsd": null,
+      "estimatedSchemaOverheadUsd": null,
+      "estimatedToolResultContextUsd": 0.0025,
+      "pricedTraceCount": 40,
+      "usdPerPricedSession": 0.0005450200000000001,
+      "pricingBasis": "198bd4e06cb4ba9519c6339c372fcfc9c69a07f6d5f81a188a6eb17230450027",
+      "unmeteredTurns": 0,
+      "unpricedModels": [],
+      "byModel": [
+        {
+          "model": "qwen3-4b",
+          "traceCount": 40,
+          "inputTokens": 42518,
+          "cachedInputTokens": 0,
+          "outputTokens": 2996,
+          "estimatedUsd": 0.0218,
+          "rateSource": "builtin_list_rate"
+        }
+      ]
+    },
+    "dailyActivity": [
+      {
+        "date": "2026-12-28",
+        "traceCount": 40,
+        "toolCallCount": 68,
+        "errorCount": 0,
+        "estimatedUsd": 0.0218
+      }
+    ],
+    "efficiency": {
+      "eligible": 30,
+      "succeeded": 30,
+      "failed": 0,
+      "unverified": 0,
+      "reasons": {},
+      "pricedAttempts": 30,
+      "pricedTokenPct": 100,
+      "unmeteredTurns": 0,
+      "estimatedTotalUsd": 0.0187,
+      "usdPerCompletion": 0.00062396,
+      "pricingBasis": "198bd4e06cb4ba9519c6339c372fcfc9c69a07f6d5f81a188a6eb17230450027",
+      "outcomeBasis": "a053a794f071c7155cb5fbe8eb2a44afb2b635152f8138fcc735075329df2f1e",
+      "labeledAttempts": 30,
+      "distinctCases": 30,
+      "caseCounts": [],
+      "namedCaseCounts": [
+        [
+          "case:back-home",
+          1
+        ],
+        [
+          "case:broken-phone",
+          1
+        ],
+        [
+          "case:city-change",
+          1
+        ],
+        [
+          "case:city-wrong",
+          1
+        ],
+        [
+          "case:farm",
+          1
+        ],
+        [
+          "case:home-phone",
+          1
+        ],
+        [
+          "case:lost-phone",
+          1
+        ],
+        [
+          "case:moved-house",
+          1
+        ],
+        [
+          "case:moving-day",
+          1
+        ],
+        [
+          "case:new-contract",
+          1
+        ],
+        [
+          "case:new-flat",
+          1
+        ],
+        [
+          "case:new-job",
+          1
+        ],
+        [
+          "case:new-phone",
+          1
+        ],
+        [
+          "case:new-town",
+          1
+        ],
+        [
+          "case:old-number",
+          1
+        ],
+        [
+          "case:partner-phone",
+          1
+        ],
+        [
+          "case:phone-please",
+          1
+        ],
+        [
+          "case:polite-phone",
+          1
+        ],
+        [
+          "case:retired",
+          1
+        ],
+        [
+          "case:second-phone",
+          1
+        ],
+        [
+          "case:short-city",
+          1
+        ],
+        [
+          "case:short-note",
+          1
+        ],
+        [
+          "case:sister-city",
+          1
+        ],
+        [
+          "case:student-move",
+          1
+        ],
+        [
+          "case:typing-mistake",
+          1
+        ],
+        [
+          "case:urgent-phone",
+          1
+        ],
+        [
+          "case:wedding",
+          1
+        ],
+        [
+          "case:work-phone",
+          1
+        ],
+        [
+          "case:wrong-city",
+          1
+        ],
+        [
+          "case:wrong-digit",
+          1
+        ]
+      ],
+      "caseInputFingerprints": [
+        "06cf08369488d390b1fe100faa52950807c0f23ed3c38e018484477a541bd60e",
+        "0bce4cfc22d3bf01a55825b0fc9a0af089416caf7f7abdf8265ff4788e9a9011",
+        "1177c24947d832ae07719a98173ba984c3bf043467be19beffaf2afe0340da20",
+        "12600f0870cb646f4237cb094d0707f185eaf81420b9044e525e14f79ab5faad",
+        "2d1e11c7e93fc81b70c67e3ff58a7dd333839761c1d071db88846b9d4564c4d2",
+        "2e3877fb30dd78cc19c3ae131e485277f41cd78abb624ce1ba78a73ff0c80780",
+        "3a217c506c3e2fa04032e8b468596fe2b841c1852d0144d2602690bb19cf1fb7",
+        "3bc83c2a64266ce340b99f51a40a2a9d8de1b7b92da236ba93e92309a5d7fb6f",
+        "40d24bd93ca5eb1fa94103c8757389daa880a307be0485963d71d3702e7209ef",
+        "53e44661783b41dd0bc37a8ad4b6acdb755dfe7f4fe528d30a134c3cfed1f559",
+        "54646f685bc7a850a9a64fea3605ac3a6f6a641bea9b229f80d66084fc1e5124",
+        "6a1c3268ad36776448386f6842ac16d502419d065864e981c99916ce848942e9",
+        "6a4795fc8b5923ef40cabb34539792cd5f2c3678ddb2594796fafbac700307b5",
+        "825ba96a20e57b05d2ca68b6f30bff7b2c4b668f8fb83ba2c312f4c3f2f621ec",
+        "919ffe233be2e1febc086cc978e8baa465b62a5639fc81d890369c22f4e85b1b",
+        "93ae56e3e6198a15a7af6e2ac35d891ceeb38b839f2def1cad9bb2737485b9db",
+        "95d9effa0345100b9adb38a6c340cf22131dd21ed4a7df8e22cdf76963760b1b",
+        "9e76bad30a3763d671a2d3a91cd9cc4a9f09a4c02a889f068da0abbc5be7ea2e",
+        "9ea743f45a71086797ae4bcf35d31d88f7b7d8ccdccd35156cd4b507b2cc26bd",
+        "a43c88442737d847141d0326fe29ff37624400029770209ba0edeeb75ccb1a16",
+        "adafdaa1bd3d00d1be3e2edaa96e11ad86e91258ffc4adea2850de77d1e51e1c",
+        "ae84ace5f170162a53d44988501b21a08597305d8db405652605f0876ea405b2",
+        "b09c60536780ef692e2eaf9f9ec599b241942951ce3ab4abede44e2b3caaf8c7",
+        "bbe00247467d0ff27a3eb4ce2e1f6a0705c4a7ad6188b0fb3ae2b5c7478f6c69",
+        "bcaa122e24e62096abb3f93155048c7ed7d9e1310083df6e120d648a6213d36e",
+        "bd1746ad1f2dca60e01cc098fff3589c918e79619ee54420d9a691e682244b2c",
+        "c6b2b280a81f846226ed9955c8fc0e8ffee40fd9217718857cd6cd7957f2ab38",
+        "c6ebdbf037a8e1bcfed17c80a960f50047e9595c9073a67d718136473f8351d9",
+        "c98d392136d1270428ef2d8f00f1e9ec625eb1409f21d3ccb64b3f4e2815f29a",
+        "cd270939872fbaf2ddb7ac22b4cbc7a5a92c833c658e6afa0a11a4cd6c787d00",
+        "d0992e9c571a133af71bfdd681b444dccdb4ce12c823802cbc03c534b760c278",
+        "d5c6736bab2f0e19bab62d63b7ca8b6461c677ea9a97f95884ac5948244d9744",
+        "d941cc27b71048a978c86a3682b892eeb3f88c3ec5e8036a9ef81e32c6a55e19",
+        "e38ab592017b0f47c6af5a3d40ee75e1b61016532bdfa0d5ca13dad480483999",
+        "ed5806492db636bde3aaaab6c5fdf1b9ee114782ff6eef818e57285b301325fe",
+        "ed71aab27573f5275c3bd31c84bbed67eb4230c1ac793ee1c86ff11b4b7592cb",
+        "f00dbac459645ccbfcad0c81763a754a3692da4da6b8e8cc646fbc913497d1b5",
+        "f653fb6623d3ef73cf9367305b659d2cda03df23cc2269b3752270a96afddeb8",
+        "fc64875e0b81e23f059cb20851dc064f933ef4abac38204ca66beab55d48e08b",
+        "fe702ef31cf17acc775373abd7cc180cbce8412f5672670ceb5517aa86c01032"
+      ],
+      "excludedNamedCaseCounts": [
+        [
+          "case:check-phone",
+          1
+        ],
+        [
+          "case:city-question",
+          1
+        ],
+        [
+          "case:city-record",
+          1
+        ],
+        [
+          "case:last-city",
+          1
+        ],
+        [
+          "case:number-check",
+          1
+        ],
+        [
+          "case:phone-question",
+          1
+        ],
+        [
+          "case:same-phone",
+          1
+        ],
+        [
+          "case:still-there",
+          1
+        ],
+        [
+          "case:which-city",
+          1
+        ],
+        [
+          "case:which-phone",
+          1
+        ]
+      ],
+      "forbiddenChecked": 10,
+      "forbiddenViolated": 0,
+      "caseValues": [
+        {
+          "tool": "customers_update",
+          "compared": [
+            "customer_id",
+            "field"
+          ],
+          "notCompared": [
+            "value"
+          ],
+          "cases": [
+            {
+              "case": "back-home",
+              "key": "37abf08f3f28d847",
+              "calls": [
+                "16ad 98"
+              ]
+            },
+            {
+              "case": "broken-phone",
+              "key": "54e8c6278015c0ac",
+              "calls": [
+                "fe4f b1"
+              ]
+            },
+            {
+              "case": "city-change",
+              "key": "6b7b4eacc0d0ae9b",
+              "calls": [
+                "b5fa ed"
+              ]
+            },
+            {
+              "case": "city-wrong",
+              "key": "2bf34d6eb20bead5",
+              "calls": [
+                "57ec 4a"
+              ]
+            },
+            {
+              "case": "farm",
+              "key": "ed851dcbc1ff14a1",
+              "calls": [
+                "5d47 71"
+              ]
+            },
+            {
+              "case": "home-phone",
+              "key": "4ac0dc693764e107",
+              "calls": [
+                "3a2c 44"
+              ]
+            },
+            {
+              "case": "lost-phone",
+              "key": "9bb9171eae334e35",
+              "calls": [
+                "1c2c 1d"
+              ]
+            },
+            {
+              "case": "moved-house",
+              "key": "9aac602cc7b130d4",
+              "calls": [
+                "4096 f4"
+              ]
+            },
+            {
+              "case": "moving-day",
+              "key": "76f72839c66275b4",
+              "calls": [
+                "bc10 f5"
+              ]
+            },
+            {
+              "case": "new-contract",
+              "key": "d8c16f1ec02e6aca",
+              "calls": [
+                "d80c ca"
+              ]
+            },
+            {
+              "case": "new-flat",
+              "key": "b08086cac55c8db6",
+              "calls": [
+                "0eb1 2c"
+              ]
+            },
+            {
+              "case": "new-job",
+              "key": "88401a375cdfe9b3",
+              "calls": [
+                "068e 20"
+              ]
+            },
+            {
+              "case": "new-phone",
+              "key": "fb7df5d8511b1ac9",
+              "calls": [
+                "365a ae"
+              ]
+            },
+            {
+              "case": "new-town",
+              "key": "2aeb3852100d6069",
+              "calls": [
+                "5a97 69"
+              ]
+            },
+            {
+              "case": "old-number",
+              "key": "806475ea8e878c20",
+              "calls": [
+                "8d6a a5"
+              ]
+            },
+            {
+              "case": "partner-phone",
+              "key": "6a43cbba9435705c",
+              "calls": [
+                "6248 f7"
+              ]
+            },
+            {
+              "case": "phone-please",
+              "key": "53a9e23ebd669fe2",
+              "calls": [
+                "584a 5c"
+              ]
+            },
+            {
+              "case": "polite-phone",
+              "key": "5fca4514b8772152",
+              "calls": [
+                "d7f5 4b"
+              ]
+            },
+            {
+              "case": "retired",
+              "key": "975a71f08d967a6d",
+              "calls": [
+                "a93f 06"
+              ]
+            },
+            {
+              "case": "second-phone",
+              "key": "3379c46ed074870d",
+              "calls": [
+                "bd83 25"
+              ]
+            },
+            {
+              "case": "short-city",
+              "key": "1c624611be7a1093",
+              "calls": [
+                "4e0f fe"
+              ]
+            },
+            {
+              "case": "short-note",
+              "key": "d92e3063758a4afb",
+              "calls": [
+                "936e 5d"
+              ]
+            },
+            {
+              "case": "sister-city",
+              "key": "9c9cd80e5ba65f11",
+              "calls": [
+                "fe5a 12"
+              ]
+            },
+            {
+              "case": "student-move",
+              "key": "b776f4d0ac76c62f",
+              "calls": [
+                "e75a 90"
+              ]
+            },
+            {
+              "case": "typing-mistake",
+              "key": "9958682d27a28e2c",
+              "calls": [
+                "b7e5 22"
+              ]
+            },
+            {
+              "case": "urgent-phone",
+              "key": "599aa14ded521f17",
+              "calls": [
+                "5ca8 1e"
+              ]
+            },
+            {
+              "case": "wedding",
+              "key": "8ade4a2722ba892e",
+              "calls": [
+                "867b e5"
+              ]
+            },
+            {
+              "case": "work-phone",
+              "key": "987bea1e12b5c52b",
+              "calls": [
+                "2d41 9b"
+              ]
+            },
+            {
+              "case": "wrong-city",
+              "key": "ada56b1a6adb965e",
+              "calls": [
+                "94d6 24"
+              ]
+            },
+            {
+              "case": "wrong-digit",
+              "key": "194c0e353978a7c9",
+              "calls": [
+                "5d35 cf"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "toolsObserved": [
+    {
+      "canonicalToolKey": "customers_find",
+      "callCount": 38,
+      "errorCount": 0,
+      "totalBytes": 16286,
+      "p50Bytes": 428,
+      "p95Bytes": 432,
+      "p50Ms": 0.582144,
+      "p95Ms": 0.978944,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    },
+    {
+      "canonicalToolKey": "customers_update",
+      "callCount": 30,
+      "errorCount": 0,
+      "totalBytes": 8820,
+      "p50Bytes": 294,
+      "p95Bytes": 294,
+      "p50Ms": 0.612096,
+      "p95Ms": 0.8,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    }
+  ],
+  "bloatHotspots": [
+    {
+      "canonicalToolKey": "customers_find",
+      "callSharePct": 55.9,
+      "byteSharePct": 64.9,
+      "p95Bytes": 432,
+      "truncatedCalls": 0
+    },
+    {
+      "canonicalToolKey": "customers_update",
+      "callSharePct": 44.1,
+      "byteSharePct": 35.1,
+      "p95Bytes": 294,
+      "truncatedCalls": 0
+    }
+  ],
+  "toolReliabilityHotspots": [],
+  "empiricalSecurityFindings": [],
+  "clusters": [
+    {
+      "clusterId": "c_311b9970",
+      "clusterKind": "compilable_workflow",
+      "canonicalSkeleton": [
+        "customers_find",
+        "customers_update"
+      ],
+      "agentScopeId": "root",
+      "traceCount": 30,
+      "nonQuarantinedCount": 30,
+      "quarantinedCount": 0,
+      "traceRefs": [],
+      "quarantinedTraceRefs": [],
+      "enforcedTier": "manual_guards_required",
+      "tierReasons": [
+        "2 unverified_or_mutating_slot(s)"
+      ],
+      "workflow": [
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_1_email",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_1",
+          "targetArgPath": "email"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_1",
+          "toolKey": "customers_find",
+          "supportCount": 30,
+          "clusterSize": 30
+        },
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_2_field",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_2",
+          "targetArgPath": "field"
+        },
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_2_value",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_2",
+          "targetArgPath": "value"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_2",
+          "toolKey": "customers_update",
+          "supportCount": 30,
+          "clusterSize": 30
+        }
+      ],
+      "slots": [
+        {
+          "slotId": "slot_1",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_1",
+            "toolKey": "customers_find",
+            "supportCount": 30,
+            "clusterSize": 30
+          },
+          "canonicalToolKey": "customers_find",
+          "supportCount": 30,
+          "clusterSize": 30,
+          "isOptional": false,
+          "p50Ms": 0.60032,
+          "p95Ms": 0.82688,
+          "p50Bytes": 429,
+          "p95Bytes": 432,
+          "timingCoverage": {
+            "span": 30,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "email",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 30
+              }
+            }
+          ],
+          "dependsOnSlotIds": []
+        },
+        {
+          "slotId": "slot_2",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_2",
+            "toolKey": "customers_update",
+            "supportCount": 30,
+            "clusterSize": 30
+          },
+          "canonicalToolKey": "customers_update",
+          "supportCount": 30,
+          "clusterSize": 30,
+          "isOptional": false,
+          "p50Ms": 0.612096,
+          "p95Ms": 0.8,
+          "p50Bytes": 294,
+          "p95Bytes": 294,
+          "timingCoverage": {
+            "span": 30,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "customer_id",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 30,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.customer.id"
+            },
+            {
+              "argPath": "field",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 30
+              }
+            },
+            {
+              "argPath": "value",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 30
+              }
+            }
+          ],
+          "dependsOnSlotIds": [
+            "slot_1"
+          ]
+        }
+      ],
+      "latency": {
+        "medianTraceMs": 18.384421,
+        "toolCriticalPathMs": 1,
+        "llmTurnOverheadMs": 17,
+        "projectedToolCriticalPathMs": 1,
+        "projectedLatencyDropPct": 94.6,
+        "projectionMode": "parallel_dag",
+        "spanTimedPct": 100
+      },
+      "cost": {
+        "medianTraceUsd": 0.0006,
+        "totalClusterUsd": 0.0187,
+        "projectedCompiledTraceUsd": 0.0006,
+        "projectedSavingsPer1kRunsUsd": 0.02
+      },
+      "retryWaste": {
+        "totalDroppedCalls": 0,
+        "totalWasteMs": 0,
+        "totalWasteBytes": 0
+      },
+      "repeatLoops": [],
+      "unfoldedNestedLoops": [],
+      "findings": [],
+      "constantPlaceholders": []
+    },
+    {
+      "clusterId": "c_b037ed5f",
+      "clusterKind": "exploratory_session",
+      "clusterKindReason": "llm_driven_without_dataflow",
+      "canonicalSkeleton": [
+        "customers_find"
+      ],
+      "agentScopeId": "root",
+      "traceCount": 8,
+      "nonQuarantinedCount": 8,
+      "quarantinedCount": 0,
+      "traceRefs": [],
+      "quarantinedTraceRefs": [],
+      "enforcedTier": "not_compilable",
+      "tierReasons": [
+        "zero_deterministic_bindings_or_steps"
+      ],
+      "workflow": [
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_1_email",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_1",
+          "targetArgPath": "email"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_1",
+          "toolKey": "customers_find",
+          "supportCount": 8,
+          "clusterSize": 8
+        }
+      ],
+      "slots": [
+        {
+          "slotId": "slot_1",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_1",
+            "toolKey": "customers_find",
+            "supportCount": 8,
+            "clusterSize": 8
+          },
+          "canonicalToolKey": "customers_find",
+          "supportCount": 8,
+          "clusterSize": 8,
+          "isOptional": false,
+          "p50Ms": 0.576256,
+          "p95Ms": 0.978944,
+          "p50Bytes": 428,
+          "p95Bytes": 430,
+          "timingCoverage": {
+            "span": 8,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "email",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 8
+              }
+            }
+          ],
+          "dependsOnSlotIds": []
+        }
+      ],
+      "latency": {
+        "medianTraceMs": 11.376088,
+        "toolCriticalPathMs": 1,
+        "llmTurnOverheadMs": 10,
+        "projectedToolCriticalPathMs": null,
+        "projectedLatencyDropPct": null,
+        "projectionMode": "parallel_dag",
+        "spanTimedPct": 100
+      },
+      "cost": {
+        "medianTraceUsd": 0.0003,
+        "totalClusterUsd": 0.0028,
+        "projectedCompiledTraceUsd": null,
+        "projectedSavingsPer1kRunsUsd": null
+      },
+      "retryWaste": {
+        "totalDroppedCalls": 0,
+        "totalWasteMs": 0,
+        "totalWasteBytes": 0
+      },
+      "repeatLoops": [],
+      "unfoldedNestedLoops": [],
+      "findings": [],
+      "constantPlaceholders": []
+    }
+  ]
+}

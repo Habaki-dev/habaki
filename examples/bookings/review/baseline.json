@@ -1,0 +1,810 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-28T03:13:01.684Z",
+  "source": "file",
+  "summary": {
+    "tracesScanned": 40,
+    "tracesClosed": 40,
+    "tracesSkippedInFlight": 0,
+    "telemetryMode": "full_io",
+    "clustersFound": 2,
+    "unclusteredTraces": 0,
+    "quarantinedTraces": 0,
+    "truncationCount": 0,
+    "cost": {
+      "totalInputTokens": 48099,
+      "totalCachedInputTokens": 0,
+      "totalOutputTokens": 2656,
+      "cacheHitRatePct": 0,
+      "estimatedTotalUsd": 0.0235,
+      "estimatedCacheSavingsUsd": null,
+      "estimatedRetryWasteUsd": null,
+      "estimatedSchemaOverheadUsd": null,
+      "estimatedToolResultContextUsd": 0.0006,
+      "pricedTraceCount": 40,
+      "usdPerPricedSession": 0.0005872300000000001,
+      "pricingBasis": "198bd4e06cb4ba9519c6339c372fcfc9c69a07f6d5f81a188a6eb17230450027",
+      "unmeteredTurns": 0,
+      "unpricedModels": [],
+      "byModel": [
+        {
+          "model": "qwen3-4b",
+          "traceCount": 40,
+          "inputTokens": 48099,
+          "cachedInputTokens": 0,
+          "outputTokens": 2656,
+          "estimatedUsd": 0.0235,
+          "rateSource": "builtin_list_rate"
+        }
+      ]
+    },
+    "dailyActivity": [
+      {
+        "date": "2026-12-28",
+        "traceCount": 40,
+        "toolCallCount": 72,
+        "errorCount": 0,
+        "estimatedUsd": 0.0235
+      }
+    ],
+    "efficiency": {
+      "eligible": 32,
+      "succeeded": 32,
+      "failed": 0,
+      "unverified": 0,
+      "reasons": {},
+      "pricedAttempts": 32,
+      "pricedTokenPct": 100,
+      "unmeteredTurns": 0,
+      "estimatedTotalUsd": 0.0201,
+      "usdPerCompletion": 0.0006277,
+      "pricingBasis": "198bd4e06cb4ba9519c6339c372fcfc9c69a07f6d5f81a188a6eb17230450027",
+      "outcomeBasis": "f108b052fc9a1f3653d268021f5bb4c903b8441b86e823d9272982a92678a376",
+      "labeledAttempts": 32,
+      "distinctCases": 32,
+      "caseCounts": [],
+      "namedCaseCounts": [
+        [
+          "case:aqua",
+          1
+        ],
+        [
+          "case:archery",
+          1
+        ],
+        [
+          "case:badminton",
+          1
+        ],
+        [
+          "case:barre",
+          1
+        ],
+        [
+          "case:basketball",
+          1
+        ],
+        [
+          "case:bowling",
+          1
+        ],
+        [
+          "case:boxing",
+          1
+        ],
+        [
+          "case:chess",
+          1
+        ],
+        [
+          "case:circuits",
+          1
+        ],
+        [
+          "case:climbing",
+          1
+        ],
+        [
+          "case:cycling",
+          1
+        ],
+        [
+          "case:dance",
+          1
+        ],
+        [
+          "case:darts",
+          1
+        ],
+        [
+          "case:fencing",
+          1
+        ],
+        [
+          "case:football",
+          1
+        ],
+        [
+          "case:golf",
+          1
+        ],
+        [
+          "case:handball",
+          1
+        ],
+        [
+          "case:hiking",
+          1
+        ],
+        [
+          "case:judo",
+          1
+        ],
+        [
+          "case:karate",
+          1
+        ],
+        [
+          "case:running",
+          1
+        ],
+        [
+          "case:sailing",
+          1
+        ],
+        [
+          "case:skating",
+          1
+        ],
+        [
+          "case:spin",
+          1
+        ],
+        [
+          "case:squash",
+          1
+        ],
+        [
+          "case:stretching",
+          1
+        ],
+        [
+          "case:swimming",
+          1
+        ],
+        [
+          "case:trampoline",
+          1
+        ],
+        [
+          "case:volleyball",
+          1
+        ],
+        [
+          "case:weights",
+          1
+        ],
+        [
+          "case:wrestling",
+          1
+        ],
+        [
+          "case:yoga",
+          1
+        ]
+      ],
+      "caseInputFingerprints": [
+        "14349caf6237ee14734d335824704df782f1089b4721c3d957ac36cc60e5a6a0",
+        "14d32201c14391d472894882f203eba0fd18068df7bcf6af9cf0942718b8d4cd",
+        "19a607278a0e83e2b26a1b23fa1a84b71b16dded843cb8ce7a2669d3605553be",
+        "2cc27af953ef9f05171aa0425829062b2019542b26629c6a68dd65e07cfa9978",
+        "2cf64ae7bbdf2ed9217238eaa4818c452502590437b78d78c45177b75284f943",
+        "37528d459aef00a4d18e2d7611deeda3a3e1bb5e58e2e34d1cb35431ab75912c",
+        "482454863f63e7a8fe1259a8249794eef98e19dc074d4e8ba789e2bdb1f00610",
+        "4aa7c1b94778c5e5bdccd37496c2c25ab6b380c50cb57f519ecee6e981b930f9",
+        "4fcd2e59b59bc8c78f2098dc2abab4c9a3c877616e857fcd30764c8aa58f8da9",
+        "5bf6bc1894ce5e10cd1b7c4938fa91976fdda229e27c80e67ea792e52d1cd7ce",
+        "5cb1f7dccdce51ea8338501477dd76b9d13f7dae58df7416831657abbac1cd49",
+        "62ba060cf1f52aa5c0cc5965ea3195a0fea938301727f9cfff77138c1cc9efc9",
+        "7ae459a35fce91b619b25889f7d745753e1ef1a0d810bc5292bcec3502a19ede",
+        "8065b0361f8aa78e6dd22abfeecf9817ac9ea5fd3e983419416343b9b7ac913b",
+        "83c1e311eafe50f120c0f74bcf0bd66b348bf50d744134dc270308edbbd3b23d",
+        "86dc8249c22c7c3ff1d0196d6051f443ef5023193f0f3e08e673134fb61e7c73",
+        "9efa5f1701e62fffdeec8d6a7c4867a5eb66b6d7fb2be4b50e8d47e813856cec",
+        "a121c0b2105cd246fc16d1f5161fcf083087450968d0212b6dc2da716a2b84e7",
+        "a5072ca6fbae2d22ac3a4e3abb7a0f679ed069d75e72b3b5c309967b43ff1667",
+        "a83edc8843dcd71d6af0cc14559747d8c5fd7d294e3960ea6a8f3d6e65771597",
+        "af3879b8fdf43c0b76e025237b0c2a08cfd50543fcc0ade2114ff1dfed4c7247",
+        "b8c5ae9d5d80fe2c86281d141c159ffe5ce6ff5b97149735d92895f676c96605",
+        "b972378099bec2aa6569c52f84b21d3d64e9593c3723c6a8d84a1a80662be447",
+        "ba2d87c789f4f62ca4f9d93a3d9be3495b9fd30aecbf5d0077cdc9ff5dc0fcf1",
+        "c9171a87b1408686c146fdb76b4635e68c42d8cbc27a732b7eb6135e20b0271b",
+        "cdbe8ba4b26f3c775a9f899c8ef6a76a95aabef363273f655e2fb0e81e43402d",
+        "cf3b30dc1bc122098d494eb33eeede079668fb8839e1ca67d6898fd831ed928b",
+        "d2cb8bbfb9fae59149ed2e6a4eb0492c2fcc5fc4699c97a109b4233f1c64b142",
+        "d73dcc1dd5c700369a07d5259db9695590002c2154d9d8d1227266512c68a0de",
+        "da93183d19d07f67207bd4a6fea499fd02f6257253805fafe56d1c9458ed66ae",
+        "db8ee08b9d5dc710984dd6a345e523d28343f1899fef08772b3e74ba3922cd17",
+        "dc46e1d00c8d04e5139da32461b611348c6ca4d678c969a0f22b49ba265b69ce",
+        "dc67cc32c9a12c6d37a80fc051ffd497bed81489fa77da97dc378b8ea666d972",
+        "dd95d5cc56024dc78e89627e736dd5692bc45082d97f050a01f4909ae98dba3d",
+        "ddfde5fe471879a1e61c51aefefd57ec713a3fb9a3cbaf3feed124d74e896276",
+        "e6647adff77c884d80c62653a2ba26b2daf9152868d15156f1307aed97bbff16",
+        "e7be1e43b09de4292eb392abb17c5a9f053ba62e3640ce003288dcc94f0d48dd",
+        "efd68a217945b066fd63661044aac15d785bc0e6dce1bf15ff640c8f56e39392",
+        "f4b3837d1aa1640d1b53bbcee054747f23aee61253f961301a63647b65e5f82d",
+        "f5327b347037fdc23af40c75c84bcac8a2c93b8253cf46e7fdf013d108150512"
+      ],
+      "excludedNamedCaseCounts": [
+        [
+          "case:cricket",
+          1
+        ],
+        [
+          "case:gymnastics",
+          1
+        ],
+        [
+          "case:hockey",
+          1
+        ],
+        [
+          "case:pilates",
+          1
+        ],
+        [
+          "case:rowing",
+          1
+        ],
+        [
+          "case:surfing",
+          1
+        ],
+        [
+          "case:tennis",
+          1
+        ],
+        [
+          "case:walking",
+          1
+        ]
+      ],
+      "forbiddenChecked": 8,
+      "forbiddenViolated": 0,
+      "caseValues": [
+        {
+          "tool": "bookings_cancel",
+          "compared": [
+            "booking_id"
+          ],
+          "notCompared": [],
+          "cases": [
+            {
+              "case": "aqua",
+              "key": "88970a51e5cdbf2a",
+              "calls": [
+                "df9c"
+              ]
+            },
+            {
+              "case": "archery",
+              "key": "8070b99034744e05",
+              "calls": [
+                "33a9"
+              ]
+            },
+            {
+              "case": "badminton",
+              "key": "0615ebe460f89333",
+              "calls": [
+                "3703"
+              ]
+            },
+            {
+              "case": "barre",
+              "key": "7e7a11a369dfd80b",
+              "calls": [
+                "95ec"
+              ]
+            },
+            {
+              "case": "basketball",
+              "key": "7c7a1b0880b63e6a",
+              "calls": [
+                "ea43"
+              ]
+            },
+            {
+              "case": "bowling",
+              "key": "bb5c0c1c065474c9",
+              "calls": [
+                "4bad"
+              ]
+            },
+            {
+              "case": "boxing",
+              "key": "a5a0b86612918fac",
+              "calls": [
+                "667d"
+              ]
+            },
+            {
+              "case": "chess",
+              "key": "8c2293dda64c2b30",
+              "calls": [
+                "3783"
+              ]
+            },
+            {
+              "case": "circuits",
+              "key": "9dc44f88e0a7d794",
+              "calls": [
+                "5939"
+              ]
+            },
+            {
+              "case": "climbing",
+              "key": "894f4db84d33fa19",
+              "calls": [
+                "28ab"
+              ]
+            },
+            {
+              "case": "cycling",
+              "key": "99ae3d7f26db8f23",
+              "calls": [
+                "c26f"
+              ]
+            },
+            {
+              "case": "dance",
+              "key": "baceac7f45c79626",
+              "calls": [
+                "a49c"
+              ]
+            },
+            {
+              "case": "darts",
+              "key": "c8a80f4beec7d25e",
+              "calls": [
+                "c91a"
+              ]
+            },
+            {
+              "case": "fencing",
+              "key": "562a99dce4c31442",
+              "calls": [
+                "0b55"
+              ]
+            },
+            {
+              "case": "football",
+              "key": "7867967be62a3c85",
+              "calls": [
+                "259d"
+              ]
+            },
+            {
+              "case": "golf",
+              "key": "8358bd266c31d55d",
+              "calls": [
+                "204b"
+              ]
+            },
+            {
+              "case": "handball",
+              "key": "980b47d528663f32",
+              "calls": [
+                "fca1"
+              ]
+            },
+            {
+              "case": "hiking",
+              "key": "f9d96559fc83878c",
+              "calls": [
+                "77d5"
+              ]
+            },
+            {
+              "case": "judo",
+              "key": "897c260465cda62e",
+              "calls": [
+                "cb2b"
+              ]
+            },
+            {
+              "case": "karate",
+              "key": "6e6481561d547732",
+              "calls": [
+                "ba7c"
+              ]
+            },
+            {
+              "case": "running",
+              "key": "19ec7f18051a90aa",
+              "calls": [
+                "790f"
+              ]
+            },
+            {
+              "case": "sailing",
+              "key": "e8845e3960692c3e",
+              "calls": [
+                "1882"
+              ]
+            },
+            {
+              "case": "skating",
+              "key": "fe8b438020632f83",
+              "calls": [
+                "906f"
+              ]
+            },
+            {
+              "case": "spin",
+              "key": "381ca47cd3d003d9",
+              "calls": [
+                "baf3"
+              ]
+            },
+            {
+              "case": "squash",
+              "key": "b185f0668f491f6e",
+              "calls": [
+                "4959"
+              ]
+            },
+            {
+              "case": "stretching",
+              "key": "2290e7d0973e61bf",
+              "calls": [
+                "4890"
+              ]
+            },
+            {
+              "case": "swimming",
+              "key": "702d096d07f2bc9c",
+              "calls": [
+                "ad4e"
+              ]
+            },
+            {
+              "case": "trampoline",
+              "key": "79b902d86426d01e",
+              "calls": [
+                "46f4"
+              ]
+            },
+            {
+              "case": "volleyball",
+              "key": "e60105b341587111",
+              "calls": [
+                "bee3"
+              ]
+            },
+            {
+              "case": "weights",
+              "key": "868b3d166207be81",
+              "calls": [
+                "8ddc"
+              ]
+            },
+            {
+              "case": "wrestling",
+              "key": "80f288a0f9b04899",
+              "calls": [
+                "5688"
+              ]
+            },
+            {
+              "case": "yoga",
+              "key": "928b624fb7818add",
+              "calls": [
+                "c756"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "toolsObserved": [
+    {
+      "canonicalToolKey": "bookings_find",
+      "callCount": 40,
+      "errorCount": 0,
+      "totalBytes": 5296,
+      "p50Bytes": 132,
+      "p95Bytes": 136,
+      "p50Ms": 0.054702,
+      "p95Ms": 0.184848,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    },
+    {
+      "canonicalToolKey": "bookings_cancel",
+      "callCount": 32,
+      "errorCount": 0,
+      "totalBytes": 576,
+      "p50Bytes": 18,
+      "p95Bytes": 18,
+      "p50Ms": 0.058833,
+      "p95Ms": 0.196975,
+      "policy": {
+        "sideEffect": "unknown",
+        "verified": false
+      },
+      "advisoryHints": []
+    }
+  ],
+  "bloatHotspots": [
+    {
+      "canonicalToolKey": "bookings_find",
+      "callSharePct": 55.6,
+      "byteSharePct": 90.2,
+      "p95Bytes": 136,
+      "truncatedCalls": 0
+    }
+  ],
+  "toolReliabilityHotspots": [],
+  "empiricalSecurityFindings": [],
+  "clusters": [
+    {
+      "clusterId": "c_fecde55e",
+      "clusterKind": "compilable_workflow",
+      "canonicalSkeleton": [
+        "bookings_find",
+        "bookings_cancel"
+      ],
+      "agentScopeId": "root",
+      "traceCount": 32,
+      "nonQuarantinedCount": 32,
+      "quarantinedCount": 0,
+      "traceRefs": [],
+      "quarantinedTraceRefs": [],
+      "enforcedTier": "manual_guards_required",
+      "tierReasons": [
+        "2 unverified_or_mutating_slot(s)"
+      ],
+      "workflow": [
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_1_reference",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_1",
+          "targetArgPath": "reference"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_1",
+          "toolKey": "bookings_find",
+          "supportCount": 32,
+          "clusterSize": 32
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_2",
+          "toolKey": "bookings_cancel",
+          "supportCount": 32,
+          "clusterSize": 32
+        }
+      ],
+      "slots": [
+        {
+          "slotId": "slot_1",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_1",
+            "toolKey": "bookings_find",
+            "supportCount": 32,
+            "clusterSize": 32
+          },
+          "canonicalToolKey": "bookings_find",
+          "supportCount": 32,
+          "clusterSize": 32,
+          "isOptional": false,
+          "p50Ms": 0.055136,
+          "p95Ms": 0.246795,
+          "p50Bytes": 132,
+          "p95Bytes": 136,
+          "timingCoverage": {
+            "span": 32,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "reference",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 32
+              }
+            }
+          ],
+          "dependsOnSlotIds": []
+        },
+        {
+          "slotId": "slot_2",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_2",
+            "toolKey": "bookings_cancel",
+            "supportCount": 32,
+            "clusterSize": 32
+          },
+          "canonicalToolKey": "bookings_cancel",
+          "supportCount": 32,
+          "clusterSize": 32,
+          "isOptional": false,
+          "p50Ms": 0.058833,
+          "p95Ms": 0.196975,
+          "p50Bytes": 18,
+          "p95Bytes": 18,
+          "timingCoverage": {
+            "span": 32,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "booking_id",
+              "kind": "copied_output",
+              "status": "deterministic",
+              "counters": {
+                "verified": 32,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 0
+              },
+              "sourceSlotId": "slot_1",
+              "sourcePath": "$.booking.id"
+            }
+          ],
+          "dependsOnSlotIds": [
+            "slot_1"
+          ]
+        }
+      ],
+      "latency": {
+        "medianTraceMs": 6.863845,
+        "toolCriticalPathMs": 0,
+        "llmTurnOverheadMs": 7,
+        "projectedToolCriticalPathMs": 0,
+        "projectedLatencyDropPct": 100,
+        "projectionMode": "parallel_dag",
+        "spanTimedPct": 100
+      },
+      "cost": {
+        "medianTraceUsd": 0.0006,
+        "totalClusterUsd": 0.0201,
+        "projectedCompiledTraceUsd": 0.0005,
+        "projectedSavingsPer1kRunsUsd": 0.13
+      },
+      "retryWaste": {
+        "totalDroppedCalls": 0,
+        "totalWasteMs": 0,
+        "totalWasteBytes": 0
+      },
+      "repeatLoops": [],
+      "unfoldedNestedLoops": [],
+      "findings": [],
+      "constantPlaceholders": []
+    },
+    {
+      "clusterId": "c_4db98f31",
+      "clusterKind": "exploratory_session",
+      "clusterKindReason": "llm_driven_without_dataflow",
+      "canonicalSkeleton": [
+        "bookings_find"
+      ],
+      "agentScopeId": "root",
+      "traceCount": 8,
+      "nonQuarantinedCount": 8,
+      "quarantinedCount": 0,
+      "traceRefs": [],
+      "quarantinedTraceRefs": [],
+      "enforcedTier": "not_compilable",
+      "tierReasons": [
+        "zero_deterministic_bindings_or_steps"
+      ],
+      "workflow": [
+        {
+          "kind": "MicroDecide",
+          "slotId": "decide_slot_1_reference",
+          "reason": "residual_llm",
+          "targetSlotId": "slot_1",
+          "targetArgPath": "reference"
+        },
+        {
+          "kind": "Call",
+          "slotId": "slot_1",
+          "toolKey": "bookings_find",
+          "supportCount": 8,
+          "clusterSize": 8
+        }
+      ],
+      "slots": [
+        {
+          "slotId": "slot_1",
+          "node": {
+            "kind": "Call",
+            "slotId": "slot_1",
+            "toolKey": "bookings_find",
+            "supportCount": 8,
+            "clusterSize": 8
+          },
+          "canonicalToolKey": "bookings_find",
+          "supportCount": 8,
+          "clusterSize": 8,
+          "isOptional": false,
+          "p50Ms": 0.052599,
+          "p95Ms": 0.184848,
+          "p50Bytes": 132,
+          "p95Bytes": 135,
+          "timingCoverage": {
+            "span": 8,
+            "estimate": 0,
+            "unknown": 0
+          },
+          "policy": {
+            "sideEffect": "unknown",
+            "verified": false
+          },
+          "bindings": [
+            {
+              "argPath": "reference",
+              "kind": "residual_llm",
+              "status": "non_deterministic",
+              "counters": {
+                "verified": 0,
+                "skippedTruncated": 0,
+                "missingStep": 0,
+                "contradicted": 8
+              }
+            }
+          ],
+          "dependsOnSlotIds": []
+        }
+      ],
+      "latency": {
+        "medianTraceMs": 5.118818,
+        "toolCriticalPathMs": 0,
+        "llmTurnOverheadMs": 5,
+        "projectedToolCriticalPathMs": null,
+        "projectedLatencyDropPct": null,
+        "projectionMode": "parallel_dag",
+        "spanTimedPct": 100
+      },
+      "cost": {
+        "medianTraceUsd": 0.0004,
+        "totalClusterUsd": 0.0034,
+        "projectedCompiledTraceUsd": null,
+        "projectedSavingsPer1kRunsUsd": null
+      },
+      "retryWaste": {
+        "totalDroppedCalls": 0,
+        "totalWasteMs": 0,
+        "totalWasteBytes": 0
+      },
+      "repeatLoops": [],
+      "unfoldedNestedLoops": [],
+      "findings": [],
+      "constantPlaceholders": []
+    }
+  ]
+}

@@ -736,7 +736,7 @@ describe("Diagnose updates, protect confirmation prompt, brief focus, demo paths
     });
     expect(err).toBe("Reviewing coding agent sessions from the last 14 days. Nothing leaves this machine.\n");
     expect(out).toContain("habaki showcase");
-    expect(out).toContain("habaki protect --file good.jsonl --out ./review");
+    expect(out).toContain("habaki protect --file good.jsonl\n");
     expect(out).toContain("habaki --help");
   });
 });

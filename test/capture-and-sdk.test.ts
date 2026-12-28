@@ -57,7 +57,7 @@ if (tracesEndpoint !== endpoint + "/v1/traces") {
   console.error("Bad OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:", tracesEndpoint);
   process.exit(12);
 }
-if (protocol !== "http/json") {
+if (protocol !== "http/protobuf") {
   console.error("Bad OTEL_EXPORTER_OTLP_PROTOCOL:", protocol);
   process.exit(13);
 }
@@ -167,7 +167,7 @@ await postJson(endpoint + "/", { resourceSpans: [{ scopeSpans: [{ spans: [c4.roo
     expect(stderrText).toContain("4 traces");
     expect(stderrText).toContain("8 tool spans");
     expect(stderrText).toContain(outFile);
-    expect(stderrText).toContain(`habaki protect --file ${outFile} --out ./review`);
+    expect(stderrText).toContain(`Next: habaki protect --file ${outFile}`);
 
     // Strict 0o600 permissions on captured trace file
     const st = await stat(outFile);
@@ -275,7 +275,7 @@ process.exit(42);
         "-e",
         `if (process.env.HABAKI_CAPTURE_CUSTOM_TEST !== "ok-123") process.exit(21);
          if (!process.env.PATH) process.exit(22);
-         if (process.env.OTEL_EXPORTER_OTLP_PROTOCOL !== "http/json") process.exit(23);
+         if (process.env.OTEL_EXPORTER_OTLP_PROTOCOL !== "http/protobuf") process.exit(23);
          process.exit(0);`,
       ],
     });

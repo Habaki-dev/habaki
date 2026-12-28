@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-23T03:21:53.170Z",
+  "generatedAt": "2026-12-28T01:09:11.500Z",
   "source": "file",
   "summary": {
     "tracesScanned": 7,
@@ -42,7 +42,7 @@
     },
     "dailyActivity": [
       {
-        "date": "2026-12-23",
+        "date": "2026-12-28",
         "traceCount": 7,
         "toolCallCount": 12,
         "errorCount": 0,
@@ -106,7 +106,54 @@
         ]
       ],
       "forbiddenChecked": 2,
-      "forbiddenViolated": 0
+      "forbiddenViolated": 0,
+      "caseValues": [
+        {
+          "tool": "request_review",
+          "compared": [
+            "pull_id",
+            "team"
+          ],
+          "notCompared": [],
+          "cases": [
+            {
+              "case": "t1",
+              "key": "f1e9eb35bf4ae3c0",
+              "calls": [
+                "8f43 b8"
+              ]
+            },
+            {
+              "case": "t2",
+              "key": "75fb40ca0d72e551",
+              "calls": [
+                "c197 6c"
+              ]
+            },
+            {
+              "case": "t4",
+              "key": "4cf0813e9f51cd8f",
+              "calls": [
+                "870d 5a"
+              ]
+            },
+            {
+              "case": "t6",
+              "key": "eea860f4472a2ea0",
+              "calls": [
+                "2031 af"
+              ]
+            },
+            {
+              "case": "t7",
+              "key": "8e3f4861705f6779",
+              "calls": [
+                "cd51 e1"
+              ]
+            }
+          ]
+        }
+      ]
     }
   },
   "toolsObserved": [
@@ -117,8 +164,8 @@
       "totalBytes": 1037,
       "p50Bytes": 146,
       "p95Bytes": 168,
-      "p50Ms": 0.365226,
-      "p95Ms": 1.291472,
+      "p50Ms": 0.339423,
+      "p95Ms": 1.111638,
       "policy": {
         "sideEffect": "unknown",
         "verified": false
@@ -132,8 +179,8 @@
       "totalBytes": 191,
       "p50Bytes": 39,
       "p95Bytes": 39,
-      "p50Ms": 0.39468,
-      "p95Ms": 0.5891,
+      "p50Ms": 0.370661,
+      "p95Ms": 0.42918,
       "policy": {
         "sideEffect": "unknown",
         "verified": false
@@ -214,8 +261,8 @@
           "supportCount": 5,
           "clusterSize": 5,
           "isOptional": false,
-          "p50Ms": 0.417932,
-          "p95Ms": 1.291472,
+          "p50Ms": 0.367735,
+          "p95Ms": 1.111638,
           "p50Bytes": 146,
           "p95Bytes": 168,
           "timingCoverage": {
@@ -256,8 +303,8 @@
           "supportCount": 5,
           "clusterSize": 5,
           "isOptional": false,
-          "p50Ms": 0.39468,
-          "p95Ms": 0.5891,
+          "p50Ms": 0.370661,
+          "p95Ms": 0.42918,
           "p50Bytes": 39,
           "p95Bytes": 39,
           "timingCoverage": {
@@ -301,11 +348,11 @@
         }
       ],
       "latency": {
-        "medianTraceMs": 14.29331,
+        "medianTraceMs": 13.793463,
         "toolCriticalPathMs": 1,
         "llmTurnOverheadMs": 13,
         "projectedToolCriticalPathMs": 1,
-        "projectedLatencyDropPct": 93,
+        "projectedLatencyDropPct": 92.8,
         "projectionMode": "parallel_dag",
         "spanTimedPct": 100
       },

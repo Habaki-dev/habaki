@@ -48,13 +48,13 @@ Reasons about the required write:
 | Code | What happened | What to do |
 | --- | --- | --- |
 | `outcome_missing` | The write was never called | Look for an early return before the call. Wait for the reply before the agent reports success. If an earlier step said no and the agent was right to stop, tag the case as one that [must not act](../tutorials/must-not-act.md) |
-| `outcome_duplicate` | The write was called more than once, or a tool such as `create_invoice` [made more than one record](../protect-design.md#when-one-step-makes-what-the-next-one-uses) for it, or an earlier step such as `charge_card` worked and was called again, and the second call may have gone through. The result names the tool | Make one code path responsible for it, and give retries an idempotency key. If your own code refused one of the calls before it ran, [mark the refusal](contract.md#calls-your-code-refuses) |
-| `outcome_failed` | The tool returned an error, or a reply that says no or doesn't have the [wording that the rule expects](contract.md#tools-that-reply-in-words), or every call was [refused](contract.md#calls-your-code-refuses) | Pass the rejection on instead of reporting success |
+| `outcome_duplicate` | The write was called more than once, or a tool such as `create_invoice` [made more than one record](../protect-design.md#when-one-step-makes-what-the-next-one-uses) for it, or an earlier step such as `charge_card` worked and was called again, and the second call may have gone through. The result names the tool | Make one code path responsible for it, and give retries [the same idempotency key](contract.md#the-same-request-with-the-same-key) as the first try. If your own code refused one of the calls before it ran, [mark the refusal](contract.md#calls-your-code-refuses) |
+| `outcome_failed` | The tool returned an error, or a reply that says no or doesn't have the [wording that the rule expects](contract.md#tools-that-reply-in-words), or every call was [turned down](contract.md#calls-that-the-tool-turns-down) | Pass the rejection on instead of reporting success |
 | `outcome_argument_missing` | The ID, or another argument that the rule checks, was empty or missing, or the write got a list with several of them. The result names the tool and the field. `--allow-unverified` doesn't let it through | Pass the value on, and refuse to call the tool without it. If it is optional, add a good run without it and learn the rule again. If the ID is missing because the tool [did another job](../protect-design.md#when-one-tool-does-several-jobs), make one rule for each job. Habaki can check a list only when it has [one entry](../limits.md#what-it-doesnt-fit) |
 | `outcome_argument_changed` | The rule holds an argument to one value, and the write got another. The result names the field and the value that the rule expects | Find out why the agent sent another value. If it can be right, learn the rule again without [`--fixed-arg`](commands.md#protect) for this field |
 | `outcome_step_refused` | A step before the write said no, such as `request_approval` with `"status": "denied"` or `create_invoice` with `"ok": false`, or ended in an error, and the write still ran. Also when it said yes to a smaller amount than the write sent. The result names the tool | [Read that reply](../protect-design.md#when-an-earlier-step-says-no) before the write, and stop when it isn't a yes |
 | `outcome_forbidden` | The write was called in a run that must not act | Put the call behind the condition that should have stopped it |
-| `write_precondition_missing` | The lookup, or the tool that makes what the write uses, didn't run or was still running when the write started | Wait for it to finish first |
+| `write_precondition_missing` | The lookup, or the tool that makes what the write uses, didn't run or was still running when the write started, and no [other lookup](../protect-design.md#when-the-agent-uses-another-lookup) could count instead | Wait for it to finish first |
 | `write_precondition_errored` | The lookup failed and the agent went on. A reply with only the requested ID and an error counts as failed. If the rule has `sameRequest`, so does a reply that is empty or says that nothing was found | Stop when the lookup fails |
 | `write_precondition_uncorrelated` | The ID, or another argument that the rule ties to the lookup, isn't what this run's lookup returned or what the field of the input holds. The result names the tool that got it, which can be one that ran before the write. Fields from two different records fail too | Take the value straight from the lookup. Check for state shared between runs |
 
@@ -62,7 +62,7 @@ Reasons about anything else in the run:
 
 | Code | What happened | What to do |
 | --- | --- | --- |
-| `unapproved_tool` | The agent used a tool that wasn't in the good runs. In a run that must not act, only the action itself is checked | Remove the call. If it's intended, see [Changing a rule](contract.md#changing-a-rule) |
+| `unapproved_tool` | The agent used a tool that wasn't in the good runs, and it may have changed the record that the rule is about. A rule made with `--strict` or with 1.0.0-rc.1 fails on nearly every new tool. In a run that must not act, only the action itself is checked | Remove the call. If it's intended, see [Changing a rule](contract.md#changing-a-rule) |
 | `repeat_loop_violation` | The same call with the same input, more often than allowed. A [lookup](../protect-design.md#which-tools-count-as-lookups) may run twice, if its reply doesn't change [before the action](../protect-design.md#when-a-lookup-runs-twice). A status check may run as often as it takes, [until the job is done](../protect-design.md#when-the-agent-waits-for-a-job). A repeated `charges_create` fails | Stop when a call makes no progress. If the call was right, the result names [the setting that allows it](../troubleshooting.md#repeated--in-a-loop) |
 | `wait_unfinished` | The good runs [waited for a job](../protect-design.md#when-the-agent-waits-for-a-job). This run called the write before the job was done or without asking, or it asked about another job. The result says which | Call the write only after the status check says that the job is done, and stop if the job fails |
 | `transient_retry_exceeded` | A tool was retried after errors more often than allowed. A lookup may be retried twice. While the agent [waits for a job](../protect-design.md#when-the-agent-waits-for-a-job), only errors in a row count | Limit retries |
@@ -96,7 +96,8 @@ Warnings don't fail a check unless you pass `--strict-warnings`. `no_matching_tr
 | --- | --- |
 | `byte_ceiling_regression` | A tool's output was larger than the limit in the rule |
 | `latency_ceiling_regression` | A call took longer than the limit in the rule |
-| `new_optional_tool` | A new tool was used that is known to only read, or that the rule allows |
+| `unexpected_write` | A new tool [may have changed another record](../protect-design.md#when-a-run-uses-a-new-tool), or the rule was made with `--allow-new-tools`. Habaki doesn't check whether the call was right. Every format names the tool right beside the verdict. A rule made with `protect --strict` fails instead |
+| `new_optional_tool` | A new tool was used that only reads, or that turned every call down |
 | `first_step_unchecked` | The rule comes from an older Habaki and doesn't compare [what a tool such as `create_invoice` was given](../protect-design.md#when-one-step-makes-what-the-next-one-uses), or doesn't read [the reply of a step that said no](../protect-design.md#when-an-earlier-step-says-no). The message says which. Learn the rule again |
 | `list_items_unchecked` | The rule comes from an older Habaki and takes two values from one lookup, and a run took them from [different items of one list](../protect-design.md#when-several-values-come-from-a-list), such as the ID of one contact and the email of another. The message names both. Learn the rule again to make this fail |
 | `no_matching_traces` | No run matched the rule. The text output says "Nothing was checked" and which tags it found |
@@ -114,10 +115,13 @@ About the test set:
 | `evaluation_cases_missing` | Cases in the baseline aren't in the new runs. The result lists their [names](#case-names) if it can | Run the whole set. If you removed cases on purpose, run [`rebaseline`](commands.md#rebaseline) |
 | `case_labels_lost` | Runs no longer have a `case:` tag | Tag every run again |
 | `case_inputs_changed` | A case has a different input than before. If the baseline has [hidden names](#case-names), a case with such a name may also be gone or renamed | Use a new case name for a new input, run the whole set, or run `rebaseline` |
+| `case_values_changed` | A case sent [another ID than its saved good run](../protect-design.md#compare-a-case-with-its-saved-good-run). Only with `--strict-values`, and then another amount, date or choice counts too. The line `Changed values` names the case, the tool and the arguments | Fix the agent. If the new value is right too, run [`rebaseline --keep-values`](commands.md#rebaseline) |
 | `outcome_coverage_lost` | Fewer runs are covered by the rule than before | Check the tags |
 | `outcome_rules_changed` | The rule isn't the one the baseline was made with | Run `rebaseline` with the new rule |
 
 If Habaki can't tell whether a case is missing, it prints `Cases not compared` with the reason, and the check doesn't fail for it. That happens when runs have no `case:` tag, or when a case has a hidden name and no recorded input.
+
+It prints `Values not compared` with the reason when the baseline is from an earlier version, or when the good runs have no recorded input. `Another ID than the saved good run` and `Other values, same IDs` name the case and the arguments, and `Arguments added or left out` names arguments that only one of the two runs sent. None of these fails the check. With `--strict-values`, another ID or another value does.
 
 About behavior and cost:
 
@@ -139,7 +143,7 @@ About one tool:
 | `p95_bytes` | Large outputs (95th percentile) grew by 25% or more, and by at least 1 KB |
 | `p95_ms` | Slow calls (95th percentile) got 25% slower or more, and by at least 500 ms |
 
-`--allow-performance-drift` stops `p95_bytes` and `p95_ms` from failing the command on their own.
+`case_values_changed` needs `--strict-values`. `--allow-performance-drift` stops `p95_bytes` and `p95_ms` from failing the command on their own.
 
 ## Why runs don't fit
 
@@ -182,7 +186,7 @@ About the workflow:
 | `skipped_action` | Some runs never called the tool that the others acted with, and no call failed in them. They may have made no tool call at all | If they were right, tag both kinds and pass `--selector-tag` and `--forbid-tag`. See [When the agent must not act](../tutorials/must-not-act.md). If one should have acted, fix the agent first |
 | `mixed_workflows` | The file holds more than one workflow. Runs that differ only in their lookups count as one | One file or one tag per workflow. If all runs take the same action once, name it with `--require-outcome` |
 | `inconsistent_workflow` | The runs don't share the same lookup and action, or some acted without the lookup that the others made | Export runs of one job. Take out the runs that acted without the lookup, if they are wrong |
-| `divergent_cases` | In some runs a call failed, the reply says that the action failed, or the agent went a different way | Take out the ones that failed. Keep good runs that rightly didn't act, and tag them |
+| `divergent_cases` | In some runs [a call failed](../protect-design.md#when-a-good-run-has-a-call-that-failed) that may have done something, the reply says that the action failed, or the agent went a different way | Take out the ones that failed. Keep good runs that rightly didn't act, and tag them |
 | `subagent_only` | The lookup or the write happens inside a subagent | Not supported. Record runs that start that agent directly |
 | `verification_failed` | A rule was found, but some of your own runs break it | The message lists the [failure codes](#failures). Remove the bad run, or tag the runs that must act |
 
@@ -207,7 +211,7 @@ About the write and its ID:
 | `root_input_and_read` | The ID is in the input and in a lookup's reply, but not in the same field of the same lookup in every run | Return it under the same field in every run, or choose another field with `--required-arg` |
 | `list_selection` | The ID is in a list that the lookup returned, but not in the same field in every run, or the list is inside another list | Return one list of records, with the ID under the same field name in every run |
 | `list_argument` | In a good run the ID is in a list with several entries | Not supported. Habaki can match a list only when it has one entry. Choose another field with `--required-arg`, or record runs that send one |
-| `constant_argument` | The ID is the same in every run | Export runs about at least two different records |
+| `constant_argument` | The ID is the same in every run, for example because one test customer is used for all cases | Export runs about at least two different records |
 | `required_arg_unknown` | The `--required-arg` field doesn't come from a lookup | Correct the name |
 | `required_arg_constant` | The `--required-arg` field never changes | Choose another field, or export more varied runs |
 | `required_arg_root_input` | The `--required-arg` field comes from the run's input | Choose one that only the lookup returns |
@@ -228,7 +232,7 @@ About the reply:
 | `ack_text_varies` | The reply is text, and the good runs share too little wording | Have the tool return a success field, a status or an ID. If you know words that only a good reply has, use [`--success-text`](contract.md#tools-that-reply-in-words) |
 | `ack_negative_field` | The only field is `false`, such as `isError` | If `false` means it worked, add `--success-equals false` |
 | `ack_inverted` | The field has the opposite value | If that value means success, change `--success-equals` |
-| `ack_path_mismatch` | The `--success-path` field doesn't have the expected value in every run | Correct the path or the value |
+| `ack_path_mismatch` | The `--success-path` field doesn't have the expected value in every run | If it has it in some runs, the name is right. Look at the others first, because the action may have failed there. Otherwise correct the path or the value |
 | `ack_string`, `ack_path_string` | The field holds the text `"true"`, not `true` | Return a real true or false |
 | `ack_not_boolean` | Nothing in the reply shows success | Not supported until the tool returns a success field, a status or an ID |
 
@@ -304,7 +308,7 @@ If all your case names are safe to show, add `"showCaseNames": true` at the top 
 | Format | Use it for |
 | --- | --- |
 | `text` | Reading in a terminal |
-| `json` | Scripts. Has `passed`, `outcomes`, `violations`, `warnings` and one entry per run in `caseDetails`. With `--dir`, each entry in `workflows` has its own. `acceptedCalls` lists what the rule [accepts](contract.md#tools), and is there only when it accepts something. `outcomes.refused` is there only when calls were left out as [refused](contract.md#calls-your-code-refuses), and `outcomes.brokeOtherRules` only when [a run did the action and broke another rule](#when-the-action-worked-and-the-run-still-failed) |
+| `json` | Scripts. Has `passed`, `outcomes`, `violations`, `warnings` and one entry per run in `caseDetails`. With `--dir`, each entry in `workflows` has its own. `acceptedCalls` lists what the rule [accepts](contract.md#tools), and is there only when it accepts something. `outcomes.refused` is there only when calls were left out as [refused](contract.md#calls-your-code-refuses), `outcomes.sameKey` only when a call was sent again with [the same key](contract.md#the-same-request-with-the-same-key), and `outcomes.brokeOtherRules` only when [a run did the action and broke another rule](#when-the-action-worked-and-the-run-still-failed) |
 | `github` | GitHub Actions. Prints the cases that didn't pass, and error and warning annotations |
 | `markdown` | A job summary |
 | `pr-comment` | A pull request comment. Starts with a hidden marker, so a workflow can update its own comment |

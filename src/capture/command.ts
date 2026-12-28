@@ -13,7 +13,7 @@ preserves the command exit code. Exits 127 when the command isn't installed and 
 can't be run, as a shell does.
 
 Usage:
-  habaki capture --out <traces.jsonl> [--force] [--require-traces] [--quiet] -- <command ...>
+  habaki capture --out <traces.jsonl> [--force] [--require-traces] [--langfuse] [--quiet] -- <command ...>
 
 Examples:
   habaki capture --out traces.jsonl -- npm run eval
@@ -24,14 +24,21 @@ Options:
   --out <path>                 Output JSONL file path (required; "-" is not supported)
   --force                      Overwrite an existing regular file at --out (never follows symlinks)
   --require-traces             Exit 1 if 0 traces were captured or a write error occurred
+  --langfuse                   For an agent that sends its traces to Langfuse. During this command they
+                               go to the file instead of Langfuse, unless the code sets the address
+                               or loads it over the one from habaki. Prompts that the agent loads
+                               from Langfuse can't be loaded then
   --quiet                      Suppress habaki capture summary on stderr
   -h, --help                   Show this help text
 
 Environment variables set for the child command:
   OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:<port>
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:<port>/v1/traces
-  OTEL_EXPORTER_OTLP_PROTOCOL=http/json
-  OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/json
+  OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+  OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf
+With --langfuse also LANGFUSE_BASE_URL, LANGFUSE_BASEURL and LANGFUSE_HOST with the same address, and
+placeholders for LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY. LANGFUSE_TRACING_ENABLED is true and
+LANGFUSE_SAMPLE_RATE is 1
 `;
 
 function errorCode(error: unknown): string {
@@ -55,18 +62,34 @@ const MIN_GOOD_RUNS = 4;
 function captureNextSteps(
   result: { traceCount: number; toolSpanCount: number; payloadsCaptured: number; exitCode: number },
   out: string,
+  langfuse: boolean,
 ): string[] {
   if (result.traceCount === 0 && result.exitCode !== 0) {
-    return [`Your command exited ${result.exitCode} before any traces arrived. Fix that first, then record again.`];
+    return [
+      `Your command exited ${result.exitCode} before any traces arrived. Fix that first, then record again.`,
+      ...(langfuse ? [] : ["If the error above comes from Langfuse, add --langfuse. The traces then go to the file."]),
+    ];
   }
   if (result.payloadsCaptured === 0) {
+    if (langfuse) {
+      return [
+        "No traces arrived from the Langfuse SDK.",
+        "Usual reasons:",
+        "  - The code sets the Langfuse address itself (baseUrl or host, or a .env file that replaces what is set). The traces",
+        "    went to Langfuse then. Leave the address out during tests",
+        "  - The program ends before the SDK sends. Call flush or shutdown first",
+        "  - The SDK is older than version 3 for Python or 4 for JavaScript",
+        `Guide: ${path.join(PACKAGE_FOLDER, "docs", "traces", "langfuse.md")}`,
+      ];
+    }
     return [
       "No traces arrived. habaki gave your command an address to send them to, and nothing used it.",
       "Usual reasons:",
-      "  - Tracing isn't turned on in the agent",
+      "  - The agent sends its traces to Langfuse. Run this again with --langfuse",
+      "  - Tracing isn't turned on in the agent. LangGraph, LangChain and most others need a package for it",
       "  - The exporter uses gRPC. habaki needs OTLP over HTTP",
       "  - The program ends before the exporter sends. Shut the tracer down first",
-      `Examples: ${path.join(PACKAGE_FOLDER, "docs", "trace-export-cookbook.md")}`,
+      `Find your setup: ${path.join(PACKAGE_FOLDER, "docs", "traces", "README.md")}`,
     ];
   }
   if (result.traceCount === 0) {
@@ -77,7 +100,7 @@ function captureNextSteps(
     "Check that your instrumentation records a span for every tool run. docs/support-matrix.md lists the setups that were tested.",
   ];
   if (existsSync("review/contract.json") && !noToolCalls.length) {
-    return [`Next: ${checkCommand({ file: out, baseline: existsSync("review/baseline.json") })}`];
+    return [`Next: ${checkCommand({ file: out })}`];
   }
   if (result.traceCount < MIN_GOOD_RUNS) {
     return [
@@ -86,7 +109,7 @@ function captureNextSteps(
       "Separate files work too: pass the unseen runs with --holdout.",
     ];
   }
-  return noToolCalls.length ? noToolCalls : [`Next: habaki protect --file ${out} --out ./review`];
+  return noToolCalls.length ? noToolCalls : [`Next: habaki protect --file ${out}`];
 }
 
 export async function handleCapture(args: string[]): Promise<number> {
@@ -109,6 +132,7 @@ export async function handleCapture(args: string[]): Promise<number> {
         out: { type: "string" },
         force: { type: "boolean", default: false },
         "require-traces": { type: "boolean", default: false },
+        langfuse: { type: "boolean", default: false },
         quiet: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -146,6 +170,7 @@ export async function handleCapture(args: string[]): Promise<number> {
       outPath,
       command,
       overwrite: Boolean(values.force),
+      langfuse: Boolean(values.langfuse),
     });
 
     if (!values.quiet) {
@@ -165,7 +190,7 @@ export async function handleCapture(args: string[]): Promise<number> {
           `  Error: ${plural(result.writeErrors, "write error")} occurred while saving captured traces.`,
         );
       }
-      for (const line of captureNextSteps(result, displayOut)) console.error(line ? `  ${line}` : "");
+      for (const line of captureNextSteps(result, displayOut, Boolean(values.langfuse))) console.error(line ? `  ${line}` : "");
       if (requireTraces && result.traceCount === 0) {
         console.error("  --require-traces failed: 0 traces were captured.");
       }

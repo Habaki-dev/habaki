@@ -231,6 +231,16 @@ export const OutcomeRuleSchema = z.object({
   /** Defaults to true. Use false for a field such as $.executed, or a safe status token ("refused"). */
   refusedEquals: z.union([z.boolean(), z.string().min(1)]).optional(),
   /**
+   * A call whose reply only says why the request was turned down doesn't count, if the agent then sent another request.
+   * 1.0.0-rc.1 refuses a rule with this key.
+   */
+  ignoreClearRefusals: z.literal(true).optional(),
+  /**
+   * The argument by which the service recognizes a second try, such as "idempotency_key". The same request sent again
+   * with the same key after an unclear reply is one call. 1.0.0-rc.1 refuses a rule with this key.
+   */
+  retryKeyPath: z.string().min(1).optional(),
+  /**
    * Opt-in: the action may use any record looked up earlier in the run. Without it, a match with an older lookup
    * passes only when the run's input names that record, and is reported as unverified otherwise.
    */
@@ -377,6 +387,18 @@ export const WorkflowContractSchema = z.object({
   hardInvariants: z.object({
     enforceApprovedTools: z.boolean().default(true),
     approvedTools: z.array(z.string().min(1)),
+    /**
+     * With enforceApprovedTools, a tool that isn't in approvedTools fails the run. These two let such a tool through with
+     * a warning: one that only reads by its name, and one that changed a record that has nothing to do with the action's.
+     * Older versions skip both keys, and then fail such a run.
+     */
+    warnOnNewReads: z.literal(true).optional(),
+    warnOnSeparateWork: z.literal(true).optional(),
+    /**
+     * If the lookup in a rule never ran, another lookup that returned the same value before the action counts as well.
+     * Older versions skip the key, and then fail such a run.
+     */
+    acceptOtherLookups: z.literal(true).optional(),
     writePreconditions: z.array(WritePreconditionRuleSchema).default([]),
     outcome: OutcomeRuleSchema.optional(),
     preparingSteps: z.array(PreparingStepSchema).optional(),
@@ -625,6 +647,8 @@ export interface OutcomeSummary {
   forbidden?: { checked: number; violated: number };
   /** Calls left out because their reply carried the rule's refusal marker. Set only when there are any. */
   refused?: { calls: number; afterSuccess: number };
+  /** Calls that count as one with the next, because the agent sent the same request again with the same key. */
+  sameKey?: number;
 }
 
 export type CheckViolationKind =
@@ -710,6 +734,7 @@ export type CheckWarningKind =
   | "byte_ceiling_regression"
   | "latency_ceiling_regression"
   | "new_optional_tool"
+  | "unexpected_write"
   | "first_step_unchecked"
   | "list_items_unchecked"
   | "no_matching_traces";

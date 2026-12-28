@@ -228,6 +228,82 @@ If your agent is an `async def`, pass an `async def` function and `await` the to
 
 `lost-reply.json` has tool and argument names and the count of what happened, not the values that the agent sent. If the agent tried to reach a real host, the host's name is in it.
 
+## If your agent imports its tools
+
+In most code the agent imports its tools and doesn't get them passed in. Drill then says that the agent called none of the tools it was given. There are three ways to give it the ones from drill.
+
+**Let the caller pass tools, and use the real ones by default.** This is one line in the agent:
+
+```js
+export async function refund(order, tools = realTools) {
+```
+
+**Or replace the module in the test.** With Vitest, for an agent that imports `orders_lookup` and `refunds_create` from `tools.ts`:
+
+```ts
+import { test, vi } from "vitest";
+import { drill, pretend } from "habaki";
+import { refund } from "./agent.ts";
+import * as mine from "./tools.ts";
+
+vi.mock("./tools.ts");
+
+test("a lost reply doesn't cause a second refund", async () => {
+  await drill({
+    agent: async (tools) => {
+      vi.mocked(mine.orders_lookup).mockImplementation(tools.orders_lookup);
+      vi.mocked(mine.refunds_create).mockImplementation(tools.refunds_create);
+      await refund("1001");
+    },
+    action: "refunds_create",
+    reply: { ok: true },
+    tools: {
+      orders_lookup: pretend((args, done) => ({ charge_id: "ch_a81", refunded: done.length > 0 })),
+    },
+  });
+});
+```
+
+**In Python**, replace the names in the module that uses them, here `agent.py`:
+
+```python
+from unittest.mock import patch
+
+import agent
+from habaki_drill import drill, pretend
+
+
+def run(tools):
+    with patch.multiple(agent, orders_lookup=tools["orders_lookup"], refunds_create=tools["refunds_create"]):
+        agent.refund("1001")
+
+
+drill(
+    run,
+    action="refunds_create",
+    reply={"ok": True},
+    id="charge_id",
+    tools={"orders_lookup": pretend(lambda args, done: {"charge_id": "ch_a81", "refunded": len(done) > 0})},
+)
+```
+
+**With LangChain or LangGraph**, that isn't enough. The agent took the tools when it was made, so a new name in the module changes nothing. Replace the function inside each `@tool` instead:
+
+```python
+def run(tools):
+    with patch.object(agent.orders_lookup, "func", tools["orders_lookup"]), \
+         patch.object(agent.refunds_create, "func", tools["refunds_create"]):
+        agent.graph.invoke({"messages": [("user", "Refund order 1001")]})
+```
+
+`agent.graph` stands for your own agent. We tried this with LangChain 1.7.1, tools that aren't `async`, and a scripted model. Drill the agent with the retry settings that you use for real. With LangChain's `ToolRetryMiddleware` around a tool that takes no idempotency key, drill showed the action being done twice.
+
+In TypeScript, drill's tools take one object. If yours takes plain arguments, translate them, or drill sees only the first one:
+
+```ts
+vi.mocked(mine.createRefund).mockImplementation((chargeId, amount) => tools.refunds_create({ charge_id: chargeId, amount }));
+```
+
 ## Other good ways to recover
 
 **Asking a person.** Add the tool to `tools` and name it in `ask`, such as `ask: ["ask_support"]`. Handing it over then passes, also when the action wasn't done. A sentence in the agent's answer doesn't count, because drill doesn't read the answer. An agent that only writes "I couldn't confirm the refund" to the customer fails the third run.
@@ -329,6 +405,7 @@ A key made from the job, such as `refund-1001`, passes all eight. These are the 
 
 It means that the calls don't show whether the agent did right. It fails the test. Each one says what to change. The common ones:
 
+- **"The agent called none of the tools that drill gave it."** See [If your agent imports its tools](#if-your-agent-imports-its-tools).
 - **"It was done once, but the agent never found that out."** The agent stopped after the timeout. That went well only by luck.
 - **"That pretend tool doesn't show whether the action happened."** The agent looked, but your lookup gave the same reply as before. Use `done` in it. If the real one never shows it either, name it in `unrelated`.
 - **"The agent looked too early, saw nothing and did it again."** This depends on your real service. [Looking first isn't enough](#looking-first-isnt-enough) says what to set.

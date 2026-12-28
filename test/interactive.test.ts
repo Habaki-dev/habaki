@@ -6,6 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
+import { createTraceRecorder } from "../src/index.js";
 
 const tmpDirs: string[] = [];
 afterEach(async () => {
@@ -90,4 +91,47 @@ describe("Interactive scan", () => {
     await copyFile("examples/demo-traces.json", path.join(tmp, "sample data.json"));
     expect(await interactiveScan(tmp, [], ["--no-interactive"])).not.toContain("Choice [1]");
   }, 20_000);
+});
+
+describe("Saving a rule for something that is hard to undo", () => {
+  it("offers to save it as --strict", async () => {
+    const tmp = createCanonicalTempDir();
+    const recorder = createTraceRecorder();
+    for (const n of [1, 2, 3, 4, 5]) {
+      const run = recorder.case(`t${n}`, { input: { message: `Refund order A-${n}001` } });
+      run.tool("get_order", { order_id: `A-${n}001` }, { order_id: `A-${n}001`, total: 10 + n });
+      run.tool("refund_order", { order_id: `A-${n}001` }, { ok: true });
+      run.finish({ output: "Done." });
+    }
+    await recorder.writeFile(path.join(tmp, "good.json"));
+    const save = async (answer: string) => {
+      const out = path.join(tmp, answer);
+      const child = spawn(process.execPath, ["--input-type=module", "--eval", `
+        import { runCli } from ${JSON.stringify(pathToFileURL(path.resolve("dist/cli.js")).href)};
+        for (const stream of [process.stdin, process.stdout]) Object.defineProperty(stream, "isTTY", { value: true });
+        process.exitCode = await runCli(${JSON.stringify(["protect", "--file", "good.json", "--out", out, "--require-outcome", "refund_order"])});
+      `], { cwd: tmp, env: { ...process.env, CI: "" }, timeout: 12_000 });
+      let output = "";
+      let pending = "";
+      child.stdout.on("data", chunk => {
+        output += chunk;
+        pending += chunk;
+        if (/Save this test\?.* > /.test(pending)) {
+          pending = "";
+          child.stdin.write(`${answer}\n`);
+        } else if (/\] > /.test(pending)) {
+          pending = "";
+          child.stdin.write("1\n");
+        }
+      });
+      const status = await new Promise(resolve => { child.on("close", resolve); });
+      expect(status, output).toBe(0);
+      expect(output).toContain("s = save it as --strict");
+      return JSON.parse(await readFile(path.join(out, "contract.json"), "utf8")).contracts[0].hardInvariants;
+    };
+    expect(await save("y")).toMatchObject({ warnOnSeparateWork: true, outcome: { ignoreClearRefusals: true } });
+    const strict = await save("s");
+    for (const key of ["warnOnNewReads", "warnOnSeparateWork", "acceptOtherLookups"]) expect(strict).not.toHaveProperty(key);
+    expect(strict.outcome).not.toHaveProperty("ignoreClearRefusals");
+  });
 });

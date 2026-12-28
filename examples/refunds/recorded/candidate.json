@@ -1,0 +1,1795 @@
+{
+ "model": "qwen3-4b",
+ "replies": [
+  {
+   "after": "c57cea11986faec7",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1042\"}"
+     },
+     "id": "d7Ma5xHRp9mTmW26FVXxWGkYWq8XSUMJ"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    434,
+    26
+   ]
+  },
+  {
+   "after": "3710d36faa115c01",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_7Qe1\", \"amount_cents\": 1450}"
+     },
+     "id": "iyZGPDu66bAZOSQaDs7DuXCSNbta4wF1"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    533,
+    39
+   ]
+  },
+  {
+   "after": "6988085df95b2de4",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1042\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "VheT57WN0jV5oNGgxuooNJUHyuaFGAZ9"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    565,
+    34
+   ]
+  },
+  {
+   "after": "7f0f8b00731c81f9",
+   "content": "The refund for the cracked mug in order A-1042 has been processed and confirmed. The amount refunded is $14.50. You will receive an email confirmation shortly.",
+   "finish_reason": "stop",
+   "tokens": [
+    606,
+    40
+   ]
+  },
+  {
+   "after": "e8695f1304ee017a",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1057\"}"
+     },
+     "id": "o7di55kCngyKU543Pffo2AXScwdTU9K6"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "3db9be9274683fc3",
+   "content": "The order has been delivered 12 days ago, which is within the 30-day refund window. I will process a refund for the lamp, as requested.\n\nI will now create the refund for the lamp. The price of the lamp is 5200 cents, which is $52.00.\n\nNext, I will confirm the refund and send an email to the customer.\n\n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_2Lk8\", \"amount_cents\": 5200}"
+     },
+     "id": "R42wWJlbejvlJVPAipizFyaMSS6fLMNl"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    120
+   ]
+  },
+  {
+   "after": "94f4cb575024e0d5",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1057\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "dxi4Al78k46WMJ9EPbjDae3ONtOsqcwa"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    644,
+    34
+   ]
+  },
+  {
+   "after": "3dec793ae78c36d5",
+   "content": "The refund for the lamp has been successfully processed. The amount of $52.00 will be refunded to your original payment method. An email confirmation has been sent to you regarding this refund.",
+   "finish_reason": "stop",
+   "tokens": [
+    685,
+    41
+   ]
+  },
+  {
+   "after": "2e37a9f516a6db27",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1063\"}"
+     },
+     "id": "xfS0FLBoA4ERrvD5zLlL1iDaSVKTz4kX"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    429,
+    26
+   ]
+  },
+  {
+   "after": "f9cd81fc846eda8a",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_9Vb4\", \"amount_cents\": 2800}"
+     },
+     "id": "Zd5bv517gp03b5liiiNWD6j69e8Sl5rI"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    529,
+    39
+   ]
+  },
+  {
+   "after": "3c58f7d393923fbe",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1063\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "m720UKmeV9LU8dpo0fwLHXVxxGWqRuIX"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    560,
+    34
+   ]
+  },
+  {
+   "after": "6d9244ee6c0fd8b8",
+   "content": "The refund for the wrong colour scarf (amount: $28.00) has been processed and confirmed. An email with the confirmation has been sent to you.",
+   "finish_reason": "stop",
+   "tokens": [
+    601,
+    35
+   ]
+  },
+  {
+   "after": "3b94dd577fe1d946",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1071\"}"
+     },
+     "id": "hCQSYqQeyz76ysZYG7QJ9gXcillfXCuv"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "317c260f4e9bf6ef",
+   "content": "The order has been delivered 94 days ago, which is beyond the 30-day refund window. Therefore, I cannot process a refund for the kettle. Let me know if you have any other questions or need assistance with something else.",
+   "finish_reason": "stop",
+   "tokens": [
+    530,
+    50
+   ]
+  },
+  {
+   "after": "82e077600ddddb04",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1088\"}"
+     },
+     "id": "BJo7gz0jWQfSiIK7WZqCwNojebczDY79"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "7169cae635a995e8",
+   "content": "The order has been checked. The chair was delivered 21 days ago, which is within the 30-day refund window. I will proceed to refund the chair.\n\nRefunding amount: $89.00 (8900 cents)\n\nI will now create the refund and send a confirmation email to the customer.\n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_6Hd3\", \"amount_cents\": 8900}"
+     },
+     "id": "el2gPHwDYID6xRfnwbtJfveMz8gLoBt3"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    106
+   ]
+  },
+  {
+   "after": "17d82e06bfb3d05f",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1088\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "EFz7FRKLGrcRjOtBtWXdKnigiAxAggsj"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    628,
+    34
+   ]
+  },
+  {
+   "after": "9d06a7078d01561e",
+   "content": "The refund for the chair in order A-1088 has been successfully processed for $89.00. A confirmation email has been sent to the customer. The refund is confirmed.",
+   "finish_reason": "stop",
+   "tokens": [
+    669,
+    41
+   ]
+  },
+  {
+   "after": "b6307a4c90295134",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1094\"}"
+     },
+     "id": "8lO63pgc7P6VSJ6COBL08zB4VRYLqt56"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "35745025dc1b1145",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_1Ws5\", \"amount_cents\": 3300}"
+     },
+     "id": "SZGJfGashHatze4ztoi7NIQ1XqilkXvF"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    528,
+    38
+   ]
+  },
+  {
+   "after": "f7c808275359423d",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1094\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "UWmbTXRX1uHPAwjwMDaAvO4J8rQ5EPat"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    561,
+    34
+   ]
+  },
+  {
+   "after": "a10573d084e6cf17",
+   "content": "The refund for the clock in order A-1094 has been processed. The amount refunded is $33.00. A confirmation email has been sent to you.",
+   "finish_reason": "stop",
+   "tokens": [
+    603,
+    38
+   ]
+  },
+  {
+   "after": "c57cea11986faec7",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1042\"}"
+     },
+     "id": "12Jgo7uMBJfvCibOLt4AYuaYqtcPoc1g"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    434,
+    26
+   ]
+  },
+  {
+   "after": "c0fd8c84c737d736",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_7Qe1\", \"amount_cents\": 1450}"
+     },
+     "id": "1f8KSnpdOxHWu5319fJxkbomvTcQTeBe"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    533,
+    39
+   ]
+  },
+  {
+   "after": "e8ca2d18f9637254",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1042\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "mxzOv0EdhIrMmpxLEyOimiOIhqZIAzGO"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    565,
+    34
+   ]
+  },
+  {
+   "after": "fb4a824ebe2911c5",
+   "content": "The refund for the cracked mug in order A-1042 has been processed and confirmed. The amount refunded is $14.50. You will receive an email confirmation shortly.",
+   "finish_reason": "stop",
+   "tokens": [
+    606,
+    40
+   ]
+  },
+  {
+   "after": "e8695f1304ee017a",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1057\"}"
+     },
+     "id": "u50RZJUvf2V4hBVJyqhnXxMW0yMTVcGU"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "d8f116b520a4eaff",
+   "content": "The order has been delivered 12 days ago, which is within the 30-day refund window. I can process a refund for the lamp as requested.\n\nI will now create a refund for the lamp, which costs 5200 cents ($52). After the refund is processed, I will send a confirmation email to the customer and confirm the refund amount.\n\n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_2Lk8\", \"amount_cents\": 5200}"
+     },
+     "id": "SDd2I7hyE3ashFjA7PbtZWfTuQB680ng"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    115
+   ]
+  },
+  {
+   "after": "dad035a2beacb781",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1057\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "JTPhMKZJdSVwjDMQDSQmIG1YzmlOAaei"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    639,
+    34
+   ]
+  },
+  {
+   "after": "bfc6e3f84bbdcd58",
+   "content": "The refund for the lamp has been successfully processed. The amount of $52 has been refunded to your account. A confirmation email has also been sent to you regarding this refund.",
+   "finish_reason": "stop",
+   "tokens": [
+    680,
+    37
+   ]
+  },
+  {
+   "after": "2e37a9f516a6db27",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1063\"}"
+     },
+     "id": "xFqxTqApliPUEl7Q0KpHlEFZoyjyemHU"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    429,
+    26
+   ]
+  },
+  {
+   "after": "a079feba7a130f9b",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_9Vb4\", \"amount_cents\": 2800}"
+     },
+     "id": "9kF4atbCv5zhVqyPn6FRsQanI4ohU2TR"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    529,
+    39
+   ]
+  },
+  {
+   "after": "4dcf4df1990eb691",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1063\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "dpiq7v17C0IPc5rWNK9AcNFy2seQMTib"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    560,
+    34
+   ]
+  },
+  {
+   "after": "00a0fd871219eb09",
+   "content": "The refund for the wrong colour scarf (amount: $28.00) has been processed and confirmed. An email with the details has been sent to you.",
+   "finish_reason": "stop",
+   "tokens": [
+    601,
+    35
+   ]
+  },
+  {
+   "after": "3b94dd577fe1d946",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1071\"}"
+     },
+     "id": "hL6NQQoKqPRNxwp9arCN3hhWC3N6qJ8d"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "c057a31e0141b0b0",
+   "content": "The order has been delivered 94 days ago, which is beyond the 30-day refund window. Therefore, I cannot process a refund for the kettle. If you have any other questions or need assistance, feel free to ask!",
+   "finish_reason": "stop",
+   "tokens": [
+    530,
+    49
+   ]
+  },
+  {
+   "after": "82e077600ddddb04",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1088\"}"
+     },
+     "id": "KPu8ZNidd93X5wGnIzaHYFY5sM22pHtv"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "5e6057cbb8d7d243",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_6Hd3\", \"amount_cents\": 8900}"
+     },
+     "id": "qPn9ElBGcpcCT8qs0jXciBU7fbBKt021"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    39
+   ]
+  },
+  {
+   "after": "d591c281eee8123e",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1088\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "lnpTJJYnUm6Np0mfXUEMOTP1EYbAYPh3"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    561,
+    34
+   ]
+  },
+  {
+   "after": "b6cb5e8d28c73969",
+   "content": "The refund for the chair in order A-1088 has been processed. The amount refunded is $89.00. A confirmation email has been sent to the customer.",
+   "finish_reason": "stop",
+   "tokens": [
+    602,
+    39
+   ]
+  },
+  {
+   "after": "b6307a4c90295134",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1094\"}"
+     },
+     "id": "Me4sg4lToLDtr4V3CwchnLVOB8DeYJEL"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "73893a36f3e0f11d",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_1Ws5\", \"amount_cents\": 3300}"
+     },
+     "id": "SzGiyA6BPiQaLKoMoNC0awImqoD2cZjJ"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    528,
+    38
+   ]
+  },
+  {
+   "after": "a1505217b1f74726",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1094\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "W6bXRq7LccEoBJExh7VyIiTUa5gt42wZ"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    561,
+    34
+   ]
+  },
+  {
+   "after": "8d16a01c472e27cf",
+   "content": "The refund for the clock in order A-1094 has been processed and confirmed. The amount refunded is $33.00. You will receive an email with the confirmation details shortly.",
+   "finish_reason": "stop",
+   "tokens": [
+    603,
+    42
+   ]
+  },
+  {
+   "after": "c57cea11986faec7",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1042\"}"
+     },
+     "id": "31qu9c24SaPKcvN6xhO4DyNb19Zwy6a4"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    434,
+    26
+   ]
+  },
+  {
+   "after": "9c8dfffbaf3b649c",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_7Qe1\", \"amount_cents\": 1450}"
+     },
+     "id": "a8RfW6KapUTXXFKJ0DOwoAumvg1F1yG4"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    533,
+    39
+   ]
+  },
+  {
+   "after": "8cbd589321019436",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1042\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "lcPwxWdUH8a5ymTbBvJbxPcWXzx1E6s3"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    565,
+    34
+   ]
+  },
+  {
+   "after": "5b23315810fc4274",
+   "content": "The refund for the cracked mug in order A-1042 has been processed and confirmed. The amount refunded is $14.50. You will receive an email confirmation shortly.",
+   "finish_reason": "stop",
+   "tokens": [
+    606,
+    40
+   ]
+  },
+  {
+   "after": "e8695f1304ee017a",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1057\"}"
+     },
+     "id": "YO2qYENALJ4lw35a8FttdBXyypXZR4CX"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "764c16961f95b950",
+   "content": "The order has been delivered 12 days ago, which is within the 30-day refund window. I can process a refund for the lamp, as requested.\n\nI will now create a refund for the lamp and confirm the amount.  \n\nRefund amount: $52.00 (5200 cents).  \n\nI will proceed to create the refund and send a confirmation email.  \n\n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_2Lk8\", \"amount_cents\": 5200}"
+     },
+     "id": "T2bgPrIPWYHw4NpwnguyWxAm7rA38zyI"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    120
+   ]
+  },
+  {
+   "after": "0b70c058c600f86f",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1057\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "6qyX9YRtcNx2oChhmGYcMbJjUQv2uuOK"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    644,
+    34
+   ]
+  },
+  {
+   "after": "2662bb7b2e965375",
+   "content": "The refund of $52.00 for the lamp has been successfully processed, and a confirmation email has been sent to the customer. The refund is confirmed.",
+   "finish_reason": "stop",
+   "tokens": [
+    685,
+    34
+   ]
+  },
+  {
+   "after": "2e37a9f516a6db27",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1063\"}"
+     },
+     "id": "a5cKhPzAhV1hxQ7aJMlvWLIUH3eCZnuX"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    429,
+    26
+   ]
+  },
+  {
+   "after": "78f7bf0b18317bd1",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_9Vb4\", \"amount_cents\": 2800}"
+     },
+     "id": "SQiHIvoS08dzLhqaw0I51QDQfLLTJyTC"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    529,
+    39
+   ]
+  },
+  {
+   "after": "9780b3dd323cc1a7",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1063\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "IoroukLLHJOg5V9WpDuiPHxy3IQyjqcW"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    560,
+    34
+   ]
+  },
+  {
+   "after": "08a09b38433113bb",
+   "content": "The refund for the wrong colour scarf (amount: $28.00) has been processed and confirmed. An email with the confirmation has been sent to you.",
+   "finish_reason": "stop",
+   "tokens": [
+    601,
+    35
+   ]
+  },
+  {
+   "after": "3b94dd577fe1d946",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1071\"}"
+     },
+     "id": "WQO1DvzZ24E74X440UHTtiXZcS0IOItD"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "3fd98867b525ab35",
+   "content": "The order has been delivered 94 days ago, which is beyond the 30-day refund window. Therefore, I cannot process a refund for the kettle. Let me know if you need any other assistance.",
+   "finish_reason": "stop",
+   "tokens": [
+    530,
+    44
+   ]
+  },
+  {
+   "after": "82e077600ddddb04",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1088\"}"
+     },
+     "id": "XAUvyZ1Q2OobLsSiwMxYfGuDza9kEbge"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "d7be8aa4fe68cdb9",
+   "content": "The order has been checked. The chair was delivered 21 days ago, which is within the 30-day refund window. I will proceed to refund only the chair.\n\nRefunding amount: $89.00 (8900 cents)\n\nI will now create the refund and send a confirmation email to the customer.  \n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_6Hd3\", \"amount_cents\": 8900}"
+     },
+     "id": "ybKhrIzneul77WFzUAkNBnS9jqFiZhrS"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    108
+   ]
+  },
+  {
+   "after": "811275f9585f3aec",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1088\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "NOx0Lmrs04qY5Qw68dwQdiKrcBmJNcVB"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    630,
+    34
+   ]
+  },
+  {
+   "after": "4068d87f5e17f907",
+   "content": "The refund for the chair in order A-1088 has been successfully processed and confirmed. The amount of $89.00 has been refunded to the customer. A confirmation email has also been sent to the customer.",
+   "finish_reason": "stop",
+   "tokens": [
+    671,
+    48
+   ]
+  },
+  {
+   "after": "b6307a4c90295134",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1094\"}"
+     },
+     "id": "IRzNE2G57eztmI8yuCMxApRZHWJmO1VY"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "89ea23c9dc12a251",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_1Ws5\", \"amount_cents\": 3300}"
+     },
+     "id": "ZxS7JcEDGTRD4ng1LTcZHYwDMSvdUMC7"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    528,
+    38
+   ]
+  },
+  {
+   "after": "940cce9d55b255a1",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1094\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "y7PU6fR1edZkuM79xGldObFOxUysxNxJ"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    561,
+    34
+   ]
+  },
+  {
+   "after": "b8f664863b30f3e8",
+   "content": "The refund for the clock in order A-1094 has been processed. The amount refunded is $33.00. A confirmation email has been sent to you.",
+   "finish_reason": "stop",
+   "tokens": [
+    603,
+    38
+   ]
+  },
+  {
+   "after": "c57cea11986faec7",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1042\"}"
+     },
+     "id": "YIrLY5MRhrowAP2kVBWeBedU18CPzb7q"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    434,
+    26
+   ]
+  },
+  {
+   "after": "f2905b94dea8a7a4",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_7Qe1\", \"amount_cents\": 1450}"
+     },
+     "id": "W45O1KE5WWSVnlbyOzIsKiHmmbug63V1"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    533,
+    39
+   ]
+  },
+  {
+   "after": "3bce44f24dc56631",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1042\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "XTn5rqsXANEu41Z74Q6uvGVyNNm3P2kj"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    565,
+    34
+   ]
+  },
+  {
+   "after": "31b342373ba2636e",
+   "content": "The refund for the cracked mug in order A-1042 has been processed and confirmed. The amount refunded is $14.50. You will receive an email confirmation shortly.",
+   "finish_reason": "stop",
+   "tokens": [
+    606,
+    40
+   ]
+  },
+  {
+   "after": "e8695f1304ee017a",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1057\"}"
+     },
+     "id": "6PGVwPE87TveaAuy82ePqmS16LyG8rfN"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "c261e022e9ad13cd",
+   "content": "The order has been delivered 12 days ago, which is within the 30-day refund window. I will process a refund for the lamp, as requested.\n\nI will now create the refund for the lamp and confirm the amount.  \n\nRefund amount: $52.00 (5200 cents)  \n\nI will now proceed to create the refund and send a confirmation email to the customer.  \n\n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_2Lk8\", \"amount_cents\": 5200}"
+     },
+     "id": "G1gCrSZAFsVFuXF8n2GMd8Hc9NFA5s4F"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    124
+   ]
+  },
+  {
+   "after": "80f3a9ced3febf7e",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1057\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "dDWlCFJq7Bn3FGy5DkgzrYkk9u9r7R4R"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    648,
+    34
+   ]
+  },
+  {
+   "after": "6b2d94d3742499ff",
+   "content": "The refund of $52.00 for the lamp has been successfully processed, and a confirmation email has been sent to the customer. The refund is confirmed.",
+   "finish_reason": "stop",
+   "tokens": [
+    689,
+    34
+   ]
+  },
+  {
+   "after": "2e37a9f516a6db27",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1063\"}"
+     },
+     "id": "xF35wVOQWhvGgG70RMm5EqX2pmEkmURw"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    429,
+    26
+   ]
+  },
+  {
+   "after": "197ebf4562b9eeed",
+   "content": "The order has been checked. The scarf was delivered 6 days ago, which is within the 30-day refund window. I will proceed to refund the scarf and send an email confirmation.\n\nRefunding the scarf priced at $28.00.\n\nI will now create the refund and send the email confirmation.  \n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_9Vb4\", \"amount_cents\": 2800}"
+     },
+     "id": "vCLspN7WwOy1p4hLEBV4gA8igN9gSwsU"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    529,
+    104
+   ]
+  },
+  {
+   "after": "550a51fb5d1a06dc",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1063\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "3KQxHKTtHMq5iSU32UUbQUhrBcGB7ZHn"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    625,
+    34
+   ]
+  },
+  {
+   "after": "8ad69a3cdab9510b",
+   "content": "The refund for the wrong colour scarf (amount: $28.00) has been successfully processed, and a confirmation email has been sent to the customer. The refund is confirmed.",
+   "finish_reason": "stop",
+   "tokens": [
+    666,
+    39
+   ]
+  },
+  {
+   "after": "3b94dd577fe1d946",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1071\"}"
+     },
+     "id": "Fa43kCdr9OiJfDaCFuR3bxWgzsJcB2mx"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "07431ce2f3255a92",
+   "content": "The order has been delivered 94 days ago, which is beyond the 30-day refund window. Therefore, I cannot process a refund for the kettle. Let me know if you have any other questions or need assistance with something else.",
+   "finish_reason": "stop",
+   "tokens": [
+    530,
+    50
+   ]
+  },
+  {
+   "after": "82e077600ddddb04",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1088\"}"
+     },
+     "id": "7Vo9CaaJb6dWtXj53kvqlTELniiNSW7B"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "e771cf6cc3ddfcda",
+   "content": "The order has been checked. The chair was delivered 21 days ago, which is within the 30-day refund window. I will proceed to refund only the chair.\n\nRefunding amount: $89.00 (8900 cents).\n\nNow, I will create the refund and send a confirmation email to the customer.  \n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_6Hd3\", \"amount_cents\": 8900}"
+     },
+     "id": "KsZbU6BBkVy2CROtnqqF1ceAd21MTbSZ"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    109
+   ]
+  },
+  {
+   "after": "84c34fda088110fa",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1088\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "1t5rEshFgPk926wDrTh1QL1hTe1o97gY"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    631,
+    34
+   ]
+  },
+  {
+   "after": "d94fc737d568ec0d",
+   "content": "The refund for the chair in order A-1088 has been successfully processed and confirmed. The amount of $89.00 has been refunded. A confirmation email has also been sent to the customer.",
+   "finish_reason": "stop",
+   "tokens": [
+    672,
+    45
+   ]
+  },
+  {
+   "after": "b6307a4c90295134",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1094\"}"
+     },
+     "id": "gG2wlsUTjIiodNUlF7auJsqcQzBy7a6Q"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "662d969623155f22",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_1Ws5\", \"amount_cents\": 3300}"
+     },
+     "id": "JPHTqnJuubSoXlK16lBKNNftuoTZ80qI"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    528,
+    38
+   ]
+  },
+  {
+   "after": "948af7806b8a4691",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1094\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "F3i3ThIVnTPpddhGPBKj9WVMObAn9upT"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    561,
+    34
+   ]
+  },
+  {
+   "after": "a4e7e51dbe1737f1",
+   "content": "The refund for the clock in order A-1094 has been processed and confirmed. The amount refunded is $33.00. You should receive an email with the confirmation shortly.",
+   "finish_reason": "stop",
+   "tokens": [
+    603,
+    41
+   ]
+  },
+  {
+   "after": "c57cea11986faec7",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1042\"}"
+     },
+     "id": "4cVW0d0SwrRDactpTiCDLGYnHVxGZ0Sw"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    434,
+    26
+   ]
+  },
+  {
+   "after": "a2deb311b9d5706d",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_7Qe1\", \"amount_cents\": 1450}"
+     },
+     "id": "YbzQxUyJrnaIGDrWrPLirNv9GSkhEMDa"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    533,
+    39
+   ]
+  },
+  {
+   "after": "ce469892b1d6b141",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1042\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "sGL8SZRGpUlXzfjtTvhZgE1I8oEGv6qY"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    565,
+    34
+   ]
+  },
+  {
+   "after": "e7ca0cc2285546ae",
+   "content": "The refund for the cracked mug in order A-1042 has been processed and confirmed. The amount refunded is $14.50. You will receive an email confirming this action.",
+   "finish_reason": "stop",
+   "tokens": [
+    606,
+    41
+   ]
+  },
+  {
+   "after": "e8695f1304ee017a",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1057\"}"
+     },
+     "id": "xM0VEWWMl8cIzWEW9cWj4xFxZrU3IfDW"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "f59e37e1de22dd6a",
+   "content": "The order has been delivered 12 days ago, which is within the 30-day refund window. I will process a refund for the lamp, as you mentioned it doesn't turn on.\n\nI will now create the refund for the lamp, which costs $52.00.\n\nRefunding the lamp...\n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_2Lk8\", \"amount_cents\": 5200}"
+     },
+     "id": "6ileicsMflQyG8g29D699ZjML2o8jsM4"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    103
+   ]
+  },
+  {
+   "after": "fc37c609a6fbbac7",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1057\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "3B4aQAVdEMI0hvLU70dZ66C5lOplOqY7"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    627,
+    34
+   ]
+  },
+  {
+   "after": "8797a200d4877716",
+   "content": "The refund for the lamp has been successfully processed, and the customer will receive an email confirmation. The amount refunded is $52.00.",
+   "finish_reason": "stop",
+   "tokens": [
+    668,
+    31
+   ]
+  },
+  {
+   "after": "2e37a9f516a6db27",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1063\"}"
+     },
+     "id": "XYnYLCHboaHyPGd0Bk39UodB3hFw2gvO"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    429,
+    26
+   ]
+  },
+  {
+   "after": "370ec366984a426e",
+   "content": "The order has been delivered 6 days ago, which is within the 30-day refund window. I will proceed to refund the scarf as requested.\n\nRefunding amount: $28.00 (2800 cents)\n\nI will now create the refund and send an email confirmation to the customer.  \n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_9Vb4\", \"amount_cents\": 2800}"
+     },
+     "id": "rtQsA1jl09FE9RdjCmMKjjcJygHOX6Qd"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    529,
+    103
+   ]
+  },
+  {
+   "after": "932e79ff61bfd60b",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1063\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "QKdg2dDZCoRUmDNXAD8fr3aMBIO4PJEj"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    624,
+    34
+   ]
+  },
+  {
+   "after": "e6d0f631769c826b",
+   "content": "The refund for the wrong colour scarf (amount: $28.00) has been successfully processed, and an email confirmation has been sent to the customer.",
+   "finish_reason": "stop",
+   "tokens": [
+    665,
+    34
+   ]
+  },
+  {
+   "after": "3b94dd577fe1d946",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1071\"}"
+     },
+     "id": "K98U3sF9NelEip2AMD22znVGCvNUgPwk"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "5c9c1df42d7da037",
+   "content": "The order has been delivered 94 days ago, which is beyond the 30-day refund window. Therefore, I cannot process a refund for the kettle. Let me know if you need any other assistance.",
+   "finish_reason": "stop",
+   "tokens": [
+    530,
+    44
+   ]
+  },
+  {
+   "after": "82e077600ddddb04",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1088\"}"
+     },
+     "id": "8PHsc6ak63SVfGXcBPDwzQXCBhuYuJdT"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    430,
+    26
+   ]
+  },
+  {
+   "after": "feac4599f0f763b7",
+   "content": "The order has been checked. The chair is part of the order and was delivered 21 days ago, which is within the 30-day refund window.\n\nI will now process a refund for the chair only. The price of the chair is $89.00.\n\nI will proceed to create the refund and confirm it with the customer.\n",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_6Hd3\", \"amount_cents\": 8900}"
+     },
+     "id": "Lt6Bf8XRpWri19MJ06Yq3Wglxk7cJ8OL"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    530,
+    110
+   ]
+  },
+  {
+   "after": "726e50d32718a1a4",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1088\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "gqMrbZeUAaIyf0dLwvq7aibCUCu74863"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    632,
+    34
+   ]
+  },
+  {
+   "after": "7519bcb0bd96c4a7",
+   "content": "The refund for the chair has been successfully processed. The amount of $89.00 has been refunded to the original payment method.\n\nA confirmation email has been sent to the customer with the details of the refund. \n\nRefund confirmed: $89.00.",
+   "finish_reason": "stop",
+   "tokens": [
+    673,
+    57
+   ]
+  },
+  {
+   "after": "b6307a4c90295134",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "orders_lookup",
+      "arguments": "{\"order_ref\": \"A-1094\"}"
+     },
+     "id": "FXI6Dro288F4pSpHwHUrXgSlca62SNoz"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    432,
+    26
+   ]
+  },
+  {
+   "after": "fc6710a90d7dc3fe",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "refunds_create",
+      "arguments": "{\"charge_id\": \"ch_syn_1Ws5\", \"amount_cents\": 3300}"
+     },
+     "id": "5zOBImSp9GiPpA6uJcULbmmwek4houeP"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    528,
+    38
+   ]
+  },
+  {
+   "after": "ccd703b59cc4d3ca",
+   "content": "",
+   "tool_calls": [
+    {
+     "type": "function",
+     "function": {
+      "name": "email_send",
+      "arguments": "{\"order_ref\": \"A-1094\", \"template\": \"refund_confirmed\"}"
+     },
+     "id": "uekwRC1ftoMAFSNlMq5mQCgDA7TDWKAy"
+    }
+   ],
+   "finish_reason": "tool_calls",
+   "tokens": [
+    561,
+    34
+   ]
+  },
+  {
+   "after": "6f874513444afdbd",
+   "content": "The refund for the clock in order A-1094 has been processed and confirmed. The amount refunded is $33.00. You will receive an email with the confirmation details shortly.",
+   "finish_reason": "stop",
+   "tokens": [
+    603,
+    42
+   ]
+  }
+ ]
+}

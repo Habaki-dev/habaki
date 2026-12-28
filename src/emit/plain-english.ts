@@ -227,10 +227,15 @@ const PLAIN_BY_KIND: Record<string, PlainExplanation> = {
     shortCause: "Call duration exceeded the baseline threshold.",
     fix: "Check for slow downstream queries or missing timeouts.",
   },
+  unexpected_write: {
+    headline: "May have changed something else",
+    shortCause: "The agent called a new tool that may have changed another record. The good runs never used it, and the rule only warns.",
+    fix: "Check that the call was right. Habaki doesn't. To make it fail, learn the rule again with habaki protect --strict.",
+  },
   new_optional_tool: {
-    headline: "Used an extra read-only tool",
-    shortCause: "The agent called a verified read-only tool outside the baseline.",
-    fix: "Confirm the extra lookup is intentional; it does not block CI by default.",
+    headline: "Used a tool that the good runs never used",
+    shortCause: "The agent called a new tool. The rule only warns about it, because it only reads or was turned down.",
+    fix: "Check that the call was right. Habaki doesn't. To fail on every new tool, save the rule again with --strict.",
   },
   first_step_unchecked: {
     headline: "The rule is too old to check the first step",
@@ -264,6 +269,25 @@ export const calledAgain = (tool: string): string => `${tool} worked and was cal
 export const describeLostCall = (tool: string, sameInput: boolean): string =>
   `${calledAgain(tool)}${sameInput ? " with the same input" : ""}. The second call ended in a timeout or a similar error, so it may have run twice.`;
 export const lostCallFix = (tool: string): string => `Don't call ${tool} again after it has worked. Check whether the second call went through too.`;
+
+/** What a report calls a reply that is an error, when something else was unclear as well. */
+export const ERROR_REPLY = "error text";
+export const errorReplyFix = (arg: string): string =>
+  `Read the reply in your trace first. If it turned the call down, have the agent handle that instead of reporting the task done. ` +
+  `Then have it pass the "${arg}" on exactly as it got it.`;
+
+const SAME_PROBLEM = 4;
+/** Runs with the same problem and the same advice, put together from four on. A few are quicker to read one by one. */
+export function groupSame<T>(items: T[], keyOf: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.values()].flatMap(group => group.length < SAME_PROBLEM ? group.map(item => [item]) : [group]);
+}
 
 export function plainCaseHeadline(c: CheckCaseDetail, writeTool?: string): string {
   // The required action can be right while another tool broke a rule. Blaming the action sends people to code that works.
@@ -341,6 +365,7 @@ export function plainCaseHeadline(c: CheckCaseDetail, writeTool?: string): strin
   if (c.reason === "outcome_read_older" && tool) return `Can't tell: ${tool} used an earlier lookup`;
   if (c.reason === "outcome_read_other" && tool) return `Can't tell: ${tool} acted on another record than the input names`;
   if (c.reason === "outcome_id_unseen" && tool) return `Can't tell: nothing shows where ${tool}'s ID came from`;
+  if (c.reason === "outcome_value_unclear" && tool && c.mismatchedArgs?.[0] && c.observedReply === ERROR_REPLY) return `Can't tell: ${tool} replied with an error, and got "${c.mismatchedArgs[0]}" in another form`;
   if (c.reason === "outcome_value_unclear" && tool && c.mismatchedArgs?.[0]) return `Can't tell: ${tool} got "${c.mismatchedArgs[0]}" in another form`;
   if (c.reason === "outcome_argument_missing" && tool && c.mismatchedArgs?.[0]) return `${tool} needs exactly one "${c.mismatchedArgs[0]}"`;
   if (c.reason === "outcome_argument_changed" && tool && c.mismatchedArgs?.[0]) return `${tool} got another "${c.mismatchedArgs[0]}" than every good run`;
@@ -599,9 +624,13 @@ export function describeReportHeadline(report: CheckReport, caseDetails?: CheckC
   return `Only ${fine} of ${o.eligible} run${o.eligible === 1 ? "" : "s"} passed: ${parts.join(", ")}.`;
 }
 
-/** Shown on every result that left calls out, so that a wrong marker can be noticed. */
-export function describeRefused({ calls, afterSuccess }: NonNullable<OutcomeSummary["refused"]>): string {
-  return `${calls} refused, not counted${afterSuccess ? ` (${afterSuccess} after the action had worked)` : ""}`;
+/** Shown on every result that left calls out, so that a wrong marker or key can be noticed. */
+export function describeUncounted({ refused, sameKey }: Pick<OutcomeSummary, "refused" | "sameKey">): string | undefined {
+  const parts = [
+    ...(refused ? [`${refused.calls} refused, not counted${refused.afterSuccess ? ` (${refused.afterSuccess} after the action had worked)` : ""}`] : []),
+    ...(sameKey ? [`${sameKey} sent again with the same key, counted once`] : []),
+  ];
+  return parts.length ? parts.join(", ") : undefined;
 }
 
 /**

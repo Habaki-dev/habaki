@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# review/ci.sh calls this as: ./run-evals --mock --out FILE. The records are always mocked. The model is a real one.
+# A wrong answer must not stop the job before habaki has looked at the runs. A crash still does.
+set -euo pipefail
+habaki capture --out "$3" --require-traces -- python evals.py --allow-failures

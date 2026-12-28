@@ -347,6 +347,9 @@ function isAlreadyNormalizedTrace(obj: unknown): obj is NormalizedTrace {
   return true;
 }
 
+/** The start of the error for Langfuse's list of traces, which names the observations and leaves out what is in them. */
+export const OBSERVATION_IDS_ONLY = "Observation IDs without the observations";
+
 function isRawObservation(obj: unknown): obj is RawObservation {
   if (!obj || typeof obj !== "object") return false;
   const o = obj as Record<string, unknown>;
@@ -362,9 +365,18 @@ function isRawTraceObj(obj: unknown): obj is Record<string, unknown> {
   );
 }
 
+/** Langfuse's "Download JSON" on a trace puts the trace beside its observations: {"trace": {...}, "observations": [...]}. */
+function unwrapDownloadedTrace(item: unknown): unknown {
+  if (!item || typeof item !== "object" || Array.isArray(item) || isRawTraceObj(item)) return item;
+  const { trace, observations } = item as { trace?: unknown; observations?: unknown };
+  if (!trace || typeof trace !== "object" || typeof (trace as { id?: unknown }).id !== "string" || !Array.isArray(observations)) return item;
+  return { ...trace, observations };
+}
+
 function toBundleFromTraceObj(obj: Record<string, unknown>): RawTraceBundle {
   const traceId = String(obj["traceId"] ?? obj["id"]);
   const obsArr = Array.isArray(obj["observations"]) ? (obj["observations"] as RawObservation[]) : [];
+  if (obsArr.some(obs => typeof obs === "string")) throw new Error(OBSERVATION_IDS_ONLY);
   return {
     traceId,
     sessionId: typeof obj["sessionId"] === "string" ? obj["sessionId"] : null,
@@ -449,7 +461,7 @@ function parseTraceItems(rawText: string, config: HabakiConfig, options: FileOpt
   }
 
   if (parsed && typeof parsed === "object") {
-    const obj = parsed as Record<string, unknown>;
+    const obj = unwrapDownloadedTrace(parsed) as Record<string, unknown>;
     // OTLP ExportTraceServiceRequest
     if (Array.isArray(obj["resourceSpans"])) {
       const bundles = parseOtlpTraceExports([obj], options);
@@ -628,7 +640,8 @@ function normalizeParsedItems(items: unknown[], config: HabakiConfig, options: F
   const langsmithRuns: Array<Record<string, unknown>> = [];
   const phoenix: unknown[] = [];
 
-  for (const item of items) {
+  for (const entry of items) {
+    const item = unwrapDownloadedTrace(entry);
     if (isAlreadyNormalizedTrace(item)) {
       normalized.push(item);
     } else if (isGeminiCliSessionObject(item)) {

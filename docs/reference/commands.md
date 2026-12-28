@@ -82,9 +82,9 @@ In a terminal, `protect` asks when it can't choose between tags, tools or reply 
 
 | Flag | What it does |
 | --- | --- |
-| `--file <path>` | The runs to learn from. Required. A file or a folder of raw traces, not a scan report. It can't be `-` |
+| `--file <path>` | The runs to learn from. Required. One file of raw traces, not a folder or a scan report. It can't be `-` |
 | `--holdout <path>` | Separate runs to test the rule on |
-| `--out <dir>` | New folder for the saved files. Required, except with `--diagnose` or `--demo`. It must not exist yet |
+| `--out <dir>` | New folder for the saved files. Default `./review`. It must not exist yet |
 | `--approve` | Accept the rule shown without asking |
 | `--diagnose` | Only say whether the runs fit, and what to do next. Saves nothing. Can't be combined with `--approve`, `--html` or `--open` |
 | `--format <text\|json>` | Output of `--diagnose`. Default `text` |
@@ -104,8 +104,10 @@ In a terminal, `protect` asks when it can't choose between tags, tools or reply 
 | `--refused-equals <value>` | The value that means refused: `true`, `false` or a status word. Default `true` |
 | `--allow-older-lookup` | Accept a write on any record that the run looked up before it, not only the latest. Without it such a run is "can't tell", unless the run's input names the record. It also accepts a write on another record than [the one the input names](../protect-design.md#when-the-input-names-another-record). See [How protect works](../protect-design.md#when-the-agent-looks-at-more-than-one-record) |
 | `--accept-call <tool=kind>` | Accept one kind of call that the [safety checks](results.md#security-findings) stop, for one tool, such as `bash=shell-operators`. The kinds are `shell-operators`, `localhost`, `private-network` and `parent-path`. Use the flag once for each. The preview, the rule and every check result show it. [Common destructive commands and a few other kinds](../troubleshooting.md#safety-policy-blocked-or-the-safety-checks-stop-a-call) still fail, but [other dangerous commands pass](../limits.md#what-a-pass-doesnt-prove), such as `cd infra && terraform destroy` |
-| `--allow-new-tools` | Warn instead of failing when a later run uses a tool that wasn't in the training runs. This includes tools that write |
+| `--allow-new-tools` | Warn about every tool that wasn't in the training runs, also one that writes to the same record. Without it, [some new tools warn and the others fail](../protect-design.md#when-a-run-uses-a-new-tool) |
+| `--strict` | Fail on every tool that wasn't in the training runs, and on a run that [found the record with another lookup](../protect-design.md#when-the-agent-uses-another-lookup). Count every call of the action, also one that the tool [turned down](contract.md#calls-that-the-tool-turns-down) or that has [the same idempotency key](contract.md#the-same-request-with-the-same-key). Don't leave [failed calls](../protect-design.md#when-a-good-run-has-a-call-that-failed) out when learning. `protect` suggests it when the action moves money or is hard to undo, by its name. Can't be combined with `--allow-new-tools` |
 | `--show-case-names` | Show every [case name](results.md#case-names) in results. Without it, Habaki shows names made of everyday words and hides the others |
+| `--show-names` | When `protect` stops, list the names of tools and fields to choose from, with the command for each, or the cases in which the action failed. This works also when the output isn't a terminal, for scripts and coding assistants. The names then end up in the log |
 | `--config <path>` | Tool policy to apply. `protect` never loads `habaki.config.json` by itself |
 | `--no-config` | Already the default |
 | `--offline` | Already the default |
@@ -137,11 +139,12 @@ habaki check --dir ./reviews --file candidate.jsonl --offline --no-config
 
 | Flag | What it does |
 | --- | --- |
-| `--contract <path>` | The rule to check. Required unless you use `--dir` |
+| `--contract <path>` | The rule to check. Without it and `--dir`, see [the short form](#the-short-form) |
 | `--dir <dir>` | Check every subfolder that has a `contract.json`, with its `baseline.json` when there is one. Can't be combined with `--baseline`, `--before`, `--html`, `--open`, `--share`, `--share-svg` or `--badge` |
 | `--file <path>` | The runs to check: a file, a folder, or `-` for standard input |
-| `--baseline <path>` | Also compare cost, speed, size, errors and completed cases with this file, and fail on a [regression](results.md#regressions-against-the-baseline) |
+| `--baseline <path>` | Also compare cost, speed, size, errors and completed cases with this file, compare [what each case sent](../protect-design.md#compare-a-case-with-its-saved-good-run), and fail on a [regression](results.md#regressions-against-the-baseline) |
 | `--max-total-usd <amount>` | Fail when the runs cost more than this in total, or when the cost can't be worked out. Needs `--baseline`, or `--dir` with baselines |
+| `--strict-values` | Fail when a case sends another ID, amount, date or choice than its saved good run. Without it, that is a note. Without `--baseline` or `--dir` it has no effect, and Habaki says so |
 | `--allow-performance-drift` | Don't fail only because a tool got slower or its output got bigger. Without `--baseline` or `--dir` it has no effect, and Habaki says so |
 | `--allow-unverified` | Warn instead of failing when Habaki can't tell whether the write worked. Real failures still fail, and so do an ID from [an earlier lookup](../protect-design.md#when-the-agent-looks-at-more-than-one-record), a write on [another record than the input names](../protect-design.md#when-the-input-names-another-record), an ID that [nothing in the run shows](../protect-design.md#when-the-lookup-only-repeats-the-id) and an earlier step that [gave no clear yes](../protect-design.md#when-an-earlier-step-says-no) |
 | `--strict-warnings` | Fail on every warning. Wins over `--allow-unverified` |
@@ -163,6 +166,14 @@ habaki check --dir ./reviews --file candidate.jsonl --offline --no-config
 
 **Exit codes.** `0` when every matching run passed. `1` when a run failed, Habaki couldn't tell, a regression was found, no run matched the rule, or the input couldn't be read.
 
+### The short form
+
+```bash
+habaki check --file candidate.jsonl
+```
+
+When you name no rule, `check` uses `review/contract.json`, where `protect` saves it. If `review/baseline.json` is there, it adds `--baseline` with that file and `--allow-performance-drift`. For the tool policy it looks only at `review/habaki.config.json` and at `--config`, not at `./habaki.config.json`, the same as `review/ci.sh`. It says on standard error that it did this. If there is no such rule, it exits with `1`.
+
 ## capture
 
 Runs your program and saves the OpenTelemetry traces it sends.
@@ -177,12 +188,13 @@ Put your command after `--`. Habaki starts a receiver on `127.0.0.1`, points the
 | --- | --- |
 | `--out <path>` | File to save, one JSON object per line. Required |
 | `--force` | Replace an existing file |
+| `--langfuse` | For an agent that sends its traces to Langfuse. During this command they go to the file instead of Langfuse, unless [the code sets the address itself](../traces/langfuse.md). Prompts that the agent loads from Langfuse can't be loaded then. See [Langfuse](../traces/langfuse.md) |
 | `--require-traces` | Exit `1` when no traces arrive or saving fails. Use this in CI |
 | `--quiet` | Don't print the summary |
 
 The file holds your program's **raw traces**, including prompts and tool data. Keep it out of git.
 
-Limits: 25 MiB for one request and 100 MiB for one recording. `capture` sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` for the program.
+Limits: 25 MiB for one request and 100 MiB for one recording. `capture` sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` for the program. The protocol is `http/protobuf`. With `--langfuse` it also sets `LANGFUSE_BASE_URL`, `LANGFUSE_BASEURL` and `LANGFUSE_HOST` to its own address, puts placeholders in `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, and sets `LANGFUSE_TRACING_ENABLED` to `true` and `LANGFUSE_SAMPLE_RATE` to `1`.
 
 **Exit codes.** The program's own exit code. If the program succeeded, `1` when saving failed or when `--require-traces` got nothing. If the program can't be started, `127` when it isn't installed, `126` when you may not run it, and `1` for anything else. An existing file at `--out` is left as it was.
 
@@ -209,14 +221,14 @@ Use one of the three. The command starts no agent of yours and reads no traces.
 
 ## rebaseline
 
-Checks runs against the rule and, if they pass, saves new cost, speed and size numbers.
+Checks runs against the rule and, if they pass, saves new cost, speed and size numbers, and what each case sent.
 
 ```bash
 habaki rebaseline --contract review/contract.json --file evals.jsonl \
   --out review/baseline.json --force --offline --no-config
 ```
 
-Run it on the same set of cases that CI checks, after you have accepted a change in cost or speed. The rule itself doesn't change.
+Run it on the same set of cases that CI checks, after you have accepted a change in cost, speed or values. The rule itself doesn't change. If a case now sends other values, the command names it. Check those before you commit the file, because `rebaseline` can't know which value is right.
 
 | Flag | What it does |
 | --- | --- |
@@ -224,6 +236,7 @@ Run it on the same set of cases that CI checks, after you have accepted a change
 | `--file <path>` | The runs to measure. Required |
 | `--out <path>` | The baseline file to write. Required |
 | `--force` | Replace an existing baseline |
+| `--keep-values` | Also keep the values of the baseline that is replaced. A case can then send either. Use it with `--force` |
 | `--allow-unverified` | Accept runs where Habaki can't tell whether the write worked |
 | `--strict-warnings` | Refuse when there is any warning |
 | `--config <path>` | Tool policy and prices. Without it, `./habaki.config.json` is loaded when it exists |
@@ -293,6 +306,7 @@ Pick one source. Without one, `scan` reads local sessions from the last 14 days.
 | `--snapshot` | Save the totals for [`history`](#history) |
 | `--history-dir <dir>` | Where to save them. Needs `--snapshot` |
 | `--contract <path>` | Also count completed cases with this rule, and the cost of each. Needs a rule with an outcome |
+| `--baseline <path>` | With `--contract`, add to the report what each case sent, as fingerprints, so that [`diff`](#diff) can compare it with this baseline. `ci.sh` does this |
 | `--config <path>` | Tool policy and prices. Without it, `./habaki.config.json` is loaded when it exists |
 | `--prices <path>` | A [price file](config.md#price-files) that replaces the built-in prices. Can be repeated |
 | `--no-config` | Don't load `./habaki.config.json` or price files by itself |
@@ -351,6 +365,7 @@ habaki diff before.json after.json --format markdown --fail-on-regression
 | --- | --- |
 | `--format <text\|markdown\|json>` | Default `text` |
 | `--fail-on-regression` | Exit `1` when something [got worse](results.md#regressions-against-the-baseline) |
+| `--strict-values` | Count it as a regression when a case sends another ID, amount, date or choice than its saved good run. Without it, that is a note |
 | `--allow-performance-drift` | With `--fail-on-regression`, don't fail only because a tool got slower or its output got bigger |
 | `--max-total-usd <amount>` | Exit `1` when the second report costs more than this in total, or its cost can't be worked out. Works without `--fail-on-regression` |
 | `--out <path>` | Save the comparison |

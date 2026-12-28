@@ -1,5 +1,6 @@
 // The evals this team already had, plus one addition: each tool call is recorded for habaki.
 //   node evals.mjs --agent candidate --out candidate.json
+//   node evals.mjs --agent candidate --model real --tries 5 --out candidate.json
 
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -7,6 +8,7 @@ import { parseArgs } from "node:util";
 import { createTraceRecorder } from "habaki";
 import { runAgent } from "./agent.mjs";
 import { createTools } from "./mock-shop.mjs";
+import { realModel } from "./real-model.mjs";
 import { scriptedModel } from "./scripted-model.mjs";
 import { versions } from "./trim-history.mjs";
 
@@ -20,28 +22,41 @@ const CASES = [
 ];
 
 const { values } = parseArgs({
-  options: { agent: { type: "string", default: "fixed" }, out: { type: "string" } },
+  options: {
+    agent: { type: "string", default: "fixed" },
+    model: { type: "string", default: "scripted" },
+    tries: { type: "string", default: "1" },
+    out: { type: "string" },
+  },
 });
+const model = values.model === "real" ? realModel : scriptedModel;
 const trimHistory = versions[values.agent];
 if (!trimHistory) throw new Error(`--agent must be one of: ${Object.keys(versions).join(", ")}`);
 
 const recorder = createTraceRecorder();
 let failures = 0;
 
-for (const { id, request, expect } of CASES) {
+// A real model doesn't always do the same, so each case can run more than once.
+const runs = Array.from({ length: Number(values.tries) }, (_, n) => CASES.map((c) => ({ ...c, id: n ? `${c.id}-${n + 1}` : c.id }))).flat();
+
+for (const { id, request, expect } of runs) {
   // The tags tell habaki which case this is and whether it must end in a refund.
   const tag = expect.startsWith("Refunded") ? "refund-due" : "no-refund";
   const trace = recorder.case(id, { input: { request }, tags: [tag] });
 
-  const answer = await runAgent({ request, model: scriptedModel, tools: record(createTools(), trace), trimHistory });
+  const answer = await runAgent({ request, model, tools: record(createTools(), trace), trimHistory }).catch((error) => {
+    if (error.message.startsWith("Gave up")) return error.message; // The model went round in circles. That's a failed run, not a crash.
+    throw error;
+  });
 
   trace.finish({ output: answer });
-  const passed = answer.includes(expect);
+  // A real model words its answer in its own way, so look for the amount, or for a no.
+  const passed = tag === "refund-due" ? answer.includes(expect.split(" ")[1]) : /can't|can’t|cannot|unable|not eligible/i.test(answer);
   if (!passed) failures++;
-  console.log(`${passed ? "pass" : "FAIL"}  ${id}  ${answer}`);
+  console.log(`${passed ? "pass" : "FAIL"}  ${id}  ${answer.replaceAll("\n", " ")}`);
 }
 
-console.log(`\n${CASES.length - failures} of ${CASES.length} evals passed for the ${values.agent} agent.`);
+console.log(`\n${runs.length - failures} of ${runs.length} evals passed for the ${values.agent} agent.`);
 if (values.out) {
   mkdirSync(path.dirname(path.resolve(values.out)), { recursive: true });
   await recorder.writeFile(values.out, { overwrite: true });
