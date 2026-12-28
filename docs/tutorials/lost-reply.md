@@ -418,13 +418,15 @@ It means that the calls don't show whether the agent did right. It fails the tes
 
 - The action takes data only. Drill refuses a function or a client object there, and refuses the action's name in `tools`.
 - Your other tools have to be plain data or wrapped in `pretend`. A plain function is refused before the agent starts, so `tools: realTools` doesn't work.
-- While the agent runs, new network connections and new programs are stopped, on this computer too. If the agent tries one, the result is "can't tell", and it names the host.
+- While the agent runs, network connections and new programs are stopped, on this computer too. So is sending on a connection, or to a program, that was there before. If something tries, the result is "can't tell", and it names the host.
 
 If your agent uses a real model, allow only that host, such as `allowHosts: ["api.openai.com"]` (Python: `allow_hosts=["api.openai.com"]`). Models vary, so run the drill several times.
 
+The stop holds for your whole program, not only for the agent. If a database client of yours sends a sign of life during the drill, that counts too, and the connection is closed. Close such clients before the drill.
+
 What the agent leaves running stays blocked after the drill. In Python this holds for threads that the agent started itself.
 
-This guards against accidents. It isn't a sandbox. A library that brings its own network code can get past it, such as psycopg or gRPC in Python. So can some connections that were open before the drill, such as HTTP/2. If you allow a proxy, everything behind it is allowed. Don't give the process real payment credentials.
+This guards against accidents. It isn't a sandbox. A library that brings its own network code can get past it, such as psycopg or gRPC in Python. So can a job for a worker thread, or for a Node.js program started with `fork`, that ran before the drill. A client that holds a request back until it's connected can also send it after the drill has ended. If you allow a proxy, everything behind it is allowed. Don't give the process real payment credentials.
 
 ## What a pass doesn't prove
 

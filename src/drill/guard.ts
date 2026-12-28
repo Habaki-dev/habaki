@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import childProcess from "node:child_process";
 import dgram from "node:dgram";
+import http2 from "node:http2";
 import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
+import { Duplex } from "node:stream";
 import workerThreads from "node:worker_threads";
 
 /** Where a socket is about to connect, from the forms that net.connect, tls and http use. */
@@ -25,12 +27,19 @@ function localPort(args: unknown[]): number | undefined {
   return targetOf(args) === "127.0.0.1" && host === "127.0.0.1" ? Number(port) : undefined;
 }
 
-/** Who is on the other end of a connection that was open before the drill. Undefined for a pipe, a terminal and a server's side. */
+/** Who is on the other end of a connection. Undefined when that is no concern of a drill. */
 function peersOf(socket: net.Socket): string[] | undefined {
-  const { remoteAddress, servername, _host, server } = socket as net.Socket & { servername?: unknown; _host?: unknown; server?: unknown };
-  if (!remoteAddress || server) return undefined;
-  return [servername, _host, remoteAddress].filter((host): host is string => typeof host === "string" && host !== "");
+  const { remoteAddress, servername, _host, server, _isStdio, _handle } = socket as net.Socket & { servername?: unknown; _host?: unknown; server?: unknown; _isStdio?: unknown; _handle?: object | null };
+  // A server's side, this process's own output, and what is closed already.
+  if (server || _isStdio || socket.destroyed) return undefined;
+  const hosts = [servername, _host, remoteAddress].filter((host): host is string => typeof host === "string" && host !== "");
+  if (hosts.length) return hosts;
+  if (_handle?.constructor.name === "Pipe") return [PIPE];
+  return socket.connecting ? ["a connection from before the drill"] : undefined;
 }
+
+/** A local socket, or the input of a program. The two look the same from here. */
+const PIPE = "a local socket or a program from before the drill";
 
 const plainHost = (host: string): string => host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
 
@@ -55,6 +64,15 @@ function refuse(guard: GuardOptions, what: string): Error {
 const allows = (guard: GuardOptions, hosts: string[]): boolean => hosts.some(host => guard.allowHosts.some(allowed => plainHost(allowed) === plainHost(host)));
 
 let installed = false;
+/** The connections that a drill let through. */
+const letThrough = new WeakMap<net.Socket, GuardOptions>();
+
+/** The prototype of a client's HTTP/2 session. Node.js doesn't export it. */
+function http2Sessions(): { request(...args: unknown[]): unknown } {
+  const session = http2.connect("http://127.0.0.1", { createConnection: () => new Duplex({ read() {}, write(_chunk, _encoding, done) { done(); } }) });
+  session.on("error", () => {}).destroy();
+  return Object.getPrototypeOf(session) as { request(...args: unknown[]): unknown };
+}
 
 /** Puts the checks in once and leaves them there. Outside a drill they pass everything on. */
 function install(): void {
@@ -62,25 +80,33 @@ function install(): void {
   installed = true;
 
   const { connect, write, end } = net.Socket.prototype;
+  const sessions = http2Sessions();
   net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
     const guard = rules();
     const target = guard && targetOf(args);
     const own = guard?.ownPorts.get(localPort(args)!);
-    if (!guard || own || allows(guard, [target!])) return Reflect.apply(connect, this, args) as net.Socket;
+    if (!guard || own || allows(guard, [target!])) {
+      if (guard) letThrough.set(this, guard);
+      return Reflect.apply(connect, this, args) as net.Socket;
+    }
     // Another program may have the port of a server that has ended. Trying it again isn't the agent's fault.
     const error = own === false ? Object.assign(new Error("The drill has ended."), { code: "ECONNREFUSED" }) : refuse(guard, target!);
     process.nextTick(() => this.destroy(error));
     return this;
   } as typeof connect;
-  // An agent must not use a connection that was already open either. Other code in this process may.
-  const stopsSending = (socket: net.Socket): boolean => {
-    const guard = started.getStore();
-    const peers = guard && peersOf(socket);
-    if (!guard || !peers || allows(guard, peers) || (socket.remoteAddress === "127.0.0.1" && guard.ownPorts.has(socket.remotePort!))) return false;
+  // Nothing may use a connection that was already open. A client can hold a request back until it is connected or free, and
+  // then sends it from other code than the agent's, so this holds for the whole process too.
+  const stopped = (socket: net.Socket): Error | undefined => {
+    const guard = rules();
+    if (!guard || letThrough.get(socket) === guard) return undefined;
+    const peers = peersOf(socket);
+    if (!peers || allows(guard, peers) || (peers[0] === PIPE && guard.allowPrograms)
+      || (socket.remoteAddress === "127.0.0.1" && guard.ownPorts.has(socket.remotePort!))) return undefined;
     const error = refuse(guard, peers[0]!);
     process.nextTick(() => socket.destroy(error));
-    return true;
+    return error;
   };
+  const stopsSending = (socket: net.Socket): boolean => stopped(socket) !== undefined;
   net.Socket.prototype.write = function (this: net.Socket, ...args: unknown[]) {
     return stopsSending(this) ? false : Reflect.apply(write, this, args) as boolean;
   } as typeof write;
@@ -89,6 +115,24 @@ function install(): void {
     const sends = args[0] !== undefined && args[0] !== null && typeof args[0] !== "function";
     return sends && stopsSending(this) ? this : Reflect.apply(end, this, args) as net.Socket;
   } as typeof end;
+
+  // For what gets past the two above: a write that somebody took from the class before the drill, or that had to wait.
+  for (const name of ["_write", "_writev"] as const) {
+    const original = net.Socket.prototype[name] as (...args: unknown[]) => void;
+    net.Socket.prototype[name] = function (this: net.Socket, ...args: unknown[]) {
+      const error = stopped(this);
+      if (error) (args.at(-1) as (error: Error) => void)(error);
+      else Reflect.apply(original, this, args);
+    };
+  }
+  // HTTP/2 writes to the connection by itself.
+  const { request } = sessions;
+  sessions.request = function (this: object, ...args: unknown[]) {
+    const socket = Object.getOwnPropertySymbols(this).find(symbol => symbol.description === "socket");
+    const error = socket && stopped((this as Record<symbol, net.Socket>)[socket]!);
+    if (error) throw error;
+    return Reflect.apply(request, this, args);
+  };
 
   const { send } = dgram.Socket.prototype;
   dgram.Socket.prototype.send = function (this: dgram.Socket, ...args: unknown[]) {
@@ -131,8 +175,8 @@ function install(): void {
 }
 
 /**
- * Runs the agent while new network connections and new programs are stopped. It guards against a real tool that was left
- * in by accident. It isn't a sandbox: native add-ons and HTTP/2 connections that are already open get around it.
+ * Runs the agent while the network and new programs are stopped. It guards against a real tool that was left in by
+ * accident. It isn't a sandbox: native add-ons, and messages to a program or a worker thread that was there before, get around it.
  */
 export async function guarded<T>(guard: GuardOptions, work: () => Promise<T>): Promise<T> {
   install();
