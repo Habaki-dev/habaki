@@ -108,7 +108,7 @@ async function save(name: string, cases: Case[], first = 1): Promise<string> {
 const good = (agent: (n: number, sent?: string | number) => Case, sent: Record<number, string | number> = {}) => [1, 2, 3, 4, 5].map(n => agent(n, sent[n]));
 async function learn(cases: Case[], ...flags: string[]) {
   rmSync(at("rule"), { recursive: true, force: true });
-  const { code, out } = await run("protect", "--file", await save("good.json", cases), "--out", at("rule"), "--approve", ...flags);
+  const { code, out } = await run("protect", "--check-lookup", "--file", await save("good.json", cases), "--out", at("rule"), "--approve", ...flags);
   return { code, out, notChecked: out.slice(out.indexOf("Not checked by this contract")) };
 }
 const rules = () => JSON.parse(readFileSync(join(at("rule"), "contract.json"), "utf8")).contracts[0].hardInvariants.writePreconditions as Array<Record<string, string>>;
@@ -214,7 +214,7 @@ describe("a good run that differs", () => {
     const { code, out } = await learn(good(fromLookup(phone), { 2: "07700 900122" }));
     expect(code).toBe(1);
     expect(out).toContain("in 1 of the 4 good runs it is written in another form. The lookup has a phone number with + and its country code, and the action gets a phone number without + or a country code.");
-    const diagnosis = await run("protect", "--diagnose", "--file", at("good.json"));
+    const diagnosis = await run("protect", "--check-lookup", "--diagnose", "--file", at("good.json"));
     expect(diagnosis.out).toContain("(unclear_notation)");
     expect(diagnosis.out).not.toMatch(/7700|get_request|send_update/);
   });

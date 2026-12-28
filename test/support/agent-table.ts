@@ -73,7 +73,7 @@ export function useAgents() {
   };
   const learn = async (agent: Learnable, odd: Record<number, Edit> = {}, ...flags: string[]) => {
     rmSync(at("rule"), { recursive: true, force: true });
-    return run("protect", "--file", await save("good.json", [1, 2, 3, 4, 5].map(n => changed(agent, n, odd[n] ?? same))), "--out", at("rule"), "--approve", "--require-outcome", agent.action, ...flags);
+    return run("protect", "--check-lookup", "--file", await save("good.json", [1, 2, 3, 4, 5].map(n => changed(agent, n, odd[n] ?? same))), "--out", at("rule"), "--approve", "--require-outcome", agent.action, ...flags);
   };
   const check = async (agent: Learnable, change: Edit = same, ...flags: string[]) =>
     run("check", "--contract", contractFile(), "--file", await save("new.json", [changed(agent, FRESH, change)], FRESH), "--offline", ...flags.includes("--config") ? [] : ["--no-config"], ...flags);

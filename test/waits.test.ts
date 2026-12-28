@@ -59,7 +59,7 @@ async function save(name: string, runs: Run[]): Promise<string> {
 
 async function learn(runs: Run[], flags: string[] = [], policy = ["--no-config"]): Promise<string> {
   rmSync(join(dir, "review"), { recursive: true, force: true });
-  const { code, text } = await command("protect", "--file", await save("good.json", runs), "--out", join(dir, "review"), "--approve", ...policy, ...flags);
+  const { code, text } = await command("protect", "--check-lookup", "--file", await save("good.json", runs), "--out", join(dir, "review"), "--approve", ...policy, ...flags);
   expect(code, text).toBe(0);
   return text;
 }

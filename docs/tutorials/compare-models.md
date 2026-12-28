@@ -7,6 +7,8 @@ order: 5
 
 # Compare a new prompt or model
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/tutorials/compare-models.md).
+
 A cheaper model can lower your bill and also skip the last step now and then. This tutorial compares two models on the same cases. You see whether every required action still happens, and what each completed one costs.
 
 Start in the folder where you installed Habaki in the [quickstart](../quickstart.md), and make a new one inside it. If you opened a new terminal, run the `export` line from the quickstart again first.
@@ -53,7 +55,7 @@ If you use OpenTelemetry, Habaki reads the model and token counts from the usual
 
 ```bash
 node evals.mjs claude-sonnet-5-5 1 one-each.json
-habaki protect --file one-each.json --out review --approve
+habaki protect --check-lookup --file one-each.json --out review --approve
 node evals.mjs claude-sonnet-5-5 3 current.json
 habaki rebaseline --contract review/contract.json --file current.json --out review/baseline.json --no-config --force
 ```

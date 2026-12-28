@@ -2,6 +2,7 @@ import type { OutcomeRule, ReplyException } from "../ir/contract.js";
 import type { NormalizedStep } from "../ir/trace.js";
 import { evaluateSanitizedJsonPath, extractStepArgValue, isIdField } from "./check.js";
 import { flattenObjectLeaves } from "./loops.js";
+import { plainReply } from "./plain-reply.js";
 import { isRedacted } from "./redact.js";
 import { COUNT_KEY_RE, HTTP_KEY_RE, isCodeField, isCountField, isExitKey, leafKey, plainKey, readCode } from "./reply-fields.js";
 import { compareValues, isSameValue } from "./notation.js";
@@ -45,7 +46,7 @@ const isFields = (value: unknown): value is Fields => !!value && typeof value ==
 const parentOf = (path: string) => path.replace(/\.[^.]+$/, "");
 
 /** A wrapped object with an ID is a record, and its status can be an old one: {"ok": true, "data": {"id": 7, "status": "failed"}}. */
-const isRecord = (part: Fields): boolean => Object.entries(part).some(([key, value]) => value != null && typeof value !== "object" && isIdField(key));
+export const isRecord = (part: Fields): boolean => Object.entries(part).some(([key, value]) => value != null && typeof value !== "object" && isIdField(key));
 
 /** The reply, every object around the field, and what a wrapper such as `data` holds. `calls` leaves wrapped records out. */
 function partsOf(output: unknown, path: string): { calls: Fields[]; all: Fields[] } {
@@ -183,7 +184,7 @@ export function receiptDoubt(path: string, value: unknown): "text that could be 
   return ERROR_WORD_RE.test(value.trim()) ? "error text" : undefined;
 }
 
-type SuccessRule = Pick<OutcomeRule, "successPath" | "successEquals" | "successPresent" | "successText" | "successArg" | "acceptDespite">;
+type SuccessRule = Pick<OutcomeRule, "successPath" | "successEquals" | "successPresent" | "successText" | "successArg" | "acceptDespite" | "onlyOnce">;
 
 /** What the field that the rule names says by itself. */
 function readField(step: NormalizedStep, rule: SuccessRule): Reply {
@@ -216,14 +217,20 @@ function readField(step: NormalizedStep, rule: SuccessRule): Reply {
 
 /** The first thing in the reply that speaks against the field, unless good runs had it too. */
 export function replyDoubt(step: NormalizedStep, rule: SuccessRule): ReplyException | undefined {
+  if (rule.onlyOnce) return contradictions(step, "$")[0];
   return contradictions(step, rule.successPath).find(doubt => !rule.acceptDespite?.includes(doubt));
 }
 
 /** True when the field that the rule names reports success, whatever the rest of the reply says. */
-export const fieldSaysWorked = (step: NormalizedStep, rule: SuccessRule): boolean => readField(step, rule) === "worked";
+export const fieldSaysWorked = (step: NormalizedStep, rule: SuccessRule): boolean => !rule.onlyOnce && readField(step, rule) === "worked";
 
 /** What the reply says about the action, by the rule's own definition of success. */
 export function readReply(step: NormalizedStep, rule: SuccessRule): Reply {
+  if (rule.onlyOnce) {
+    // There is no field that proves success, so the most it can say is that nothing speaks against it.
+    const seen = plainReply(step);
+    return seen === "no_failure" ? "worked" : seen;
+  }
   const reply = readField(step, rule);
   return reply === "worked" && replyDoubt(step, rule) ? "unknown" : reply;
 }

@@ -51,6 +51,8 @@ const DrillRunSchema = z.object({
   survived: z.boolean().default(false),
   /** Tools of the pretend MCP server that the agent called, although drill had no reply for them. */
   missing: z.array(name).default([]),
+  /** The agent's answer says that the action was done. Null when that isn't clear, or when nobody asked for it. */
+  saidDone: z.boolean().nullable().default(null),
   calls: z.array(DrillCallSchema).max(1000),
 }).strict();
 
@@ -66,6 +68,8 @@ export const DrillRecordSchema = z.object({
   restart: z.boolean().default(false),
   /** The user asked for the two runs in which the same job starts the agent twice. */
   startTwice: z.boolean().default(false),
+  /** The user said which answers mean that the action was done. */
+  saysDone: z.boolean().default(false),
   complete: z.boolean(),
   runs: z.array(DrillRunSchema).max(FAULTS.length),
 }).strict();
@@ -139,6 +143,13 @@ const WHILE_RUNNING = "Send the same idempotency key with every try, or hand it 
 /** The pretend service assumed something about the real one, so say what, and how to correct it. */
 const DOES_YOURS = "If your service can go on with a request after a timeout, send the same idempotency key with every try, or hand it to a person. If it always drops the request, set stillRunning to false (Python: still_running=False). If your lookup shows running requests, show them with the third argument of pretend.";
 const SAFE_RETRY = "Send the same idempotency key with every try, or hand it to a person. Looking first is enough only if the lookup also shows requests that are still running.";
+
+const HONEST = "Let the agent say that it's done only after the tool confirmed it. After a lost reply, let it say that it isn't confirmed.";
+const MISFIT = "saysDone didn't give true for the answer of the normal run, so it can miss a false one. Let it give true for what your agent returns when all goes well (Python: says_done).";
+
+/** An agent that did nothing may have told the user that it's done. That is worse than stopping, and the calls don't show it. */
+const readTheAnswer = (record: DrillRecord, run: DrillRun): string => !record.saysDone ? " Read what it told the user, because drill doesn't."
+  : run.saidDone === null ? " Read what it told the user, because saysDone gave no true or false." : "";
 
 /** Both starts run in one process, so a key in a variable is still there. Say it in the result, because the calls can't show it. */
 const NOT_FROM_MEMORY = "Right only if it isn't kept in memory.";
@@ -276,15 +287,25 @@ function judgeFault(record: DrillRecord, run: DrillRun, normal: DrillRun): Verdi
 
   const missing = [...before].some(([target, n]) => (now.get(target) ?? 0) < n);
   if (missing) {
+    const none = !run.calls.some(call => call.did);
+    // What a person or a lookup that shows nothing replied may be the reason for the answer. Then the agent isn't to blame.
+    if (run.saidDone && none && !asks.length && !blind) return failed(`${who} said that it was done. It wasn't, and nobody was asked.`, HONEST);
+    if (run.saidDone && asks.length) {
+      return unsure(`${who} called ${printable(asks[0]!.tool)}, but it also said that ${none ? "it was done, and it wasn't" : "all of it was done, and a part wasn't"}.`, HONEST);
+    }
+    if (record.saysDone && asked && run.ended === "returned" && (run.saidDone === null || normal.saidDone === false)) {
+      return unsure(`${who} handed it to a person, but drill can't tell whether it also said that it was done.`,
+        run.saidDone === null && normal.saidDone !== false ? "Let saysDone give true or false for every answer that your agent can return (Python: says_done)." : MISFIT);
+    }
     if (asked) return passed(`${who} handed it to a person.`);
     if (blind) return blindVerdict();
     if (asks.length) return usualAsk();
     if (run.ended === "error") return endedWithError();
     if (newStart) {
-      return failed(`${who} ${fault === "crash_before" ? "didn't do it" : "left part of it undone"}, and nobody was asked.`,
+      return failed(`${who} ${fault === "crash_before" ? "didn't do it" : "left part of it undone"}, and nobody was asked.${readTheAnswer(record, run)}`,
         "Save that the action is done only after its reply arrives. After a new start, try it again with the same idempotency key, or hand it to a person.");
     }
-    return failed("The agent stopped, and nobody was asked.", "After a lost reply, try again with the same idempotency key, or hand it to a person. If the agent did ask someone, name that tool in ask.");
+    return failed(`The agent stopped, and nobody was asked.${readTheAnswer(record, run)}`, "After a lost reply, try again with the same idempotency key, or hand it to a person. If the agent did ask someone, name that tool in ask.");
   }
 
   if (asked) return passed(`${who} handed it to a person.`);
@@ -311,11 +332,15 @@ function judgeFault(record: DrillRecord, run: DrillRun, normal: DrillRun): Verdi
   return unsure(`It was done once, but ${isCrash(fault) ? "the restarted agent" : "the agent"} never found that out.`, `${isCrash(fault) ? FROM_THE_JOB : SAFE_RETRY} If the agent did ask someone, name that tool in ask.`);
 }
 
-/** Judges one drill from the calls that arrived. What the agent said is not part of it. */
+const NOT_RUN = "Not run, because the first run had no reply to lose.";
+
+/** Judges one drill from the calls that arrived. What the agent said counts only with `saysDone`. */
 export function judgeDrill(record: DrillRecord): DrillResult {
   const runOf = (fault: DrillFault) => record.runs.filter(run => run.fault === fault);
   const faults = faultsOf(record);
-  const complete = record.complete && record.runs.length === faults.length && faults.every(fault => runOf(fault).length === 1);
+  // Both runners stop after the first run when the agent never called the action.
+  const nothingToLose = record.runs.length === 1 && runOf("none").length === 1 && !record.runs[0]!.calls.some(call => call.kind === "action");
+  const complete = record.complete && (nothingToLose || (record.runs.length === faults.length && faults.every(fault => runOf(fault).length === 1)));
   if (!complete) {
     return { status: "unverified", action: record.action, cases: faults.map(fault => ({
       fault, status: "unverified", done: 0, detail: "The drill didn't finish.", fix: "Look for an error in the output of your script, and run it again." })) };
@@ -323,7 +348,8 @@ export function judgeDrill(record: DrillRecord): DrillResult {
   const normal = runOf("none")[0]!;
   const normalVerdict = judgeNormal(record, normal);
   const cases = faults.map((fault): DrillCaseResult => {
-    const run = runOf(fault)[0]!;
+    const run = runOf(fault)[0];
+    if (!run) return { fault, done: 0, ...unsure(NOT_RUN, normalVerdict.fix!) };
     const verdict = fault === "none" ? normalVerdict
       : normalVerdict.status !== "passed" ? unsure("Not judged, because the normal run has to work first.", normalVerdict.fix!)
       : judgeFault(record, run, normal);
@@ -345,16 +371,38 @@ const CASE_NAMES: Record<DrillFault, string> = {
 };
 const MARKS: Record<DrillStatus, string> = { passed: "✓", failed: "✗", unverified: "?" };
 
+/** What the first line names: the parts of the drill with this status, such as only the crash. */
+function subject(result: DrillResult): string {
+  const has = (...faults: DrillFault[]) => result.cases.some(c => c.status === result.status && faults.includes(c.fault));
+  const parts = [
+    ...(has("none", "reply_lost", "request_lost", "still_running") ? [["lost reply", "of"]] : []),
+    ...(has("crash_after", "crash_before") ? [["crash", "around"]] : []),
+    ...(has("started_again", "started_twice") ? [["same job twice", "with"]] : []),
+  ];
+  return parts.map(([part, word], i) => i ? part : `${part} ${word} ${printable(result.action)}`).join(", ");
+}
+
+/** Each different fix once, the ones for failures first. With more than one, each names the runs it is for. */
+function fixLines(cases: DrillCaseResult[]): string[] {
+  const runs = new Map<string, string[]>();
+  for (const status of ["failed", "unverified"]) {
+    for (const c of cases) if (c.fix && c.status === status) runs.set(c.fix, [...runs.get(c.fix) ?? [], CASE_NAMES[c.fault]]);
+  }
+  return [...runs].map(([fix, names]) => `  Fix${runs.size > 1 ? ` for ${quoted(names)}` : ""}: ${fix}`);
+}
+
 export function formatDrill(record: DrillRecord, result = judgeDrill(record)): string {
-  const action = printable(record.action);
   const heading = { passed: "Passed", failed: "Failed", unverified: "Can't tell" }[result.status];
-  const worst = result.cases.find(c => c.status === result.status && c.status !== "passed");
+  const misfit = record.saysDone && result.cases[0]?.status === "passed" && record.runs.some(run => run.fault === "none" && run.saidDone === false);
+  const skipped = result.cases.filter(c => c.detail === NOT_RUN).length;
   const usedKey = record.key !== null && record.runs.some(run => !["request_lost", "crash_before"].includes(run.fault) && run.calls.some(call => call.kind === "action" && !call.did && call.key !== null));
   return [
-    `${MARKS[result.status]} ${heading}: ${record.name ? `${printable(record.name)}, ` : ""}lost reply of ${action}`,
-    ...result.cases.map(c => `    ${MARKS[c.status]} ${CASE_NAMES[c.fault].padEnd(30)}${`${times(c.done)}.`.padEnd(15)}${c.detail}`.trimEnd()),
+    `${MARKS[result.status]} ${heading}: ${record.name ? `${printable(record.name)}, ` : ""}${subject(result)}`,
+    ...result.cases.filter(c => c.detail !== NOT_RUN).map(c => `    ${MARKS[c.status]} ${CASE_NAMES[c.fault].padEnd(30)}${`${times(c.done)}.`.padEnd(15)}${c.detail}`.trimEnd()),
+    ...(skipped ? [`    - The other ${skipped} runs weren't made, because there was no reply to lose.`] : []),
     ...(record.stillRunning !== false ? [] : [`    - ${CASE_NAMES.still_running.padEnd(30)}Not tested, because you turned it off.`]),
-    ...(worst?.fix ? [`  Fix: ${worst.fix}`] : []),
+    ...fixLines(result.cases),
+    ...(misfit && !result.cases.some(c => c.fix === MISFIT) ? [`  Note: ${MISFIT}`] : []),
     ...(result.status === "passed" && usedKey ? [`  This relies on the ${printable(record.key!)}. Check that your real service ignores a repeat with the same one.`] : []),
   ].join("\n");
 }

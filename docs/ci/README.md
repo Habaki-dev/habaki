@@ -7,6 +7,8 @@ order: 1
 
 # Run Habaki in CI
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/ci/README.md).
+
 When you save a rule, `habaki protect` also writes the script that CI runs, `review/ci.sh`. It runs your evals, checks the recorded runs against the rule, and exits 1 if the agent broke it. You add one small script that starts your evals. Your CI system then has one command to run:
 
 <!-- not run: the files are made below -->
@@ -73,7 +75,7 @@ This makes four good runs and saves a rule from them. In your own project, leave
 ```bash
 npm pkg set scripts.evals="node evals.mjs"
 node evals.mjs good.json
-habaki protect --file good.json --out review --approve
+habaki protect --check-lookup --file good.json --out review --approve
 ```
 
 ### Start your evals

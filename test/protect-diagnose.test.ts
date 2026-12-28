@@ -52,7 +52,7 @@ const save = (name: string, data: unknown) => writeFileSync(file(name), typeof d
 async function diagnose(train: Trace[] | string, held?: Trace[] | string, ...flags: string[]) {
   save("zqxtrain.json", train);
   if (held) save("zqxheld.json", held);
-  const args = ["protect", "--file", file("zqxtrain.json"), ...(held ? ["--holdout", file("zqxheld.json")] : []), ...flags];
+  const args = ["protect", "--check-lookup", "--file", file("zqxtrain.json"), ...(held ? ["--holdout", file("zqxheld.json")] : []), ...flags];
   const before = readdirSync(dir).sort();
   const run = async (...extra: string[]) => {
     stdout.length = stderr.length = 0;
@@ -89,7 +89,7 @@ describe("protect --diagnose", () => {
       schemaVersion: 1, verdict: "eligible", reason: null, message: null, scope: "training_and_holdout",
       formats: { training: "langfuse", holdout: "langfuse" },
       counts: { training: { closed: 3, eligible: 3, excluded: 0 }, holdout: { closed: 1, eligible: 1, excluded: 0 } },
-      next: { fix: null, flags: [], command: "habaki protect --file <export> --holdout <holdout> --out ./review" },
+      next: { fix: null, flags: [], command: "habaki protect --file <export> --holdout <holdout> --check-lookup --out ./review" },
     });
     expect(d.checks.every((c: any) => c.status === "pass")).toBe(true);
     expect(d.next.action).toContain("check that it names the right action");
@@ -115,7 +115,7 @@ describe("protect --diagnose", () => {
       reason: null,
       scope: "training_only",
       counts: { training: { closed: 4, eligible: 4, excluded: 0 }, holdout: null },
-      next: { command: "habaki protect --file <export> --out ./review" },
+      next: { command: "habaki protect --file <export> --check-lookup --out ./review" },
     });
     expect(singleFileOk.text).toContain("habaki learns from 3 and tests the rule on the newest");
   });
@@ -124,7 +124,7 @@ describe("protect --diagnose", () => {
     save("suite.json", cases([1, 2, 3, 4]));
     const customOut = file("custom dir");
     stdout.length = stderr.length = 0;
-    expect(await runCli(["protect", "--file", file("suite.json"), "--out", customOut, "--approve"])).toBe(0);
+    expect(await runCli(["protect", "--check-lookup", "--file", file("suite.json"), "--out", customOut, "--approve"])).toBe(0);
     const outText = stdout.join("\n");
     expect(outText).toContain("replace review/ with your --out directory");
     expect(outText).toContain("--contract review/contract.json --baseline review/baseline.json");
@@ -134,7 +134,7 @@ describe("protect --diagnose", () => {
 
     // Unknown flag names the offending flag cleanly
     stdout.length = stderr.length = 0;
-    expect(await runCli(["protect", "--file", file("suite.json"), "--out", customOut, "--no-interactive"])).toBe(1);
+    expect(await runCli(["protect", "--check-lookup", "--file", file("suite.json"), "--out", customOut, "--no-interactive"])).toBe(1);
     expect(stderr.join("\n")).toContain('Unrecognized flag "--no-interactive"');
 
     // Wizard: Cancel on the optional forbidden-branch prompt aborts instead of advancing to approval
@@ -256,7 +256,7 @@ describe("protect --diagnose", () => {
         expect(d.message).toContain(train === bad ? "--file" : "--holdout");
       }
     }
-    expect(await runCli(["protect", "--diagnose", "--file", file("zqxmissing.json"), "--format", "json"])).toBe(1);
+    expect(await runCli(["protect", "--check-lookup", "--diagnose", "--file", file("zqxmissing.json"), "--format", "json"])).toBe(1);
     expect(JSON.parse(stdout.at(-1)!)).toMatchObject({ reason: "invalid_export" });
 
     save("zqxpolicy.json", { version: 1, tools: { zqxwrite: { sideEffect: "read_only", verified: true, allowedOrigins: ["https://zqx.example"] } } });
@@ -265,7 +265,7 @@ describe("protect --diagnose", () => {
     expect(readOnly.next.command).toContain("--config <policy>");
     save("zqxbad.json", "{zqx");
     stdout.length = stderr.length = 0;
-    expect(await runCli(["protect", "--diagnose", "--file", file("zqxtrain.json"), "--config", file("zqxbad.json")])).toBe(1);
+    expect(await runCli(["protect", "--check-lookup", "--diagnose", "--file", file("zqxtrain.json"), "--config", file("zqxbad.json")])).toBe(1);
     expect(stderr.join()).toContain("--config");
     expect([...stdout, ...stderr].join()).not.toMatch(SENTINEL);
   });
@@ -276,14 +276,14 @@ describe("protect --diagnose", () => {
     // An auto-loaded policy would change the verdict, and an invalid one would fail the run.
     save("habaki.config.json", "{zqx");
     const before = readdirSync(dir).sort();
-    const result = spawnSync(process.execPath, [path.resolve("dist/cli.js"), "protect", "--diagnose", "--file", "zqxtrain.json",
+    const result = spawnSync(process.execPath, [path.resolve("dist/cli.js"), "protect", "--check-lookup", "--diagnose", "--file", "zqxtrain.json",
       "--holdout", "zqxheld.json", "--out", "zqxreview"], { cwd: dir, input: "approve\n", encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("Verdict: eligible");
     expect(result.stdout + result.stderr).not.toMatch(/zqx|approve \[cancel\]/i);
     expect(readdirSync(dir).sort()).toEqual(before);
 
-    const args = ["protect", "--file", file("zqxtrain.json"), "--holdout", file("zqxheld.json"), "--out", file("zqxreview")];
+    const args = ["protect", "--check-lookup", "--file", file("zqxtrain.json"), "--holdout", file("zqxheld.json"), "--out", file("zqxreview")];
     for (const [flags, message] of [
       [["--diagnose", "--approve"], "Remove --approve"], [["--diagnose", "--format", "zqx"], "--format text or json"],
       [["--format", "json"], "only available with habaki protect --diagnose"],
@@ -293,7 +293,7 @@ describe("protect --diagnose", () => {
       expect(stderr.join()).toContain(message);
       expect(stderr.join()).not.toMatch(SENTINEL);
     }
-    expect(await runCli(["protect", "--diagnose"])).toBe(1);
+    expect(await runCli(["protect", "--check-lookup", "--diagnose"])).toBe(1);
     expect(stderr.at(-1)).toContain("Missing required flag: --file");
     expect(existsSync(file("zqxreview"))).toBe(false);
   });
@@ -348,7 +348,7 @@ describe("workflow fit harness", () => {
       if (r.reason) expect(row).toContain(`\`${r.reason}\``);
       // The first line is the reason. The second points to --diagnose, unless the first already holds all of its advice.
       if (r.approveError && r.reason === "skipped_action") expect(r.approveError).toContain("docs/tutorials/must-not-act.md");
-      else if (r.approveError) expect(r.approveError).toMatch(/\nSee what fits and what doesn't: habaki protect --diagnose --file <export>$/);
+      else if (r.approveError) expect(r.approveError).toMatch(/\nSee what fits and what doesn't: habaki protect --diagnose --file <export> --check-lookup$/);
       if (r.approveError) expect(report).toContain(r.approveError.split("\n")[0].replace(/^Error: /, ""));
     }
   }, 60_000);

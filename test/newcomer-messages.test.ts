@@ -42,11 +42,11 @@ async function run(...args: string[]): Promise<string> {
   return output.join("\n");
 }
 const learn = async (text = false) =>
-  run("protect", "--file", await save("good.json", undefined, text), "--out", at("review"), "--approve", "--success-path", "$.status", "--success-equals", "confirmed");
+  run("protect", "--check-lookup", "--file", await save("good.json", undefined, text), "--out", at("review"), "--approve", "--success-path", "$.status", "--success-equals", "confirmed");
 const check = async (file: string) => run("check", "--contract", at("review/contract.json"), "--file", file, "--offline", "--no-config");
 
 it("says what it needs to know about a reply, and how to be asked", async () => {
-  const out = await run("protect", "--file", await save("good.json"));
+  const out = await run("protect", "--check-lookup", "--file", await save("good.json"));
   expect(out).toContain("habaki needs to know which reply means that the action worked. One field, such as a status, has the same word in every run.");
   expect(out).toContain("Run this in a terminal, and habaki asks you. Or add --show-names");
 });

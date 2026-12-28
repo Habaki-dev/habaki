@@ -608,7 +608,7 @@ def _run_loop(work):
 
 def _run_once(setup, fault, labels, hidden_for):
     action, key, ids = setup["action"], setup["key"], setup["id"]
-    run = {"fault": fault, "ended": "returned", "late": False, "blocked": [], "survived": False, "missing": [], "calls": []}
+    run = {"fault": fault, "ended": "returned", "late": False, "blocked": [], "survived": False, "missing": [], "saidDone": None, "calls": []}
     done, by_key = [], {}
     lock = threading.Lock()  # Frameworks call tools from several threads.
     # "slow" is the first action of still_running. It stays out of "done" until enough lookups have been answered.
@@ -831,13 +831,14 @@ def _run_once(setup, fault, labels, hidden_for):
             given.append(server.url)
 
         async def run_async():
-            await agent(*given)
+            answer = await agent(*given)
             # A call that the agent started and didn't wait for still arrives at the service.
             for _ in range(10):
                 await asyncio.sleep(0)
 
             if server:
                 await asyncio.get_running_loop().run_in_executor(None, server.quiet)
+            return answer
 
         result = _run_loop(run_async()) if is_async else agent(*given)
         if inspect.isawaitable(result):
@@ -846,6 +847,14 @@ def _run_once(setup, fault, labels, hidden_for):
             raise TypeError("The agent is async. Pass the async function itself, not a lambda around it.")
         if server and not is_async:
             server.quiet()
+        # With two starts, the second one's answer is the last word. In the normal run an answer has to be recognized.
+        rule = setup["says_done"]
+        if rule is not None and not start.dead and not state["closed"] and (start.number == 1 or not state["second"]):
+            try:
+                said = rule(result)
+            except Exception:  # It isn't clear then.
+                said = None
+            run["saidDone"] = said if isinstance(said, bool) else False if fault == "none" else None
 
     def whole_run():
         if fault in ("crash_after", "crash_before"):
@@ -932,14 +941,18 @@ def _from_contract(path):
     rules = [rule["hardInvariants"]["outcome"] for rule in contracts if rule["hardInvariants"].get("outcome")]
     if len(rules) != 1:
         raise ValueError("The contract has to protect exactly one action. Use action and id here.")
-    return rules[0]["canonicalToolKey"], re.sub(r"^\$\.", "", rules[0]["requiredArgPath"])
+    # The plain rule names no ID. Then drill compares every argument, as it does without id.
+    path = rules[0].get("requiredArgPath")
+    return rules[0]["canonicalToolKey"], re.sub(r"^\$\.", "", path) if path else None
 
 
 def drill(
     agent, *, reply, action=None, id=None, key=None, contract=None, tools=None, mcp=None, ask=(), unrelated=(),
-    still_running=None, restart=False, start_twice=False, lost_reply=None, allow_hosts=(), allow_programs=False, async_tools=None, name=None, out="lost-reply.json",
+    still_running=None, restart=False, start_twice=False, says_done=None, lost_reply=None, allow_hosts=(), allow_programs=False, async_tools=None, name=None, out="lost-reply.json",
 ):
     """Runs agent(tools) once for each case and saves what the pretend tools received to "out".
+
+    If the agent never calls the action in the first run, there is no reply to lose, and drill stops there.
 
     agent       your agent, as a function or an async function. It gets a dict of tools
     action      the tool whose reply gets lost. Drill plays it
@@ -962,6 +975,9 @@ def drill(
                 in a real crash
     start_twice also test the same job coming twice, as queues and webhooks can send it: once after the first has
                 finished, and once while it is at work. True or a function, as for restart
+    says_done   whether an answer of the agent says that the action was done, so that drill can tell when that isn't true.
+                It gets what agent returns, such as lambda answer: answer["status"] == "refunded". Anything but True or
+                False means that it can't tell. Without this option drill doesn't look at the answer
     lost_reply  what the agent gets. An exception is raised, anything else is returned. Default: TimeoutError
     allow_hosts hosts that the agent may reach, such as your model provider
     allow_programs  let the agent start other programs
@@ -990,12 +1006,14 @@ def drill(
     for option, value in (("restart", restart), ("start_twice", start_twice)):
         if not isinstance(value, bool) and not callable(value):
             raise TypeError(f"{option} has to be True, or a function that starts your agent again with the tools it is given.")
+    if says_done is not None and not callable(says_done):
+        raise TypeError("says_done has to be a function. It gets what your agent returns, and gives True if that says that the action was done.")
     setup = {
         "agent": agent, "action": action, "reply": reply, "id": [id] if isinstance(id, str) else id and list(id), "key": key,
         "tools": {} if tools is None else tools, "mcp": None if mcp is None else _tool_list(mcp), "ask": list(ask), "lost_reply": lost_reply,
         "allow_hosts": list(allow_hosts), "allow_programs": allow_programs,
         "async_tools": async_tools, "restart": agent if restart is True else restart,
-        "start_twice": agent if start_twice is True else start_twice,
+        "start_twice": agent if start_twice is True else start_twice, "says_done": says_done,
     }
 
     # The first drill of this process replaces the file, and later ones are added. Each is saved as unfinished before it
@@ -1005,7 +1023,7 @@ def drill(
     entry = {
         "name": name, "action": action, "id": setup["id"], "key": key, "unrelated": list(unrelated),
         "stillRunning": None if still_running is None else bool(still_running), "restart": bool(restart),
-        "startTwice": bool(start_twice), "complete": False, "runs": [],
+        "startTwice": bool(start_twice), "saysDone": says_done is not None, "complete": False, "runs": [],
     }
     drills.append(entry)
     _save(path, drills)
@@ -1018,6 +1036,14 @@ def drill(
     }
     for fault in (name for name in _FAULTS if name not in skipped):
         runs.append(_run_once(setup, fault, labels, _looks_before_retry(next((r for r in runs if r["fault"] == "request_lost"), None))))
+        # Without the action there is no reply to lose, so the other runs would only cost time and money.
+        if fault == "none" and not any(call["kind"] == "action" for call in runs[0]["calls"]):
+            # An agent that didn't wait for its tools may still call one. The result then says that, in place of a wrong guess.
+            for _ in range(20):
+                if runs[0]["ended"] != "returned" or runs[0]["late"]:
+                    break
+                time.sleep(0.025)
+            break
     entry["runs"] = runs
     entry["complete"] = True
     _save(path, drills)

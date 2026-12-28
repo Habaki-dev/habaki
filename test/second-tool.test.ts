@@ -49,7 +49,7 @@ beforeAll(async () => {
   await save("one-wrong-to.json", (_, i) => (i === 1 ? { to: "someone.else@example.com" } : {}));
   await save("both.json", (_, i) => (i === 0 ? { id: "k1z", to: "someone.else@example.com" } : {}));
   await save("mixed.json", (_, i) => (i === 0 ? { skipClose: true } : i === 1 ? { to: "someone.else@example.com" } : {}));
-  const learned = await cli("protect", "--file", file("good.json"), "--require-outcome", "close_ticket", "--approve", "--out", file("review"));
+  const learned = await cli("protect", "--check-lookup", "--file", file("good.json"), "--require-outcome", "close_ticket", "--approve", "--out", file("review"));
   expect(learned.code, learned.text).toBe(0);
 });
 beforeEach(() => { vi.restoreAllMocks(); listen(); });
@@ -111,7 +111,7 @@ describe("a second tool whose lookup only repeats the ID it was given", () => {
       run.finish({ output: "Done." });
     });
     await recorder.writeFile(file(name), { overwrite: true });
-    return cli("protect", "--file", file(name), "--require-outcome", "close_ticket", "--approve", "--out", file(`${name}-review`));
+    return cli("protect", "--check-lookup", "--file", file(name), "--require-outcome", "close_ticket", "--approve", "--out", file(`${name}-review`));
   };
   const LIMIT = "A made-up \"contact_id\" in notify_reporter: contact_get only repeats the one it is given";
 
@@ -181,7 +181,7 @@ describe("the count of a failed check", () => {
     await orders("orders.json", false);
     await orders("no-search.json", true);
     const rule = file(`orders-review-${format}`);
-    expect((await cli("protect", "--file", file("orders.json"), "--approve", "--out", rule)).code).toBe(0);
+    expect((await cli("protect", "--check-lookup", "--file", file("orders.json"), "--approve", "--out", rule)).code).toBe(0);
     const args = ["check", "--contract", path.join(rule, "contract.json"), "--file", file("no-search.json"), "--offline", "--no-config"];
     const page = file(`orders-${format}.html`);
     const { code, text } = await cli(...args, "--format", format, "--html", page);

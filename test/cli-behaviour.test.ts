@@ -42,7 +42,7 @@ function approveTickets(): string[] {
   for (const [name, data] of Object.entries({ train: cases.train, held: cases.holdout, good: cases.repaired, bad: cases.before })) {
     writeFileSync(file(`${name}.json`), JSON.stringify({ data }));
   }
-  const saved = habaki(["protect", "--file", "train.json", "--holdout", "held.json", "--selector-tag", "route-required",
+  const saved = habaki(["protect", "--check-lookup", "--file", "train.json", "--holdout", "held.json", "--selector-tag", "route-required",
     "--forbid-tag", "draft", "--out", "review", "--approve"]);
   expect(saved.code, saved.err).toBe(0);
   return ["check", "--offline", "--no-config", "--contract", "review/contract.json", "--file"];
@@ -419,7 +419,7 @@ describe("first run", () => {
 
   it("explains a missing trace file without repeating its name", () => {
     writeFileSync(file("contract.json"), "{}");
-    for (const args of [["protect", "--out", "r"], ["scan"]]) {
+    for (const args of [["protect", "--check-lookup", "--out", "r"], ["scan"]]) {
       const run = habaki([...args, "--file", "PRIVATE-runs.json"]);
       expect(run.code).toBe(1);
       expect(run.err).toContain("Could not find --file. Check the path, or make the file first.\nRecord one with: habaki capture");
@@ -434,13 +434,13 @@ describe("first run", () => {
     writeFileSync(file("chat.json"), JSON.stringify({ data: readOnly }));
     writeFileSync(file("good.json"), JSON.stringify({ data: [...cases.train, ...cases.holdout] }));
     const contact = /Think it should fit\? Send this checklist to/;
-    const bad = habaki(["protect", "--diagnose", "--file", "chat.json"]);
+    const bad = habaki(["protect", "--check-lookup", "--diagnose", "--file", "chat.json"]);
     expect(bad.out).toContain("Verdict: unsupported");
     expect(contact.test(bad.out)).toBe(hasContact());
     expect(bad.out).not.toContain("CONTACT_EMAIL" + "_NOT_SET");
     expect(bad.out).not.toMatch(/tickets_|TK-|WEB-|case:t/);
-    expect(habaki(["protect", "--diagnose", "--file", "good.json", "--selector-tag", "route-required"]).out).not.toMatch(contact);
-    expect(habaki(["protect", "--diagnose", "--file", "chat.json", "--format", "json"]).out).not.toContain("Think it should fit");
+    expect(habaki(["protect", "--check-lookup", "--diagnose", "--file", "good.json", "--selector-tag", "route-required"]).out).not.toMatch(contact);
+    expect(habaki(["protect", "--check-lookup", "--diagnose", "--file", "chat.json", "--format", "json"]).out).not.toContain("Think it should fit");
   });
 });
 

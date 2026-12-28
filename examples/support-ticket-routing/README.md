@@ -1,5 +1,7 @@
 # Support ticket routing: the wrong ticket moves
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/examples/support-ticket-routing/README.md).
+
 An agent reads a support message, looks up the ticket and routes it to a queue. A change that logs in once instead of every time makes it route some messages to another customer's ticket. All seven evals still pass.
 
 The tickets are synthetic, the help desk is mocked and the model is a script. Nothing uses the network.
@@ -102,7 +104,7 @@ Habaki learned it from seven runs of the released version. To make it again, fro
 
 ```bash
 node evals.mjs --agent released --out .habaki/good.json
-habaki protect --file .habaki/good.json --out .habaki/review --approve \
+habaki protect --check-lookup --file .habaki/good.json --out .habaki/review --approve \
   --selector-tag route-required --forbid-tag no-route
 ```
 

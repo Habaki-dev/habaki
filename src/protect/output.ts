@@ -138,9 +138,12 @@ exit "$failed"
 /** Said before the preview when it can be, so that nobody answers questions about a rule that can't be saved. */
 export const RULE_EXISTS = "The folder for the rule already exists (--out, or review/ without it), and habaki never overwrites a saved rule. To learn the rule again, move or delete the old folder first. To keep both, choose a new folder with --out.";
 
+/** A rule with onlyOnce has no field for the ID or for success, and people read this file. */
+const withoutEmptyPaths = (key: string, value: unknown): unknown => value === "" && (key === "requiredArgPath" || key === "successPath") ? undefined : value;
+
 export async function saveReview(out: string, contract: BehavioralContractFile, baseline: ScanReport, withPolicy: boolean) {
   const files = [
-    ["contract.json", JSON.stringify(contract, null, 2) + "\n"],
+    ["contract.json", JSON.stringify(contract, withoutEmptyPaths, 2) + "\n"],
     ["baseline.json", JSON.stringify(baseline, sharedReportField, 2) + "\n"],
     ["ci.sh", ciStep(withPolicy)],
   ] as const;

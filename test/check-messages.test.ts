@@ -78,7 +78,7 @@ function refund(n: number, edit: (calls: [Call, Call]) => void = () => {}, tags 
 const four = (edit?: (calls: [Call, Call]) => void) => [1, 2, 3, 4].map(n => refund(n, edit));
 const ORDER_RULE = ["--require-outcome", "refunds_create", "--required-arg", "order_id"];
 const protect = (input: string, ...flags: string[]) =>
-  runCli(["protect", "--file", input, "--out", file("review"), "--no-config", ...flags]);
+  runCli(["protect", "--check-lookup", "--file", input, "--out", file("review"), "--no-config", ...flags]);
 const check = (input: string, ...flags: string[]) =>
   runCli(["check", "--contract", contract(), "--file", input, "--offline", "--no-config", ...flags]);
 async function learn(...flags: string[]): Promise<void> {
@@ -308,7 +308,7 @@ describe("an ambiguous rule names its choices", () => {
       if (tty) Object.defineProperty(process.stderr, "isTTY", tty);
       else delete (process.stderr as { isTTY?: boolean }).isTTY;
     }
-    const commands = text().split("\n").map(l => l.trim()).filter(l => l.startsWith("habaki protect --file"));
+    const commands = text().split("\n").map(l => l.trim()).filter(l => l.startsWith("habaki protect --check-lookup --file"));
     expect(commands).toHaveLength(4);
     for (const [i, command] of commands.entries()) {
       const script = `habaki() { "${process.execPath}" --import tsx src/cli.ts "$@"; }\n${command.replace(file("review"), file(`review${i}`))}`;
@@ -383,7 +383,7 @@ describe("runs exported without tool inputs and outputs", () => {
 
   it.each([["without root inputs", undefined], ["with root inputs", "Please refund order"]])("names the missing content %s", async (_, input) => {
     const file = save("bare", bare(input));
-    expect(await runCli(["protect", "--diagnose", "--file", file, "--no-config"])).toBe(1);
+    expect(await runCli(["protect", "--check-lookup", "--diagnose", "--file", file, "--no-config"])).toBe(1);
     expect(text()).toContain("the inputs or replies of tool calls are missing or cut off");
     expect(text()).toContain("Turn on full content capture");
     expect(text()).toContain("(evidence_missing)");
@@ -392,7 +392,7 @@ describe("runs exported without tool inputs and outputs", () => {
 
   it("still reports runs that really repeat", async () => {
     const same = [1, 1, 1, 1].map((n, i) => ({ ...refund(n, undefined, []), name: `r${i}`, tags: [], input: undefined }));
-    expect(await runCli(["protect", "--diagnose", "--file", save("same", same), "--no-config"])).toBe(1);
+    expect(await runCli(["protect", "--check-lookup", "--diagnose", "--file", save("same", same), "--no-config"])).toBe(1);
     expect(text()).toContain("(overlapping_cases)");
   });
 
@@ -402,7 +402,7 @@ describe("runs exported without tool inputs and outputs", () => {
     for (const runs of [inbox(false), [refund(1), refund(2), refund(3), { ...refund(1), name: "again", tags: ["refund"] }]]) {
       for (const args of [[save("same", runs)], [save("first", runs.slice(0, 3)), "--holdout", save("held", runs.slice(3))]]) {
         output = [];
-        expect(await runCli(["protect", "--file", ...args, "--out", file("none"), "--approve"])).toBe(1);
+        expect(await runCli(["protect", "--check-lookup", "--file", ...args, "--out", file("none"), "--approve"])).toBe(1);
         expect(text()).toContain("Two of the good runs have the same input.");
         expect(text()).toContain("learn the rule from one run of each case");
         expect(text()).toContain("record what was different as another field of the input");

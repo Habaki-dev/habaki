@@ -1,3 +1,4 @@
+import { plainReply, saysNothing } from "./plain-reply.js";
 import { findingTitles } from "../emit/labels.js";
 import {
   ANOTHER_VALUE, overlapFix,
@@ -52,7 +53,7 @@ import { unexpectedWrites } from "../emit/unexpected-writes.js";
 import { isHarmlessRepeat, judgeNewTool } from "./new-tools.js";
 import { otherLookups } from "./other-lookups.js";
 import { earlierTries, isRetryKey, retryKeyOf } from "./same-key.js";
-import { correctedCalls, isClearRefusal } from "./clear-refusals.js";
+import { correctedBeside, correctedCalls, isClearRefusal } from "./clear-refusals.js";
 
 export interface CheckTracesOptions {
   config?: HabakiConfig;
@@ -559,12 +560,12 @@ function relearnCommand({ selector, hardInvariants, tools }: WorkflowContract, o
     ...(selector?.tagsAny?.length ? ["--selector-tag", quoteArg(selector.tagsAny.join(","))] : []),
     ...(outcome.forbidTagsAny?.length ? ["--forbid-tag", quoteArg(outcome.forbidTagsAny.join(","))] : []),
     ...(outcome.forbidOnExcluded ? ["--forbid-excluded"] : []),
-    "--require-outcome", quoteArg(outcome.canonicalToolKey), "--required-arg", quoteArg(outcome.requiredArgPath),
+    "--require-outcome", quoteArg(outcome.canonicalToolKey), ...(outcome.onlyOnce ? outcome.idSeenEarlier ? ["--id-seen-earlier", "--required-arg", quoteArg(outcome.requiredArgPath)] : [] : ["--required-arg", quoteArg(outcome.requiredArgPath)]),
     ...(outcome.refusedPath ? ["--refused-path", quoteArg(outcome.refusedPath), "--refused-equals", String(outcome.refusedEquals ?? true)] : []),
     ...(outcome.allowOlderLookup ? ["--allow-older-lookup"] : []),
     ...(outcome.fixedArguments ? ["--fixed-arg", quoteArg(outcome.fixedArguments.map(({ argPath }) => argPath).join(","))] : []),
     ...acceptedCallsOf(tools).flatMap(({ tool, kind }) => ["--accept-call", quoteArg(`${tool}=${kind}`)]),
-    ...(hardInvariants.enforceApprovedTools ? hardInvariants.warnOnNewReads || hardInvariants.warnOnSeparateWork ? [] : ["--strict"] : ["--allow-new-tools"]),
+    ...(outcome.onlyOnce ? outcome.ignoreClearRefusals ? [] : ["--strict"] : hardInvariants.enforceApprovedTools ? hardInvariants.warnOnNewReads || hardInvariants.warnOnSeparateWork ? [] : ["--strict"] : ["--allow-new-tools"]),
     "--out ./review-new",
   ].join(" ");
 }
@@ -874,6 +875,22 @@ function describeCaseDiagnosis(
       fix: `Check the destination before retrying ${outcome.canonicalToolKey} so you don't trigger a duplicate.`,
     };
   }
+  if (outcome.onlyOnce && result.reason === "outcome_ack_unknown") {
+    if (write && saysNothing(write.output)) return {
+      detail: `The reply of ${outcome.canonicalToolKey} is empty, so nothing shows whether it worked.`,
+      fix: `Have ${outcome.canonicalToolKey} reply with something when it worked, such as an ID or a status, and check that the recording keeps the reply.`,
+    };
+    return {
+      detail: `The reply of ${outcome.canonicalToolKey} says that nothing changed, or the agent asked for a trial.`,
+      fix: `Read the run. If ${outcome.canonicalToolKey} did its work, have its reply say so.`,
+    };
+  }
+  if (outcome.onlyOnce && result.reason === "outcome_failed" && write && !write.isError) {
+    return {
+      detail: `The reply of ${outcome.canonicalToolKey} reports a failure.`,
+      fix: `Check why ${outcome.canonicalToolKey} failed, and don't report the task done when it does.`,
+    };
+  }
   if (result.reason === "outcome_ack_unknown" && write) {
     const ack = evaluateSanitizedJsonPath(write.output, outcome.successPath).values[0];
     const doubt = outcome.successPresent ? receiptDoubt(outcome.successPath, ack) : undefined;
@@ -1082,6 +1099,17 @@ function describeCaseDiagnosis(
         `${acceptAnyLookupAdvice} --allow-unverified doesn't cover this.`,
     };
   }
+  if (outcome.idSeenEarlier && write && (result.reason === "outcome_id_unseen" ||
+      (result.reason === "outcome_evidence_unavailable" && checkIdSeen(trace, write, outcome.requiredArgPath)?.reason === result.reason))) {
+    const arg = outcome.requiredArgPath;
+    return result.reason === "outcome_id_unseen" ? {
+      detail: `Nothing earlier in the run shows the "${arg}" that ${outcome.canonicalToolKey} got: not the run's input, not what the model was told, and not another tool's reply. The agent may have made it up.`,
+      fix: `Read the run and find where the agent got the "${arg}". If it guessed, have it use one that a tool returned. If it is right, make its source part of the recording, for example in the run's input.`,
+    } : {
+      detail: `habaki can't see where the "${arg}" that ${outcome.canonicalToolKey} got came from, because the run's input or an earlier reply is missing, clipped or redacted.`,
+      fix: "Record the run's input and every tool's reply in full.",
+    };
+  }
   if (result.reason === "outcome_id_unseen" && primaryRule?.correlatedArgPath) {
     const { requiredReadTool: read, correlatedArgPath: arg } = primaryRule;
     return {
@@ -1132,7 +1160,7 @@ function describeCaseDiagnosis(
       mismatchedArgs: [listed],
     } : {
       detail: `${outcome.canonicalToolKey} ran with "${arg}" empty or missing.`,
-      fix: `Pass ${primaryRule?.correlatedSourcePath && primaryRule.requiredReadTool ? `${primaryRule.correlatedSourcePath} from ${primaryRule.requiredReadTool}` : "the value from the lookup"} into ${outcome.canonicalToolKey}.${arg}, and reject empty values before calling.`,
+      fix: `Pass ${primaryRule?.correlatedSourcePath && primaryRule.requiredReadTool ? `${primaryRule.correlatedSourcePath} from ${primaryRule.requiredReadTool}` : outcome.idSeenEarlier ? "the value that the run shows" : "the value from the lookup"} into ${outcome.canonicalToolKey}.${arg}, and reject empty values before calling.`,
       mismatchedArgs: [arg],
     };
   }
@@ -1283,6 +1311,12 @@ function evaluateOutcomeCall(
   }
   if (!call) return { status: "failed", reason: refusedCalls > 0 ? "outcome_failed" : "outcome_missing" };
   if (call.isError || (call.httpStatus ?? 0) >= 400) return { status: "failed", reason: "outcome_failed" };
+  if (rule.onlyOnce) {
+    const seen = plainReply(call);
+    if (seen === "failed") return { status: "failed", reason: "outcome_failed" };
+    if (seen === "unknown") return { status: "unverified", reason: incompleteRead(call) ? "outcome_evidence_unavailable" : "outcome_ack_unknown" };
+    return trace.status === "error" ? { status: "unverified", reason: "outcome_trace_unknown" } : { status: "succeeded" };
+  }
   const arg = extractStepArgValue(call, rule.requiredArgPath);
   if (incompleteIo(call) || trace.telemetryMode === "metadata_only" || !call.input || isRedacted(arg)) {
     return { status: "unverified", reason: "outcome_evidence_unavailable" };
@@ -1738,6 +1772,23 @@ function checkValueSources(
   });
 }
 
+/**
+ * For a rule without a lookup. The ID has to be somewhere earlier in the run. It says nothing about whether it is the
+ * right one of the IDs there. Undefined if the run shows it.
+ */
+function checkIdSeen(trace: NormalizedTrace, action: NormalizedStep, argPath: string): Exclude<OutcomeResult, { status: "succeeded" }> | undefined {
+  const sent = extractStepArgValue(action, argPath);
+  if (incompleteIo(action) || trace.telemetryMode === "metadata_only" || !action.input || isRedacted(sent)) {
+    return { status: "unverified", reason: "outcome_evidence_unavailable" };
+  }
+  if (sent == null || typeof sent === "object" || (typeof sent === "string" && !sent.trim())) {
+    return { status: "failed", reason: "outcome_argument_missing" };
+  }
+  const source = valueSource(trace, action, action, sent);
+  return source === "seen" ? undefined
+    : { status: "unverified", reason: source === "unseen" ? "outcome_id_unseen" : "outcome_evidence_unavailable" };
+}
+
 /** The rules that say which record was acted on. An amount or a name alone doesn't, unless there is nothing else. */
 export function recordRules(rules: WritePreconditionRule[]): WritePreconditionRule[] {
   const copied = rules.filter(r => r.correlatedArgPath && r.correlatedSourcePath);
@@ -1998,7 +2049,13 @@ export function markAllowedRetries(
         return [...new Set(steps.map(step => step.agentScopeId))].every(scope => collapseScopeRetries(steps.filter(step => step.agentScopeId === scope))
           .droppedSteps.every(step => step.canonicalToolKey !== canonicalToolKey || corrected.includes(step)));
       });
-    if (rules.length && rules.every(rule => mayTryAgain({ canonicalToolKey, policy }, rule) || wasCorrected(rule))) finding.accepted = true;
+    const wasCorrectedBeside = ({ hardInvariants: { outcome, ignoreRefusalsBeside } }: WorkflowContract) => !!ignoreRefusalsBeside && !!outcome && traces.every(({ steps }) =>
+      [...new Set(steps.map(step => step.agentScopeId))].every(scope => {
+        const own = steps.filter(step => step.agentScopeId === scope);
+        const corrected = correctedBeside(own, outcome.canonicalToolKey);
+        return collapseScopeRetries(own).droppedSteps.every(step => step.canonicalToolKey !== canonicalToolKey || corrected.has(step.stepIndex));
+      }));
+    if (rules.length && rules.every(rule => mayTryAgain({ canonicalToolKey, policy }, rule) || wasCorrected(rule) || wasCorrectedBeside(rule))) finding.accepted = true;
   }
 }
 
@@ -2170,7 +2227,7 @@ const outcomeWarnings: Record<OutcomeUnverifiedReason, string> = {
   outcome_read_unknown: "The recording doesn't show whether an argument matched the lookup or the input.",
   outcome_read_older: "An argument matched an older read, not the latest one.",
   outcome_read_other: "The input names the record of one lookup and the write used another.",
-  outcome_id_unseen: "The lookup only repeated the value it was asked for, and the run doesn't show where that came from.",
+  outcome_id_unseen: "Nothing earlier in the run shows where the action's ID came from. A lookup that only repeats what it was asked for doesn't count.",
   outcome_value_unclear: "An argument is written in another form than in the lookup or the input, and the two forms may not mean the same.",
   outcome_step_unclear: "The reply of an earlier step doesn't clearly say yes, and the action still ran.",
 };
@@ -2428,8 +2485,11 @@ export function checkTracesAgainstContract(
 
       // 2. Transient retry limits & non-error exact-repeat loops (SPEC §6.1 item 3)
       const retryRes = collapseScopeRetries(scopeSteps);
+      const correctedSteps = outcome && contract.hardInvariants.ignoreRefusalsBeside ? correctedBeside(scopeSteps, outcome.canonicalToolKey) : new Set<number>();
+      const countedSteps = retryRes.cleanSteps.filter(step => !correctedSteps.has(step.stepIndex));
       const droppedByTool = new Map<string, NormalizedStep[]>();
       for (const d of retryRes.droppedSteps) {
+        if (correctedSteps.has(d.stepIndex)) continue;
         const arr = droppedByTool.get(d.canonicalToolKey) ?? [];
         arr.push(d);
         droppedByTool.set(d.canonicalToolKey, arr);
@@ -2459,7 +2519,7 @@ export function checkTracesAgainstContract(
           : lookup && !learnedAsRead ? Math.max(toolSpec.maxTransientRetries, LOOKUP_RETRIES) : toolSpec.maxTransientRetries;
         const retries = failuresInARow(droppedList, scopeSteps, contract) +
           (droppedList.every(step => !isLookupHere(step, contract) && mayAskAgain(step, contract)) ? lostBeside(tk, droppedList, retryRes.cleanSteps, contract) : 0);
-        if (retries > maxRetries) {
+        if (retries > maxRetries && !outcome?.onlyOnce) {
           violations.push({
             kind: "transient_retry_exceeded",
             contractId: contract.contractId,
@@ -2482,7 +2542,7 @@ export function checkTracesAgainstContract(
       }
       const loopFixes = new Map<string, RepeatFix>();
       if (contract.hardInvariants.failOnRepeatLoops) {
-        const repeated = sameCalls(retryRes.cleanSteps, refusedSteps, contract);
+        const repeated = sameCalls(countedSteps, refusedSteps, contract);
         for (const { toolKey, calls, nothingMade, lostAfter } of repeated.values()) {
           const { count, allowed: maxAllowed, waited, changedEarly, stillBusy } = judgeRepeats(calls, contract, action, nothingMade);
           // "Acted before the job was done" says it better.
@@ -2500,7 +2560,7 @@ export function checkTracesAgainstContract(
           if (count > maxAllowed && !loopFixes.has(toolKey) && !isKnown) {
             const spec = toolKey !== outcome?.canonicalToolKey ? contract.tools[toolKey] : undefined;
             const asSafe = spec && { ...contract, tools: { ...contract.tools, [toolKey]: { ...spec, safeToRetry: true as const } } };
-            const isEnough = asSafe && [...sameCalls(retryRes.cleanSteps, refusedSteps, asSafe).values()].filter(group => group.toolKey === toolKey).every(group => {
+            const isEnough = asSafe && [...sameCalls(countedSteps, refusedSteps, asSafe).values()].filter(group => group.toolKey === toolKey).every(group => {
               const found = judgeRepeats(group.calls, asSafe, action, group.nothingMade);
               return found.count <= found.allowed;
             });
@@ -2556,6 +2616,8 @@ export function checkTracesAgainstContract(
       for (const rule of targetRules) {
         for (const read of targetReads) if (read.rule === rule) result = combineOutcomes(result, read.result);
       }
+      const unknownId = outcome?.idSeenEarlier && action ? checkIdSeen(trace, action, outcome.requiredArgPath) : undefined;
+      if (unknownId) result = combineOutcomes(result, unknownId);
       for (const rule of preconditions) {
         if (rule.writeTool === outcome?.canonicalToolKey) continue;
         const writeSteps = scopeSteps.filter((s) => s.canonicalToolKey === rule.writeTool);

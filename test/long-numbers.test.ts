@@ -78,7 +78,7 @@ function save(name: string, text: string): string {
 const goodRuns = (id: (n: number) => string, input?: (n: number) => string): Run[] =>
   [1, 2, 3, 4, 5].map(n => ({ n, member: id(n), granted: id(n), ...(input ? { input: input(n) } : {}) }));
 async function learn(text: string) {
-  const learned = await run("protect", "--file", save("good.json", text), "--out", join(dir, "rule"), "--approve");
+  const learned = await run("protect", "--check-lookup", "--file", save("good.json", text), "--out", join(dir, "rule"), "--approve");
   expect(learned.code, learned.out).toBe(0);
   return learned.out;
 }

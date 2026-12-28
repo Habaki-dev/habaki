@@ -6,7 +6,16 @@ order: 3
 
 # How protect works
 
-`habaki protect` reads recordings of good runs and works out one rule: which action the agent must take, and which earlier lookup its ID must come from. You read the rule and approve it. `habaki check` then holds every new run to it.
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/protect-design.md).
+
+`habaki protect` reads recordings of good runs and works out one rule. You read the rule and approve it. `habaki check` then holds every new run to it.
+
+There are two kinds of rule:
+
+- **The plain rule** is what you get first. The action runs exactly once, and its reply shows no failure. It fits almost any agent. [What it finds and misses](#the-plain-rule).
+- **The rule with a lookup** is what you get with `--check-lookup`. It also says which earlier lookup the action's ID must come from. It finds more wrong IDs, but it fits fewer agents and stops more runs that were right.
+
+Most of this page is about the rule with a lookup, because that one has more to explain.
 
 Both commands work offline. They never call your tools, and they read only the files you name. If you haven't used Habaki yet, start with the [quickstart](./quickstart.md).
 
@@ -25,7 +34,7 @@ The package includes a script that writes sample recordings to a temporary folde
 
 ```bash
 d=$(node node_modules/habaki/docs/protect-demo.mjs)
-habaki protect --file "$d/train.json" --holdout "$d/holdout.json" --out "$d/review" --approve
+habaki protect --check-lookup --file "$d/train.json" --holdout "$d/holdout.json" --out "$d/review" --approve
 ```
 
 `--file` holds the runs to learn from and `--holdout` holds a run to test the rule on. If you pass one file with four or more runs, Habaki holds back about a quarter of them itself.
@@ -168,8 +177,8 @@ Make one rule for each job. Have your test tag every run with its job, such as `
 
 <!-- not run: needs your own runs with these tags -->
 ```bash
-habaki protect --file create.json --selector-tag kind:create --out reviews/create
-habaki protect --file update.json --selector-tag kind:update --out reviews/update
+habaki protect --check-lookup --file create.json --selector-tag kind:create --out reviews/create
+habaki protect --check-lookup --file update.json --selector-tag kind:update --out reviews/update
 ```
 
 [Check them together](#several-workflows). A run with neither tag is outside both rules, so make sure that every run has one. The tag says which job was right. Habaki can't tell by itself. If the agent updates in a run tagged `kind:create`, the run fails when the update leaves out the ID. To catch it in any case, add `--fixed-arg action` to both commands.
@@ -344,9 +353,11 @@ The rule names the lookup that the good runs used, such as `find_customer`. A la
 - opened that record: it returned nothing else, or was asked for this ID. A search that only lists it isn't enough
 - was given an ID that the run already had from somewhere, or found the ID itself
 
+If the replies are texts, the ID has to stand there under the name that it has in the action, such as `user_id: u_7`. A text that has another ID under that name is a list. It only counts if the lookup was asked for this ID.
+
 If the action copies several values, such as an ID and a total, one opened record has to have them all. If the lookup in the rule did run and returned something else, that still counts, and the run fails. An approval, or a step that makes something, can't be replaced.
 
-**What you lose:** Habaki no longer notices that the agent skipped one lookup in favour of another. If the skipped one has something the agent needs to read first, such as a credit limit, save the rule with `habaki protect --strict`. Rules that were saved with 1.0.0-rc.1 still need the lookup that they name.
+**What you lose:** Habaki no longer notices that the agent skipped one lookup in favour of another. If the skipped one has something the agent needs to read first, such as a credit limit, save the rule with `habaki protect --check-lookup --strict`. Rules that were saved with 1.0.0-rc.1 still need the lookup that they name.
 
 ### When several values come from a list
 
@@ -377,7 +388,7 @@ A run may make the same lookup twice:
 
 A third call gives the same warning, unless a good run made that many. More than 10 calls fail the run with `repeat_loop_violation`, because the agent is stuck. So do repeats that made something, by their replies: each one has another ID of its own, such as `invoice_id: "INV-1"` and then `"INV-2"`, or says `created: true`. IDs inside a list don't count, because a search may find something else the next time. If your config marks the tool as verified and read-only, the reply may change before the action too.
 
-With `--strict`, and in rules from 1.0.0-rc.1, every one of these repeats fails. A tool that isn't a lookup by its name or your config fails, in every rule, when it is repeated more often than its [`maxExactRepeats`](reference/contract.md#tools). For a tool other than the action, that number [can be too high](limits.md#when-another-tool-repeats-a-call).
+With `--strict`, and in rules from 1.0.0-rc.1, every one of these repeats fails. A tool that isn't a lookup by its name or your config fails, in every rule, when it is repeated more often than its [`maxExactRepeats`](reference/contract.md#tools). In a rule from 1.0.0-rc.2 or older, that number [can be too high](limits.md#when-another-tool-repeats-a-call) for a tool other than the action.
 
 ### When the agent waits for a job
 
@@ -416,7 +427,7 @@ A tool counts as a status check in these cases:
 - Its name says that it reads, such as `query_build`, and the good runs waited with it.
 - Your config marks it as verified and read-only.
 
-Habaki can't tell whether `capture_card` or `obtener_estado` only asks or changes something each time. Such a tool may not run more often than its limit in the rule, which `protect` takes from the good runs. That limit [can be too high](limits.md#when-another-tool-repeats-a-call). The result says so and prints the setting that allows it, and the preview asks about the tool before you save the rule.
+Habaki can't tell whether `capture_card` or `obtener_estado` only asks or changes something each time. Such a tool may not run more often than its limit in the rule, which `protect` takes from the good runs. In a rule from 1.0.0-rc.2 or older, it [can be too high](limits.md#when-another-tool-repeats-a-call). The result says so and prints the setting that allows it, and the preview asks about the tool before you save the rule.
 
 A wait after the action, such as asking whether a refund has arrived, may take as long as it needs too. A run that skips it, or that gives up after one or two calls, still passes. The preview says so.
 
@@ -488,6 +499,34 @@ A lookup can also return a record that has an error of its own, such as `{"job_i
 
 This finds an ID that came from nowhere. It doesn't find one that belongs to somebody else and was in the input, the model's instructions or an earlier reply.
 
+### When no lookup gives the action its ID
+
+Some agents find a record in many ways. One run searches by email address, another opens an order, and a third gets the ID in the request. Then no lookup has the ID in every good run, and `protect --check-lookup` refuses. The best fix is a lookup that always returns the ID, because only then can Habaki tell a right ID from a wrong one.
+
+If you can't change the agent, use the plain rule, and add `--id-seen-earlier` to find made-up IDs.
+
+### The plain rule
+
+`protect` learns this rule unless you ask for the one with a lookup:
+
+- the action runs exactly once
+- its reply shows no failure, such as `"error"`, `"success": false`, `false`, a status like `rejected`, an exception's name, or a short text such as "Error: locked", "Refund failed", "Order 7 not found" or "HTTP 500". [Unusual wording passes](./limits.md)
+
+An empty, cut or hidden reply is "can't tell", which fails the check. A call that was clearly turned down doesn't count if the agent then sent another request. The same request sent again with [the same idempotency key](reference/contract.md#the-same-request-with-the-same-key) counts as one call. `--strict` counts every call.
+
+**It doesn't find a wrong ID, a wrong amount, a skipped lookup or harm by another tool.** It also passes when the tool hides its failure. The safety checks, such as the one for dangerous commands, are off in this rule. You could write this test yourself in a few lines, if your tests can already see the tool calls.
+
+There are two ways to check more:
+
+| Option | What it adds | What it costs |
+| --- | --- | --- |
+| `--id-seen-earlier` | An ID or email address that nothing earlier in the run shows is "can't tell", also with `--allow-unverified`. That finds one that the agent made up. An action that doesn't send the ID fails, also if the tool allows that | A wrong ID that the run also shows still passes, such as another customer from the same list. So does a skipped lookup |
+| `--check-lookup` | The ID has to match an earlier lookup, the reply has to confirm success, and new tools and unsafe calls fail too | It fits fewer agents and stops more runs that were right |
+
+Earlier in the run means in the run's input, in what the model was told, or in an earlier reply. A lookup that only repeats the ID it was asked for doesn't count. The option needs an ID with at least 4 characters and a digit, or an email address, that every good run shows before the action. A short number or a plain word is in many texts by chance. When your good runs allow it, the preview names the option, and in a terminal `protect` asks.
+
+These flags only mean something in the rule with a lookup, so each of them turns it on: `--required-arg` (beside `--id-seen-earlier` it only names the ID to look for), `--success-path`, `--success-equals`, `--success-present`, `--success-text`, `--success-arg`, `--refused-path`, `--fixed-arg`, `--allow-older-lookup`, `--allow-new-tools` and `--accept-call`.
+
 ### Which tools count as lookups
 
 - A tool that your [config](./reference/config.md#tool-entries) marks as verified and read-only.
@@ -518,7 +557,7 @@ The run fails with `unapproved_tool` if the new tool:
 
 | You want | Do this |
 | --- | --- |
-| Every new tool fails | `habaki protect --strict` |
+| Every new tool fails | `habaki protect --check-lookup --strict` |
 | Every warning fails, also about speed and size | `habaki check --strict-warnings` |
 | No new tool fails | `habaki protect --allow-new-tools` |
 | One tool that reads but has an unclear name passes | [Mark it as read-only](reference/config.md#tool-entries) |
@@ -555,6 +594,8 @@ In a terminal, Habaki asks. In a script, use these options:
 | `--success-path '$.ticket.assignee_id' --success-arg assignee_id` | The reply is the changed record. It has to show the value that the agent sent |
 | `--success-text 'Refund # issued'` | The reply is a sentence. Any other reply then fails. See [Tools that reply in words](./reference/contract.md#tools-that-reply-in-words) |
 | `--allow-older-lookup` | A good run looks at another record before it acts, and the input doesn't name the right one, or names another. See [above](#when-the-agent-looks-at-more-than-one-record) |
+| `--check-lookup` | You want the rule with a lookup, and none of the flags below that turn it on. See [above](#the-plain-rule) |
+| `--id-seen-earlier` | You want the plain rule to find made-up IDs too. See [above](#the-plain-rule) |
 | `--accept-call` | A good run joins shell commands, or calls localhost, a private address or a path with `..`, and that is right for this agent. See [what the safety checks stop](troubleshooting.md#safety-policy-blocked-or-the-safety-checks-stop-a-call) |
 | `--require-outcome refunds_create --refused-path '$.refused'` | Your own code sometimes refuses the call before it runs, and the agent asks again. See [Calls your code refuses](./reference/contract.md#calls-your-code-refuses) |
 

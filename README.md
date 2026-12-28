@@ -1,10 +1,12 @@
 # Habaki
 
+> **This page is about the next version, which isn't on npm yet.** [Page for 1.0.0-rc.2](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/README.md).
+
 **Catch the action your AI agent skipped.**
 
-Habaki is a free command-line tool that turns good AI agent runs into a CI check, so the build fails when a change makes your agent skip a required action, repeat it, or use an ID that it didn't look up in that run. It runs on your machine, with no account.
+Habaki is a free command-line tool that turns good AI agent runs into a CI check, so the build fails when a change makes your agent skip a required action or repeat it. If you ask for it, it also looks for an ID that the agent didn't look up in that run. It runs on your machine, with no account.
 
-In this run, a support agent looked up one ticket and then routed a different one. No tool returned an error. This is what Habaki printed:
+A support agent looked up one ticket and routed another. No tool returned an error:
 
 <!-- output of `habaki showcase` with "✗ case:t9" -->
 ```text
@@ -32,7 +34,7 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 
 The `export` line makes `habaki` work in this terminal until you close it. In your own project, skip the first two lines. Is it a Python project? Then run all four in a folder beside it, and work in your project from the same terminal.
 
-The package is called `habaki`, with no name in front of it. Name the version when you install it, so that you get the one these pages describe.
+The package is called `habaki`, with no name in front of it. Name the version when you install it, so that everybody in your project gets the same one.
 
 ## Where to start
 
@@ -102,7 +104,7 @@ Record four good runs and let Habaki work out the rule:
 
 ```bash
 node evals.mjs good.json
-habaki protect --file good.json --approve
+habaki protect --check-lookup --file good.json --approve
 ```
 
 The rule is now in `review/`: look up the order, then make exactly one refund, with the charge ID from that lookup.
@@ -196,7 +198,9 @@ habaki protect --file good.jsonl
 
 `protect` shows you the rule, what it checks and what it doesn't. Type `y` to save it.
 
-Your tool may not answer `{"ok": true}`. If it says `{"status": "confirmed"}` or replies in a sentence, `protect` first asks which part of the reply means that the action worked. In a script or a pipe it can't ask, so it stops. Add `--show-names` there, and it prints a command for each choice.
+This is the [plain rule](./docs/protect-design.md#the-plain-rule): the action runs exactly once, and its reply shows no failure. It fits almost any agent, but it doesn't see a wrong ID. Add `--id-seen-earlier` to find an ID that the agent made up, or `--check-lookup` for the stricter rule used in the example above. The stricter rule fits fewer agents and stops more runs that were right.
+
+With `--check-lookup`, the reply also has to say that the action worked. Your tool may not answer `{"ok": true}`. If it says `{"status": "confirmed"}` or replies in a sentence, `protect` first asks which part of the reply means that the action worked. In a script or a pipe it can't ask, so it stops. Add `--show-names` there, and it prints a command for each choice.
 
 If `capture` says that no traces arrived, your program may have ended before it sent them. [Troubleshooting](./docs/troubleshooting.md#0-traces-or-no-traces-arrived) has the fix.
 
@@ -229,7 +233,7 @@ Read the files in `review/` and commit them. One of them, `review/ci.sh`, is the
 
 ## What it checks
 
-In every run that has to act, the action:
+The plain rule checks that the action was called exactly once and that its reply shows no failure. The rest of this list needs `--check-lookup`. In every run that has to act, the action:
 
 - was called exactly once
 - uses an ID returned by an earlier completed lookup in the same run. If the agent looked up other records after that one, the run's input has to name the record, or you [allow it](./docs/protect-design.md#when-the-agent-looks-at-more-than-one-record)

@@ -68,6 +68,15 @@ const TAG_FLAGS = ["--selector-tag", "--forbid-tag"];
 const CHOICE_FLAGS = ["--require-outcome", "--required-arg", "--success-path", "--success-equals", "--success-present", "--success-text", "--success-arg"];
 const MAX_CHOICES = 8;
 
+/** The way out when the runs don't give the rule with a lookup. Without the tool's name, which only a terminal may show. */
+export const describePlainRule = (tool = "the action"): string =>
+  `habaki can still learn the plain rule: ${tool} runs exactly once, and its reply shows no failure. It checks no lookup and no other tool. ` +
+  "If that is enough for you, leave out --check-lookup and the flags for the ID and the reply.";
+
+/** These flags only mean something in the rule with a lookup, so each one asks for it, as it did before the plain rule came first. */
+const LOOKUP_RULE_FLAGS = ["check-lookup", "required-arg", "success-path", "success-equals", "success-present", "success-text", "success-arg", "refused-path",
+  "fixed-arg", "allow-older-lookup", "allow-new-tools", "accept-call"] as const;
+
 /**
  * The choices behind an error, each with a command to paste. These are names from the export, so they
  * go to a terminal only. Piped output often ends up in a shared log.
@@ -131,6 +140,8 @@ function parseOptions(args: string[]) {
     "success-path"?: string; "success-equals"?: string; "success-present"?: string; "success-text"?: string; "success-arg"?: string;
     "refused-path"?: string; "refused-equals"?: string;
     "allow-older-lookup"?: boolean;
+    "id-seen-earlier"?: boolean;
+    "check-lookup"?: boolean;
     "fixed-arg"?: string[];
     "accept-call"?: string[];
     "show-case-names"?: boolean;
@@ -146,7 +157,8 @@ function parseOptions(args: string[]) {
         html: { type: "string" }, open: { type: "boolean" },
         approve: { type: "boolean" }, "all-traces": { type: "boolean" },
         "allow-new-tools": { type: "boolean" }, strict: { type: "boolean" },
-        "allow-older-lookup": { type: "boolean" },
+        "allow-older-lookup": { type: "boolean" }, "id-seen-earlier": { type: "boolean" },
+        "check-lookup": { type: "boolean" },
         "accept-call": { type: "string", multiple: true },
         "fixed-arg": { type: "string", multiple: true },
         "show-case-names": { type: "boolean" }, "show-names": { type: "boolean" },
@@ -269,6 +281,10 @@ function parseOptions(args: string[]) {
   const refusedEquals = parseExpectedValue(values["refused-equals"]);
   if (refusedPath !== undefined && !tool) throw new ReviewError("--refused-path needs --require-outcome, so habaki knows which tool's replies can say that a call was refused.");
   if (refusedEquals !== undefined && refusedPath === undefined) throw new ReviewError("--refused-equals needs --refused-path.");
+  const asked = LOOKUP_RULE_FLAGS.filter(name => values[name] !== undefined && values[name] !== false && !(name === "required-arg" && values["id-seen-earlier"]));
+  if (values["id-seen-earlier"] && asked.length) {
+    throw new ReviewError(`--id-seen-earlier is an extra check for the plain rule. ${asked.map(name => `--${name}`).join(" and ")} ${asked.length === 1 ? "asks" : "ask"} for the rule with a lookup, which checks the ID itself. Use one or the other.`);
+  }
   const candidateRule = {
     canonicalToolKey: tool ?? "write",
     requiredArgPath: arg ?? "id",
@@ -297,6 +313,8 @@ function parseOptions(args: string[]) {
       allowNewTools: values["allow-new-tools"] ?? false,
       strict: values.strict || undefined,
       allowOlderLookup: values["allow-older-lookup"] || undefined,
+      idSeenEarlier: values["id-seen-earlier"] || undefined,
+      onlyOnce: asked.length ? undefined : true,
       acceptCalls, fixedArgs,
       showCaseNames: values["show-case-names"] || undefined,
     },
@@ -588,13 +606,15 @@ export async function handleProtect(args: string[]): Promise<number> {
       contract = { schemaVersion, generatedAt, showCaseNames: true, ...rest };
     }
     const acting = (runs: typeof train) => eligible(runs, selectorTags, options.choices.forbidTags);
-    const matchLimits = describeMatchLimits(contract.contracts[0]!, acting(train), config, acting(held));
-    print(formatLimits(contract, matchLimits, tool => [
+    const isPlain = contract.contracts[0]!.hardInvariants.outcome?.onlyOnce;
+    const matchLimits = isPlain ? [] : describeMatchLimits(contract.contracts[0]!, acting(train), config, acting(held));
+    // The plain rule says itself what it can't see.
+    if (!isPlain) print(formatLimits(contract, matchLimits, tool => [
       "habaki protect", "--file", isInteractive ? quote(options.file) : pipedPath(options.file, "<export>"),
       ...(options.holdout === undefined ? [] : ["--holdout", isInteractive ? quote(options.holdout) : pipedPath(options.holdout, "<holdout>")]),
       ...(options.config ? ["--config", isInteractive ? quote(options.config) : pipedPath(options.config, "<policy>")] : []),
       ...(selectorTags?.length ? ["--selector-tag", quote(selectorTags.join(","))] : []),
-      "--require-outcome", quote(tool),
+      "--check-lookup", "--require-outcome", quote(tool),
       ...acceptedCallsOf(contract.contracts[0]!.tools).flatMap(call => ["--accept-call", quote(`${call.tool}=${call.kind}`)]),
       ...(options.choices.showCaseNames ? ["--show-case-names"] : []),
       "--out", quote(`${isInteractive ? options.out!.replace(/[\\/]+$/, "") || "." : "./review"}-${tool.replace(/[^\w-]+/g, "-")}`),
@@ -689,11 +709,12 @@ Next
     if (error instanceof ReviewError) {
       // Every other code means the runs don't fit yet. "unclassified" is a problem with a flag or a file.
       if (error.code === "unclassified" || args.includes("--diagnose")) throw error;
-      const choices = describeChoices(error, args.filter(arg => arg !== "--show-names"), args.includes("--show-names") || isPrivateTerminal(process.stderr));
+      const showNames = args.includes("--show-names") || isPrivateTerminal(process.stderr);
+      const choices = describeChoices(error, args.filter(arg => arg !== "--show-names"), showNames) + (error.onlyOnce ? `\n${describePlainRule(showNames ? error.onlyOnce : undefined)}` : "");
       // The fit check would only repeat this message, which already has the next step.
       if (error.code === "skipped_action") throw new ReviewError(error.message + choices, error.code, error.alternatives, error.reasons, error.skipped);
       throw new ReviewError(
-        `${error.message}${choices}\nSee what fits and what doesn't: habaki protect --diagnose --file <export>`,
+        `${error.message}${choices}\nSee what fits and what doesn't: habaki protect --diagnose --file <export>${!args.includes("--id-seen-earlier") && args.some(arg => LOOKUP_RULE_FLAGS.some(name => arg.split("=", 1)[0] === `--${name}`)) ? " --check-lookup" : ""}`,
         error.code, error.alternatives, error.reasons,
       );
     }

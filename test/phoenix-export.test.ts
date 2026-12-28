@@ -23,7 +23,7 @@ const runs = [1, 2, 3, 4, 5];
 const all = runs.flatMap(n => spansOf(n)).reverse();
 const page = (from: number, to: number) => ({ data: all.slice(from, to), next_cursor: all[to]?.id ?? null });
 const lines = (records: unknown[]) => records.map(record => JSON.stringify(record)).join("\n");
-const learn = (text: string) => { writeFileSync(at("good.json"), text); return run("protect", "--file", at("good.json"), "--out", at("rule"), "--approve"); };
+const learn = (text: string) => { writeFileSync(at("good.json"), text); return run("protect", "--check-lookup", "--file", at("good.json"), "--out", at("rule"), "--approve"); };
 const read = (value: unknown) => parseTraceText(JSON.stringify(value), emptyConfig(), { strictEvaluation: true }).traces;
 
 describe("a file from Phoenix", () => {

@@ -7,6 +7,8 @@ order: 6
 
 # SDK reference
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/reference/sdk.md).
+
 Use the package inside your own tests to record runs, check them against a saved rule, or learn a rule in memory. It gives the same results as the command line. Recording and checking don't use the network.
 
 ```ts
@@ -123,7 +125,7 @@ If one process loads the package with both `import` and `require()`, check `erro
 
 `drill(options: DrillOptions): Promise<DrillResult>`
 
-Runs your agent four times with pretend tools and loses the reply of one action in three of them. With `stillRunning: false` it is three times and two. `restart` and `startTwice` add two runs each. It throws a [`HabakiDrillError`](#habakidrillerror) unless the agent recovered each time. [The tutorial](../tutorials/lost-reply.md) has an example and says what a pass doesn't prove.
+Runs your agent four times with pretend tools and loses the reply of one action in three of them. With `stillRunning: false` it is three times and two. `restart` and `startTwice` add two runs each, and each of those starts the agent twice. So one drill is 4 to 12 starts. If the agent doesn't call the action in the first run, drill stops there. It throws a [`HabakiDrillError`](#habakidrillerror) unless the agent recovered each time. [The tutorial](../tutorials/lost-reply.md) has an example and says what a pass doesn't prove.
 
 | Option | Meaning |
 | --- | --- |
@@ -132,7 +134,7 @@ Runs your agent four times with pretend tools and loses the reply of one action 
 | `reply` | What the action replies when it works. Plain data only |
 | `id` | The argument, or a list of arguments, that says what the action is for. A path such as `refund.charge_id` works. Without it, all arguments are compared |
 | `key` | The argument with which your real service recognizes a repeat. The pretend service then ignores a second call with the same value. A path such as `options.idempotency_key` works |
-| `contract` | The path of a `contract.json` that protects one action. It takes the place of `action`, and of `id` if you don't give one |
+| `contract` | The path of a `contract.json` that protects one action. It takes the place of `action`, and of `id` if you don't give one. A [plain rule](../protect-design.md#the-plain-rule) names no ID, so give `id` too |
 | `tools` | The other tools, by name: plain data, or a function in [`pretend`](#pretend). A function that returns them is called before each run |
 | `mcp` | For an agent whose tools come from an MCP server: the path of a saved `tools/list` reply, or the list itself. Drill plays the server on this computer and never connects to the real one. [The MCP tutorial](../tutorials/lost-reply-mcp.md) has an example |
 | `ask` | Names of tools that ask a person |
@@ -140,10 +142,11 @@ Runs your agent four times with pretend tools and loses the reply of one action 
 | `stillRunning` | What your real service does with a request when the connection is lost. `true`: it can go on with it, and a lookup doesn't show that. An agent that looks, sees nothing and acts again then fails. `false`: it always drops the request, so this isn't tested. Without it, that agent gets "can't tell" |
 | `restart` | Also test a crash. The agent stops for good right after the action, and in another run right before it, and is then started again. `true` calls `agent` again. A function is called with the tools instead of it, for an agent that goes on from what it saved. What the agent keeps in memory isn't lost. Default `false` |
 | `startTwice` | Also test the same job coming twice: once after the first start has finished, and once while it is at work. `true` or a function, as for `restart`. Default `false` |
+| `saysDone` | Whether the agent's answer says that the action was done, so that drill notices when that isn't true. A function that gets what `agent` returns, such as `answer => answer.status === "refunded"`, and gives `true` or `false`. Anything else means that it can't tell. Without this option drill doesn't look at the answer. [What it finds](../tutorials/lost-reply.md#if-the-agent-says-done-when-it-isnt) |
 | `lostReply` | What the agent gets when a reply is lost. An `Error` is thrown, and data is returned. Default: a timeout error |
 | `allowHosts` | Hosts that the agent may reach, by exact name. Default: none, not even this computer |
 | `allowPrograms` | Let the agent start other programs and worker threads. Nothing is blocked inside them. Default `false` |
-| `timeoutMs` | Longest time for one run. Default 60000. A run also stops after 200 tool calls |
+| `timeoutMs` | Longest time for one run, in milliseconds. Default 60000, which is short for a slow model. A run also stops after 200 tool calls |
 
 The tools that the agent gets are async functions that take one object. Anything after it is ignored.
 
@@ -153,8 +156,8 @@ The result has `status`, `action` and `cases`. Each case has:
 | --- | --- |
 | `fault` | `none`, `reply_lost` (the action was done), `request_lost` (it wasn't), `still_running` (it is done later), `crash_after`, `crash_before` (the agent crashed after or before the action), `started_again` or `started_twice` (the same job came later, or at the same time) |
 | `status` | `passed`, `failed` or `unverified`, which means that Habaki can't tell |
-| `done` | How often the action was done |
-| `detail` | What the agent did |
+| `done` | How often the action was done. 0 for a run that wasn't made |
+| `detail` | What the agent did, or that the run wasn't made because the first one had no reply to lose |
 | `fix` | What to change, if the case didn't pass |
 
 Drills in one process run one after the other. The network block holds for the whole process while a drill runs, so other tests in it can't connect either.
@@ -171,7 +174,7 @@ Don't put a real tool in it. The network block would stop most of them, but not 
 
 ## HabakiDrillError
 
-The error that `drill` throws when the agent failed or Habaki can't tell. `message` is the whole result as text, and `result` holds the details. If the agent itself ended with an error although nothing was lost, that error is the `cause`.
+The error that `drill` throws when the agent failed or Habaki can't tell. `message` is the whole result as text, and `result` holds the details. If the agent itself ended with an error although nothing was lost, that error is the `cause`. To go on after a failure, catch it and read `error.result`, as in [this script for many cases](../tutorials/lost-reply-model.md#run-many-cases).
 
 Mistakes in the options throw an ordinary `Error`.
 
@@ -179,7 +182,7 @@ Mistakes in the options throw an ordinary `Error`.
 
 `reviewWorkflow(training, holdout, config?, choices?, log?): BehavioralContractFile`
 
-Learns a rule from good runs, as `habaki protect` does, and returns it. It saves nothing and asks nothing, so nobody has approved the result. For a rule that guards a real workflow, use `habaki protect` and review the file.
+Learns a rule from good runs, as `habaki protect --check-lookup` does, and returns it. For the [plain rule](../protect-design.md#the-plain-rule), which the command learns first, pass `onlyOnce: true`. It saves nothing and asks nothing, so nobody has approved the result. For a rule that guards a real workflow, use `habaki protect` and review the file.
 
 ```ts
 const contract = reviewWorkflow(training, holdout, emptyConfig(), {
@@ -193,7 +196,7 @@ const contract = reviewWorkflow(training, holdout, emptyConfig(), {
 | `training` | At least three good runs: a recorder or `toTraces()` |
 | `holdout` | At least one other good run, to test the rule on. With `undefined` the rule is only a preview |
 | `config` | Tool policy. Default [`emptyConfig()`](#emptyconfig) |
-| `choices` | The same choices as the flags of `protect`: `selectorTags`, `forbidTags`, `forbidExcluded`, `tool`, `arg`, `successPath`, `successEquals`, `successPresent`, `successText`, `successArg`, `fixedArgs` (a list such as `["status"]`), `refusedPath`, `refusedEquals`, `allowOlderLookup`, `acceptCalls` (a list such as `[{ tool: "bash", kind: "shell-operators" }]`), `allowNewTools`, `strict` |
+| `choices` | The same choices as the flags of `protect`: `selectorTags`, `forbidTags`, `forbidExcluded`, `tool`, `arg`, `successPath`, `successEquals`, `successPresent`, `successText`, `successArg`, `fixedArgs` (a list such as `["status"]`), `refusedPath`, `refusedEquals`, `allowOlderLookup`, `idSeenEarlier`, `onlyOnce`, `acceptCalls` (a list such as `[{ tool: "bash", kind: "shell-operators" }]`), `allowNewTools`, `strict` |
 | `log` | Gets each line of the review. **By default it prints to the console.** Pass `() => {}` to keep it quiet |
 
 With `successPresent: true`, put the path in `successPath`. With `successText`, `successPath` is the field that holds the text. Leave it out when the whole reply is text. With `successArg`, `successPath` is the reply field that has to show the value of that argument.

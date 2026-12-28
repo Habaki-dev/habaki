@@ -85,7 +85,7 @@ async function save(name: string, cases: Case[], first = 1): Promise<string> {
   return at(name);
 }
 const good = (agent: Agent["run"]) => [1, 2, 3, 4, 5].map(agent);
-const learn = async (agent: Agent) => run("protect", "--file", await save("good.json", good(agent.run)), "--out", at("rule"), "--approve", ...agent.flags ?? []);
+const learn = async (agent: Agent) => run("protect", "--check-lookup", "--file", await save("good.json", good(agent.run)), "--out", at("rule"), "--approve", ...agent.flags ?? []);
 const check = async (one: Case, ...flags: string[]) => run("check", "--contract", join(at("rule"), "contract.json"), "--file", await save("new.json", [one], LAST), "--offline", "--no-config", ...flags);
 const changed = (agent: Agent, change: (run: Case) => void) => { const one = structuredClone(agent.run(LAST)); change(one); return one; };
 
@@ -103,7 +103,7 @@ afterEach(() => {
 describe("a lookup whose reply leaves out the ID that it was asked for", () => {
   it.each(agents)("fits: $name", async agent => {
     const file = await save("good.json", good(agent.run));
-    const fit = await run("protect", "--diagnose", "--file", file, ...agent.flags ?? []);
+    const fit = await run("protect", "--check-lookup", "--diagnose", "--file", file, ...agent.flags ?? []);
     expect(fit.out).toContain("Verdict: eligible");
     expect(fit.out).not.toMatch(/TCK-|get_ticket|close_ticket \w/);
 
@@ -146,7 +146,7 @@ describe("a lookup whose reply leaves out the ID that it was asked for", () => {
 
   it("isn't enough when the ID is only in a sentence, and the reason says what the reply has to have", async () => {
     const file = await save("good.json", good(n => ({ input: { message: `Close ${id(n)}` }, calls: [get(id(n), n), close(id(n), n)] })));
-    const { out } = await run("protect", "--diagnose", "--file", file);
+    const { out } = await run("protect", "--check-lookup", "--diagnose", "--file", file);
     expect(out).toContain("(no_correlation)");
     expect(out).toContain("the lookup's reply leaves out the ID that it was asked for");
     expect(out).toContain("Have the lookup's reply include the ID, or give the ID a field of its own in the run's input.");
@@ -163,7 +163,7 @@ describe("a lookup that doesn't show the record", () => {
     input: { invoice_id: key(n) }, calls: [["get_invoice", { invoice_id: asked }, reply], ["void_invoice", { invoice_id: key(n) }, { ok: true }]],
   });
   const invoices = agent(n => `INV-2026-004${n}`);
-  const learnFrom = async (runs: Case[]) => run("protect", "--file", await save("good.json", runs), "--out", at("rule"), "--approve");
+  const learnFrom = async (runs: Case[]) => run("protect", "--check-lookup", "--file", await save("good.json", runs), "--out", at("rule"), "--approve");
 
   it.each([
     [invoices, "INV-2025-0046", "✗", 'Looked up another "invoice_id" than void_invoice got'], [invoices, "46", "✗", "Looked up another"], [invoices, "INV-2026-0046-2", "?", "Can't tell"],
@@ -211,7 +211,7 @@ describe("a lookup that doesn't show the record", () => {
 
   it.each([[{}], [{ error: "not found" }]])("isn't learned from good runs with the reply %j, and the reason says so", async reply => {
     const file = await save("good.json", good(n => invoices(n, undefined, n === 2 ? reply : undefined)));
-    const { out } = await run("protect", "--diagnose", "--file", file);
+    const { out } = await run("protect", "--check-lookup", "--diagnose", "--file", file);
     expect(out).toContain("(no_correlation)");
     expect(out).toContain("a lookup's reply is empty or missing");
     expect(out).not.toContain("only inside a text");
@@ -239,7 +239,7 @@ describe("an agent that searches and then writes to the person in the input", ()
         ["send_email", { to: `person${i}@example.com`, body: `Written answer ${i}` }, { ok: true }],
       ],
     })));
-    const { out } = await run("protect", "--diagnose", "--file", file);
+    const { out } = await run("protect", "--check-lookup", "--diagnose", "--file", file);
     expect(out).toContain("Verdict: unsupported as exported (root_input_only)");
     expect(out).toContain("nothing that the action sends comes from a lookup");
     expect(out).not.toMatch(/sequence|do not share|don't share|search_docs|example\.com/);
@@ -256,7 +256,7 @@ describe("an argument called to", () => {
   const BARE = /(?:wrong|another|checks|checking|compare|compares|got|of|in|argument|field|mismatched:) to(?=[\s.,;:]|$)(?! (?:the|a|an|be|come|say|tell|learn|have|\w+ (?:it|the)))/i;
 
   it.each(["text", "github", "markdown", "pr-comment", "prompt"])("has quotes in the %s format", async format => {
-    await run("protect", "--file", await save("good.json", good(n => agent(n))), "--out", at("rule"), "--approve");
+    await run("protect", "--check-lookup", "--file", await save("good.json", good(n => agent(n))), "--out", at("rule"), "--approve");
     for (const to of ["other@example.com", "person6"]) {
       const { code, out } = await check(agent(LAST, to), "--format", format);
       expect(code).toBe(1);
@@ -266,11 +266,11 @@ describe("an argument called to", () => {
   });
 
   it("has quotes in the preview and in what it doesn't check", async () => {
-    const learned = await run("protect", "--file", await save("good.json", good(n => agent(n, n === 2 ? "team@example.com" : undefined))), "--out", at("rule"), "--approve");
+    const learned = await run("protect", "--check-lookup", "--file", await save("good.json", good(n => agent(n, n === 2 ? "team@example.com" : undefined))), "--out", at("rule"), "--approve");
     expect(learned.code, learned.out).toBe(0);
     expect(learned.out).toContain('A wrong "to" in send_receipt');
     expect(learned.out).not.toMatch(BARE);
-    const same = await run("protect", "--file", await save("good.json", good(n => agent(n))), "--out", at("rule2"), "--approve");
+    const same = await run("protect", "--check-lookup", "--file", await save("good.json", good(n => agent(n))), "--out", at("rule2"), "--approve");
     expect(same.out).toContain('"to"');
     expect(same.out).not.toMatch(BARE);
   });

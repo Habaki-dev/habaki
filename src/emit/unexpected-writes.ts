@@ -23,7 +23,7 @@ export function unexpectedWrites(
     return {
       tool: tool(key), runs, cases: listed,
       text: `${tool(key)} may have changed something else in ${runs} run${runs === 1 ? "" : "s"}${where}. The good runs never used it, and habaki doesn't check whether that was right.`,
-      howToFail: allowed ? "To make this fail, learn the rule again without --allow-new-tools." : "To make this fail, learn the rule again with habaki protect --strict.",
+      howToFail: allowed ? "To make this fail, learn the rule again without --allow-new-tools." : "To make this fail, learn the rule again with habaki protect --check-lookup --strict.",
     };
   });
 }

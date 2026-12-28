@@ -76,7 +76,7 @@ afterEach(() => {
 });
 
 async function approve(...flags: string[]) {
-  const code = await runCli(["protect", "--file", file("train.json"), "--holdout", file("holdout.json"),
+  const code = await runCli(["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("holdout.json"),
     "--out", file("review"), "--approve", ...flags]);
   expect(code, output.join("\n")).toBe(0);
 }
@@ -202,7 +202,7 @@ describe("quiet CI defaults", () => {
     const held = ticket(4);
     extraRead(held);
     save("holdout.json", suite([held]));
-    const preview = ["protect", "--file", file("train.json"), "--holdout", file("holdout.json"), "--out", file("review")];
+    const preview = ["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("holdout.json"), "--out", file("review")];
     expect(await runCli(preview)).toBe(1);
     expect(output.at(-1)).toMatch(/unapproved_tool.*--allow-new-tools/);
     output.length = 0;
@@ -254,7 +254,7 @@ describe("the advice for a tool that only reads", () => {
 
 describe("protect preview", () => {
   it("states the contract's limits before anyone can approve", async () => {
-    expect(await runCli(["protect", "--file", file("train.json"), "--holdout", file("holdout.json"), "--out", file("review")])).toBe(0);
+    expect(await runCli(["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("holdout.json"), "--out", file("review")])).toBe(0);
     const text = output.join("\n");
     const limits = text.indexOf("Not checked by this contract");
     expect(limits).toBeGreaterThan(text.indexOf("Holdout 1/1 passed"));
@@ -352,7 +352,7 @@ describe("positioning", () => {
     expect(output.at(-1)).toContain("habaki compliance");
     expect(await runCli(["check", "--help"])).toBe(0);
     expect(output.at(-1)).toContain("--allow-unverified");
-    expect(await runCli(["protect", "--help"])).toBe(0);
+    expect(await runCli(["protect", "--check-lookup", "--help"])).toBe(0);
     expect(output.at(-1)).toContain("--allow-new-tools");
   });
 });

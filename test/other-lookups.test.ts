@@ -27,6 +27,16 @@ const byRecord: Learnable = {
     ["refund_order", { order_id: id(n), total: 10 + n }, { ok: true }],
   ],
 };
+/** Every reply is a text. The rule looks for the ID in it. */
+const byText: Learnable = {
+  action: "refund_order",
+  input: n => ({ message: `Refund the order of c${n}@example.com` }),
+  calls: n => [
+    ["find_order_by_name", { name: `Customer ${n}` }, `Found 1 record(s) in 'orders':\n\n1. Record ID: ${id(n)}\n   order_id: ${id(n)}\n   status: open`],
+    ["refund_order", { order_id: id(n) }, { ok: true }],
+  ],
+};
+const text = (...ids: string[]): string => `Found ${ids.length} record(s) in 'orders':\n\n${ids.map((one, i) => `${i + 1}. Record ID: ${one}\n   order_id: ${one}\n   status: open`).join("\n\n")}`;
 /** Takes the place of the lookup. */
 const instead = (...calls: Call[]): Edit => own => { own.splice(0, 1, ...calls); };
 const OWN = "A-6001X";
@@ -46,6 +56,18 @@ const CASES: Array<[string, Learnable, Edit, string]> = [
   ["only a search listed it, and the good runs opened it", byRecord, instead(["search_orders", { text: "chair" }, { results: [{ order_id: OWN, total: 16 }] }]), "write_precondition_missing"],
   ["the record says another total", byRecord, instead(["get_order_details", { order_id: OWN }, { order_id: OWN, total: 12 }]), "write_precondition_missing"],
   ["the total is another field that is equal by chance", byRecord, instead(["get_order_details", { order_id: OWN }, { order_id: OWN, weight: 16, total: 12 }]), "write_precondition_missing"],
+  ["another lookup found it in a text", byText, instead(["find_order_by_email", { email: "c6@example.com" }, text(OWN)]), "passed"],
+  ["a text with JSON in it", byText, instead(["find_order_by_email", { email: "c6@example.com" }, `Result: {"order_id": "${OWN}", "status": "open"}`]), "passed"],
+  ["another lookup returned it as a field", byText, instead(["find_order_by_email", { email: "c6@example.com" }, { order_id: OWN }]), "passed"],
+  ["a text only listed it, then it was asked for", byText, instead(["find_order_by_email", { email: "c6@example.com" }, text("B-1X", OWN)], ["find_order_by_id", { order_id: OWN }, text("B-1X", OWN)]), "passed"],
+  ["the ID that it was asked for came from nowhere", byText, instead(["find_order_by_id", { order_id: OWN }, text(OWN)]), "write_precondition_missing"],
+  ["a text only listed it", byText, instead(["find_order_by_email", { email: "c6@example.com" }, text("B-1X", OWN)]), "write_precondition_missing"],
+  ["a text has it under another name", byText, instead(["find_order_by_email", { email: "c6@example.com" }, `Example: ${OWN}. note: ${OWN}`]), "write_precondition_missing"],
+  ["a text has it as the previous order", byText, instead(["find_order_by_email", { email: "c6@example.com" }, `previous_order_id: ${OWN}`]), "write_precondition_missing"],
+  ["a text says that it isn't the order", byText, instead(["find_order_by_email", { email: "c6@example.com" }, `Not the order_id: ${OWN}`]), "write_precondition_missing"],
+  ["a text has a longer ID", byText, instead(["find_order_by_email", { email: "c6@example.com" }, text(`${OWN}-2`)]), "write_precondition_missing"],
+  ["a text about another order", byText, instead(["find_order_by_email", { email: "c6@example.com" }, text("A-7001X")]), "write_precondition_missing"],
+  ["a text that says it wasn't found", byText, instead(["find_order_by_id", { order_id: OWN }, `Error: order_id: ${OWN} not found`]), "write_precondition_missing"],
   ["a tool that may have changed something returned it", byList, instead(["create_order", { sku: "S-1" }, { order_id: OWN }]), "unapproved_tool"],
 ];
 
@@ -57,7 +79,7 @@ describe("a lookup that the rule doesn't name", () => {
   };
 
   it("counts if it returned the same record before the action", async () => {
-    for (const agent of [byList, byRecord]) {
+    for (const agent of [byList, byRecord, byText]) {
       const { code, out } = await learn(agent);
       expect(code, out).toBe(0);
       expect(out).toContain("Another lookup counts too, if it opened the same record before the action.");

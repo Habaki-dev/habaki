@@ -6,7 +6,9 @@ order: 1
 
 # Quickstart
 
-Habaki checks your AI agent's recorded runs and fails when the agent skips a required action, does it twice, or uses an ID that it didn't look up. In this guide you install it and catch a skipped refund in a small agent. It takes about five minutes. You need Node.js 22 or later, npm and Bash.
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/quickstart.md).
+
+Habaki checks your AI agent's recorded runs and fails when the agent skips a required action or does it twice. With an extra flag it also finds an ID that the agent didn't look up. In this guide you install it and catch a skipped refund in a small agent. It takes about five minutes. You need Node.js 22 or later, npm and Bash.
 
 Nothing here calls a model or the network. The orders are invented.
 
@@ -87,8 +89,10 @@ node evals.mjs good.json
 ## 4. Turn them into a rule
 
 ```bash
-habaki protect --file good.json --approve
+habaki protect --check-lookup --file good.json --approve
 ```
+
+`--check-lookup` asks for the stricter of two rules, the one that also checks where the ID came from. Without it you get the [plain rule](./protect-design.md#the-plain-rule), which fits more agents.
 
 Habaki works out what the good runs have in common and tests the rule on a run it held back:
 

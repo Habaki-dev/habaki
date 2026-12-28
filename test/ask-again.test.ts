@@ -172,7 +172,7 @@ const edit = (change: (contract: any) => unknown) => {
   writeFileSync(contractFile(), JSON.stringify(file));
 };
 const learn = async (agent: Learnable, odd: Record<number, Edit> = {}, ...flags: string[]) =>
-  run("protect", "--file", await save("good.json", [1, 2, 3, 4, 5].map(n => changed(agent, n, odd[n] ?? (() => undefined)))), "--out", at("rule"), "--approve", "--require-outcome", agent.action ?? "payment_create", ...flags);
+  run("protect", "--check-lookup", "--file", await save("good.json", [1, 2, 3, 4, 5].map(n => changed(agent, n, odd[n] ?? (() => undefined)))), "--out", at("rule"), "--approve", "--require-outcome", agent.action ?? "payment_create", ...flags);
 const check = async (agent: Learnable, change: Edit = () => undefined, ...flags: string[]) =>
   run("check", "--contract", contractFile(), "--file", await save("new.json", [changed(agent, FRESH, change)], FRESH), "--offline", ...flags.includes("--config") ? [] : ["--no-config"], ...flags);
 const issuesOf = async (agent: Learnable, change: Edit): Promise<string[]> => {
@@ -374,7 +374,7 @@ describe("two approvals", () => {
       return at(name);
     };
     await save("good.json", [1, 2, 3, 4, 5].map(n => changed(agent, n, () => undefined)));
-    const { code, out } = await run("protect", "--file", overlap("good.json", ["finance", "manager", "finance", "manager", "finance"]), "--out", at("rule"), "--approve", "--require-outcome", "payment_create");
+    const { code, out } = await run("protect", "--check-lookup", "--file", overlap("good.json", ["finance", "manager", "finance", "manager", "finance"]), "--out", at("rule"), "--approve", "--require-outcome", "payment_create");
     expect(code, out).toBe(0);
     for (const last of ["manager", "finance"]) {
       for (const [change, expected] of [[() => undefined, 0], [sends(3, { manager_approval_id: byFinance, finance_approval_id: byManager }), 1], [replies(1, { status: "denied" }), 1], [replies(2, { status: "denied" }), 1]] as Array<[Edit, number]>) {

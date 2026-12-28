@@ -287,7 +287,7 @@ const good = (agent: Agent, asked: Asked = inField) => [1, 2, 3, 4, 5].map(n => 
 const load = (name: string) => JSON.parse(readFileSync(join(at(name), "contract.json"), "utf8"));
 async function learn(agent: Agent, name = "rule", asked: Asked = inField, ...flags: string[]) {
   const file = await save(`${name}.json`, good(agent, asked));
-  const { code, out } = await run("protect", "--file", file, "--out", at(name), "--approve", ...agent.flags ?? [], ...flags);
+  const { code, out } = await run("protect", "--check-lookup", "--file", file, "--out", at(name), "--approve", ...agent.flags ?? [], ...flags);
   expect(code, out).toBe(0);
   return { out, notChecked: out.slice(out.indexOf("Not checked by this contract")), file: load(name), rules: load(name).contracts[0].hardInvariants };
 }
@@ -353,7 +353,7 @@ describe.each(Object.entries(agents))("%s", (_, agent) => {
   });
 
   it("is eligible, and the fit check names no tool", async () => {
-    const { code, out } = await run("protect", "--diagnose", "--file", await save("fit.json", good(agent)), "--format", "json", ...agent.flags ?? []);
+    const { code, out } = await run("protect", "--check-lookup", "--diagnose", "--file", await save("fit.json", good(agent)), "--format", "json", ...agent.flags ?? []);
     expect(code).toBe(0);
     expect(JSON.parse(out).verdict).toBe("eligible");
     for (const [tool] of agent.calls(1)) expect(out).not.toContain(tool);
@@ -478,7 +478,7 @@ describe("the saved rule", () => {
   it("lets a held-back run with two invoices loosen it, because that run is good too", async () => {
     const runs = good(agent);
     twice(0, "invoice_id", { amount: 5 })(runs[4]!.calls);
-    const { code, out } = await run("protect", "--file", await save("held.json", runs), "--out", at("rule"), "--approve");
+    const { code, out } = await run("protect", "--check-lookup", "--file", await save("held.json", runs), "--out", at("rule"), "--approve");
     expect(code, out).toBe(0);
     expect(load("rule").contracts[0].hardInvariants.preparingSteps[0].once).toBeUndefined();
     expect(out).toContain("A second create_invoice: it passes, because a good run made two.");
@@ -487,7 +487,7 @@ describe("the saved rule", () => {
   it("doesn't let a held-back run with another customer through", async () => {
     const runs = good(agent);
     runs[4]!.calls[0]![1].customer_id = "cus_181";
-    expect((await run("protect", "--file", await save("held.json", runs), "--out", at("rule"), "--approve")).code).toBe(1);
+    expect((await run("protect", "--check-lookup", "--file", await save("held.json", runs), "--out", at("rule"), "--approve")).code).toBe(1);
   });
 });
 

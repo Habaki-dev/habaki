@@ -7,6 +7,8 @@ order: 2
 
 # Command reference
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/reference/commands.md).
+
 Every `habaki` command, what it reads, what it writes, every flag and every exit code. For the meaning of a result, see [Results and reasons](results.md). For files you pass in, see [Configuration](config.md).
 
 You need Node.js 22 or later. `habaki <command> --help` prints a shorter version of each section below.
@@ -70,11 +72,11 @@ Learns a rule from runs you know are good, tests the rule on a run it hasn't see
 ```bash
 habaki protect --diagnose --file traces.jsonl
 habaki protect --file traces.jsonl --out ./review
-habaki protect --file train.json --holdout holdout.jsonl --out ./review \
+habaki protect --check-lookup --file train.json --holdout holdout.jsonl --out ./review \
   --selector-tag route-required --forbid-tag draft --approve
 ```
 
-The rule is always about one write: which tool must be called, exactly once, with an ID that came from an earlier lookup, and which field in the reply proves it worked. If other arguments of the write were also [copied in every good run](../protect-design.md#which-fields-are-checked), the rule checks those too. The preview lists them under "Also checked", names the copied ones that it can't check under "Not checked", and they are in [`contract.json`](contract.md#writepreconditions).
+The rule is always about one write. The [plain rule](../protect-design.md#the-plain-rule) comes first: the tool must be called exactly once, and its reply must show no failure. With `--check-lookup`, or a flag that only that rule uses, the write also needs an ID that came from an earlier lookup, and a field in the reply that proves it worked. If other arguments of the write were also [copied in every good run](../protect-design.md#which-fields-are-checked), the rule checks those too. The preview lists them under "Also checked", names the copied ones that it can't check under "Not checked", and they are in [`contract.json`](contract.md#writepreconditions).
 
 You need at least four independent good runs. With one file, Habaki learns from the earlier runs and holds out about a quarter of them, the latest ones, for the test. With `--holdout`, `--file` needs three runs and the holdout file needs one. See [trace formats](../traces/README.md) for what a run must contain.
 
@@ -93,7 +95,7 @@ In a terminal, `protect` asks when it can't choose between tags, tools or reply 
 | `--forbid-tag <tags>` | The write must not happen in runs with one of these tags |
 | `--forbid-excluded` | The write must not happen in any run outside `--selector-tag` |
 | `--require-outcome <tool>` | The write to protect, when there is more than one candidate or Habaki took [another one](../protect-design.md#which-call-is-the-action) |
-| `--required-arg <field>` | The argument to call the ID, such as `ticket_id`. It must match an earlier lookup. Other copied arguments are checked either way |
+| `--required-arg <field>` | The argument to call the ID, such as `ticket_id`. It must match an earlier lookup. Other copied arguments are checked either way. With `--id-seen-earlier` it names the ID to look for |
 | `--fixed-arg <fields>` | Arguments of the action that must stay as they were in every good run, such as `status` when only `closed` is right. Without it, another value passes and the preview names the field. Takes a comma-separated list. The value is saved in the rule, so it has to be `true`, `false`, a short number or one short word, and not from a field that can be private, such as `cvv` or `salary`. See [A value that is always the same](../protect-design.md#a-value-that-is-always-the-same) |
 | `--success-path <path>` | The reply field that proves success, such as `$.receipt.acknowledged` |
 | `--success-equals <value>` | The value that field must have: `true`, `false` or a status word such as `created` |
@@ -103,9 +105,11 @@ In a terminal, `protect` asks when it can't choose between tags, tools or reply 
 | `--refused-path <path>` | Don't count calls whose reply says at this path that they were refused before they ran, such as `$.refused`. Needs `--require-outcome`. See [Calls your code refuses](contract.md#calls-your-code-refuses) |
 | `--refused-equals <value>` | The value that means refused: `true`, `false` or a status word. Default `true` |
 | `--allow-older-lookup` | Accept a write on any record that the run looked up before it, not only the latest. Without it such a run is "can't tell", unless the run's input names the record. It also accepts a write on another record than [the one the input names](../protect-design.md#when-the-input-names-another-record). See [How protect works](../protect-design.md#when-the-agent-looks-at-more-than-one-record) |
+| `--id-seen-earlier` | An extra check for the plain rule: the ID that the action sends has to be somewhere earlier in the run. It finds an ID that the agent made up, but not a wrong one that the run also shows. A run that doesn't send the ID fails, so leave this out if the ID is optional. Can't be combined with `--check-lookup` or a flag that turns it on. See [The plain rule](../protect-design.md#the-plain-rule) |
+| `--check-lookup` | Learn the stricter rule: the ID has to match an earlier lookup, the reply has to confirm success, and new tools and unsafe calls fail too. It fits fewer agents and stops more runs that were right. `--required-arg`, `--success-path` and the other success flags, `--refused-path`, `--fixed-arg`, `--allow-older-lookup`, `--allow-new-tools` and `--accept-call` turn it on too |
 | `--accept-call <tool=kind>` | Accept one kind of call that the [safety checks](results.md#security-findings) stop, for one tool, such as `bash=shell-operators`. The kinds are `shell-operators`, `localhost`, `private-network` and `parent-path`. Use the flag once for each. The preview, the rule and every check result show it. [Common destructive commands and a few other kinds](../troubleshooting.md#safety-policy-blocked-or-the-safety-checks-stop-a-call) still fail, but [other dangerous commands pass](../limits.md#what-a-pass-doesnt-prove), such as `cd infra && terraform destroy` |
 | `--allow-new-tools` | Warn about every tool that wasn't in the training runs, also one that writes to the same record. Without it, [some new tools warn and the others fail](../protect-design.md#when-a-run-uses-a-new-tool) |
-| `--strict` | Fail on every tool that wasn't in the training runs, on [every repeated lookup](../protect-design.md#when-a-lookup-runs-twice), and on a run that [found the record with another lookup](../protect-design.md#when-the-agent-uses-another-lookup). Count every call of the action, also one that the tool [turned down](contract.md#calls-that-the-tool-turns-down) or that has [the same idempotency key](contract.md#the-same-request-with-the-same-key). Don't leave [failed calls](../protect-design.md#when-a-good-run-has-a-call-that-failed) out when learning. `protect` suggests it when the action moves money or is hard to undo, by its name. Can't be combined with `--allow-new-tools` |
+| `--strict` | For the [plain rule](../protect-design.md#the-plain-rule), only the part about counting calls applies, and new tools still pass. With `--check-lookup`: fail on every tool that wasn't in the training runs, on [every repeated lookup](../protect-design.md#when-a-lookup-runs-twice), and on a run that [found the record with another lookup](../protect-design.md#when-the-agent-uses-another-lookup). Count every call of the action, also one that the tool [turned down](contract.md#calls-that-the-tool-turns-down) or that has [the same idempotency key](contract.md#the-same-request-with-the-same-key). Don't leave [failed calls](../protect-design.md#when-a-good-run-has-a-call-that-failed) out when learning. `protect` suggests it when the action moves money or is hard to undo, by its name. Can't be combined with `--allow-new-tools` |
 | `--show-case-names` | Show every [case name](results.md#case-names) in results. Without it, Habaki shows names made of everyday words and hides the others |
 | `--show-names` | When `protect` stops, list the names of tools and fields to choose from, with the command for each, or the cases in which the action failed. This works also when the output isn't a terminal, for scripts and coding assistants. The names then end up in the log |
 | `--config <path>` | Tool policy to apply. `protect` never loads `habaki.config.json` by itself |

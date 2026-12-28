@@ -149,7 +149,7 @@ const PLAIN_BY_KIND: Record<string, PlainExplanation> = {
   },
   outcome_id_unseen: {
     headline: "Can't tell: used an ID that nothing in the run shows",
-    shortCause: "The lookup only repeated the ID that the agent gave it, and the run's input, the model's instructions and the earlier replies don't have that ID.",
+    shortCause: "The run's input, the model's instructions and the earlier replies don't have the ID. A lookup that only repeats what it was asked for doesn't count.",
     fix: "Find where the agent got the ID. If it guessed, have it use one that a tool returned. If it is right, record where it came from.",
   },
   outcome_value_unclear: {
@@ -230,7 +230,7 @@ const PLAIN_BY_KIND: Record<string, PlainExplanation> = {
   unexpected_write: {
     headline: "May have changed something else",
     shortCause: "The agent called a new tool that may have changed another record. The good runs never used it, and the rule only warns.",
-    fix: "Check that the call was right. Habaki doesn't. To make it fail, learn the rule again with habaki protect --strict.",
+    fix: "Check that the call was right. Habaki doesn't. To make it fail, learn the rule again with habaki protect --check-lookup --strict.",
   },
   repeated_lookup: {
     headline: "Looked up the same thing too often",
@@ -477,6 +477,7 @@ export function describeRuleInPlainEnglish(
     return `Runs must follow the approved tool baseline (${skel}).`;
   }
   const writeTool = sTool(outcome.canonicalToolKey);
+  const onlyOnceText = `must call ${writeTool} exactly once, and its reply must show no failure. Nothing else is checked`;
   const precond = contract.hardInvariants.writePreconditions.find(
     p => p.writeTool === outcome.canonicalToolKey && p.correlatedArgPath === outcome.requiredArgPath,
   );
@@ -494,10 +495,13 @@ export function describeRuleInPlainEnglish(
       : precond.correlatedRootInputPath
         ? `must finish ${readTool} first, then call ${writeTool} once with "${outcome.requiredArgPath}" matching both the lookup and trigger input`
         : `must finish ${readTool} first, then call ${writeTool} once with the "${outcome.requiredArgPath}" ${preparingTools(contract).has(precond.requiredReadTool) ? "that it returned" : "from its own lookup"}`
-    : `must call ${writeTool} once with "${outcome.requiredArgPath}"`;
+    : outcome.idSeenEarlier
+      ? `must call ${writeTool} once with a "${outcome.requiredArgPath}" that is somewhere earlier in the run`
+      : `must call ${writeTool} once with "${outcome.requiredArgPath}"`;
   const ackPart = `and get ${outcome.successPresent ? "a " : ""}${describeSuccess(outcome)}`;
   const olderPart = outcome.allowOlderLookup
     ? ` Any record looked up earlier in the run is accepted, not only the latest${precond?.correlatedRootInputPath ? "" : ", even if the run's input names another"}.` : "";
+  const seenPart = outcome.idSeenEarlier ? ` A wrong "${outcome.requiredArgPath}" passes if the run shows it before the call.` : "";
   const unseenPart = precond?.allowUnseenValue ? ` A made-up "${outcome.requiredArgPath}" passes when both calls get the same one.` : "";
   const refusedPart = outcome.refusedPath
     ? ` Calls that reply ${outcome.refusedPath} = ${JSON.stringify(outcome.refusedEquals ?? true)} were refused and don't count.`
@@ -507,11 +511,14 @@ export function describeRuleInPlainEnglish(
     : outcome.forbidTagsAny?.length
       ? ` Runs tagged "${outcome.forbidTagsAny.map(sTag).join('" or "')}" must never call ${writeTool}.`
       : "";
+  if (outcome.onlyOnce) {
+    return `${scopePart} ${onlyOnceText}${outcome.idSeenEarlier ? `, except that the "${outcome.requiredArgPath}" was somewhere earlier in the run` : ""}.${forbidPart}`;
+  }
   const others = describeOtherRules(contract, sTool);
   const otherPart = others.length ? ` Also checked: ${others.join("; ")}.` : "";
   const accepted = acceptedCallsOf(contract.tools);
   const acceptedPart = accepted.length ? ` Accepted by this rule: ${describeAcceptedCalls(accepted, sTool)}.` : "";
-  return `${scopePart} ${lookupPart}, ${ackPart}.${olderPart}${unseenPart}${refusedPart}${otherPart}${forbidPart}${acceptedPart}`;
+  return `${scopePart} ${lookupPart}, ${ackPart}.${olderPart}${seenPart}${unseenPart}${refusedPart}${otherPart}${forbidPart}${acceptedPart}`;
 }
 
 /**
@@ -650,5 +657,5 @@ export function describeListSource(contract: WorkflowContract): string | undefin
   const opener = writePreconditions.find(p => p.writeTool !== rule.writeTool && p.requiredReadTool === rule.requiredReadTool &&
     p.correlatedSourcePath === rule.correlatedSourcePath && mayBeLookupName(p.writeTool))?.writeTool;
   return `Note: any "${rule.correlatedArgPath}" in the list from ${rule.requiredReadTool} passes` +
-    (opener ? `, even if the agent opened another record with ${opener}. To check that too, learn the rule from the recorded runs with habaki protect.` : ".");
+    (opener ? `, even if the agent opened another record with ${opener}. To check that too, learn the rule from the recorded runs with habaki protect --check-lookup.` : ".");
 }

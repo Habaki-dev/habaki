@@ -106,7 +106,7 @@ describe("a tool that the good runs never used", () => {
   it("shows a change beside the verdict in every format, and never the record", async () => {
     await learn(agent);
     const said = "cancel_order may have changed something else in 1 run (case:t6). The good runs never used it, and habaki doesn't check whether that was right.";
-    const how = "To make this fail, learn the rule again with habaki protect --strict.";
+    const how = "To make this fail, learn the rule again with habaki protect --check-lookup --strict.";
     const cancel = WARNS[4]![1];
     for (const [format, lines] of [["text", 3], ["markdown", 4], ["pr-comment", 5], ["github", 1], ["prompt", 12]] as const) {
       const { code, out } = await check(agent, cancel, "--format", format);

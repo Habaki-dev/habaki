@@ -1,5 +1,6 @@
 import type { ErrorClass, NormalizedStep } from "../ir/trace.js";
-import { cameAfter, incompleteRead } from "./check.js";
+import { readsByName, runsAnything } from "../ingest/tool-names.js";
+import { cameAfter, incompleteRead, isGoodRead } from "./check.js";
 import { flattenObjectLeaves } from "./loops.js";
 import { isRedacted } from "./redact.js";
 import { ERROR_KEY_RE } from "./reply.js";
@@ -26,6 +27,13 @@ const BESIDE_RE = /\b(?:await\w*|begun|callback|column|directory|e-?mails?|file|
 const NO_WAY_BACK_RE = /\b(?:cannot|can['\u2019]t|can no longer) be (?:recalled|reversed|reverted|stopped|undone)\b/i;
 /** What a tool says about something that it did. In "cannot be refunded" and "non-pending" it didn't. */
 const DONE_RE = /\b(?:accepted|added|applied|approved|booked|canceled|cancelled|captured|changed|charged|closed|completed?|created|credited|debited|deleted|dispatched|done|executed|issued|made|modified|ok|paid|pending|placed|posted|processed|processing|queued|recorded|refunded|removed|reserved|saved|scheduled|sent|shipped|stored|submitted|succeeded|success\w*|transferred|updated|went through|written)\b/i;
+/**
+ * "Only ACTIVE or PENDING cards can be closed" is a condition, and says nothing about what was done. "Only the first item
+ * was refunded and the rest can be refunded" does, so nothing else that was done may stand inside it.
+ */
+const CONDITION_RE = /\bonly\b((?:\s+[\w'"-]+){1,8}?)\s+can be \w+/gi;
+const withoutConditions = (text: string): string => text.replace(CONDITION_RE, (whole, inside: string) =>
+  DONE_RE.test(inside.replace(/\bpending\b/gi, " ")) || /\b(?:are|did|got|had|has|have|is|was|were)\b/i.test(inside) ? whole : " ");
 const NOT_DONE_RE = /\b(?:cannot|can['\u2019]t|must|must not|may not|should|should not|needs to|has to) be \w+|\b(?:non|not|no longer)[- ](?:be |been )?\w+/gi;
 
 const TEXT_KEY_RE = /^(?:messages?|msg|details?|reason|hint|code|type|title|http_?status|status_?code|field|param|path|loc|(?:request|trace)_?id|timestamp)$/i;
@@ -65,7 +73,7 @@ export function isClearRefusal(step: NormalizedStep): boolean {
   }
   // Codes such as card_declined are words too.
   const text = texts.join(". ").replace(/_/g, " ");
-  const claims = text.replace(NOT_DONE_RE, " ");
+  const claims = withoutConditions(text).replace(NOT_DONE_RE, " ");
   return failed && text.length > 0 && text.length <= 500 && REASON_RE.test(text) && !DOUBT_RE.test(text) && !NO_WAY_BACK_RE.test(text) && !BESIDE_RE.test(claims) && !DONE_RE.test(claims);
 }
 
@@ -79,4 +87,33 @@ export function correctedCalls(steps: NormalizedStep[], tool: string): Normalize
   const refused = calls.filter(isClearRefusal);
   const others = calls.filter(step => !refused.includes(step));
   return others.length ? refused.filter(step => others.every(other => cameAfter(other, step) && requestOf(other) !== requestOf(step))) : [];
+}
+
+const wentThrough = (step: NormalizedStep): boolean => isGoodRead(step) && !isClearRefusal(step) &&
+  !(typeof step.output === "string" && /^\W*(?:error|failed)\b/i.test(step.output));
+
+/** True when a call may have changed what the refusal was about, such as unfreezing a card before it is closed. */
+const mayHaveHelped = (step: NormalizedStep, tool: string): boolean => step.canonicalToolKey !== tool && wentThrough(step) && !readsByName(step.canonicalToolKey, step.mcpServer);
+
+/** An agent that is turned down more often than this with the same request is stuck. */
+const STUCK_AFTER = 10;
+
+/**
+ * The same for tools that the rule isn't about, by step index: `close_card` was turned down because the card was frozen,
+ * the agent unfroze it and sent the same request again. A refusal still counts if nothing was done about it before the
+ * request went through, if it never went through, or if it had gone through before.
+ */
+export function correctedBeside(steps: NormalizedStep[], action: string): Set<number> {
+  const corrected = new Set<number>();
+  for (const step of steps) {
+    const { canonicalToolKey: tool, mcpServer } = step;
+    const request = requestOf(step);
+    if (tool === action || !request || runsAnything(tool, mcpServer) || !isClearRefusal(step)) continue;
+    const calls = steps.filter(other => other !== step && other.canonicalToolKey === tool);
+    const same = calls.filter(other => requestOf(other) === request);
+    const worked = (same.length ? same : calls).filter(other => !isClearRefusal(other));
+    if (!worked.some(wentThrough) || same.length > STUCK_AFTER || !worked.every(other => cameAfter(other, step))) continue;
+    if (!same.length || steps.some(between => cameAfter(between, step) && cameAfter(worked[0]!, between) && mayHaveHelped(between, tool))) corrected.add(step.stepIndex);
+  }
+  return corrected;
 }

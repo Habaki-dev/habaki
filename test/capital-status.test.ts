@@ -35,7 +35,7 @@ async function cli(...args: string[]) {
   const code = await runCli(args);
   return { code, text: output.join("\n") };
 }
-const protect = (...flags: string[]) => cli("protect", "--file", file("good.json"), "--out", file("review"), "--approve", ...flags);
+const protect = (...flags: string[]) => cli("protect", "--check-lookup", "--file", file("good.json"), "--out", file("review"), "--approve", ...flags);
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "habaki-status-"));
@@ -51,7 +51,7 @@ describe("a status word in capitals", () => {
     const answers = [];
     for (const status of [word, word.toLowerCase()]) {
       await save("good.json", status);
-      const fit = await cli("protect", "--diagnose", "--format", "json", "--file", file("good.json"));
+      const fit = await cli("protect", "--check-lookup", "--diagnose", "--format", "json", "--file", file("good.json"));
       const { verdict, reason, next } = JSON.parse(fit.text);
       answers.push({ verdict, reason, flags: next.flags });
     }
@@ -87,7 +87,7 @@ describe("a real Slack ID", () => {
     expect(text).toContain("a status field with the same word in every run");
     expect(text).toContain("--success-text");
     expect(text).not.toContain("CXKQZWVPLM");
-    const fit = await cli("protect", "--diagnose", "--file", file("good.json"));
+    const fit = await cli("protect", "--check-lookup", "--diagnose", "--file", file("good.json"));
     expect(fit.text).toContain("needs flags (ack_text)");
     expect(fit.text).not.toContain("CXKQZWVPLM");
     expect(existsSync(file("review"))).toBe(false);

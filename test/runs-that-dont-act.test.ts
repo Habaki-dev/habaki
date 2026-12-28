@@ -73,7 +73,7 @@ async function cli(...args: string[]) {
 }
 async function diagnose(runs: Run[], ...flags: string[]) {
   await record(runs).writeFile(file("runs.json"), { overwrite: true });
-  const { text } = await cli("protect", "--diagnose", "--file", file("runs.json"), "--format", "json", ...flags);
+  const { text } = await cli("protect", "--check-lookup", "--diagnose", "--file", file("runs.json"), "--format", "json", ...flags);
   return JSON.parse(text);
 }
 /** Answers the questions in the terminal, and returns null when the person cancelled. */
@@ -124,7 +124,7 @@ describe("runs that look something up and don't act", () => {
 
   it("are named by protect in a terminal, and nowhere else", async () => {
     await record(untagged(...MIXED)).writeFile(file("runs.json"));
-    const protect = ["protect", "--file", file("runs.json"), "--approve", "--out", file("review")];
+    const protect = ["protect", "--check-lookup", "--file", file("runs.json"), "--approve", "--out", file("review")];
     const piped = await cli(...protect);
     expect(piped.code).toBe(1);
     expect(piped.text).toContain("2 of 8 runs never called the tool");
@@ -135,15 +135,15 @@ describe("runs that look something up and don't act", () => {
     expect(shown.text).toContain("Never called cancel_order: case:t3, case:t6");
     // We ask people to send us the fit check, and say that it holds no names. It says where to see them instead.
     for (const format of ["text", "json"]) {
-      expect((await cli("protect", "--diagnose", "--file", file("runs.json"), "--format", format)).text).not.toMatch(/case:t|cancel_order/);
+      expect((await cli("protect", "--check-lookup", "--diagnose", "--file", file("runs.json"), "--format", format)).text).not.toMatch(/case:t|cancel_order/);
     }
-    expect((await cli("protect", "--diagnose", "--file", file("runs.json"))).text)
+    expect((await cli("protect", "--check-lookup", "--diagnose", "--file", file("runs.json"))).text)
       .toContain("Tip: run habaki protect --file <export> --out ./review in a terminal to see which runs these are.");
   });
 
   it("don't send people from protect to --diagnose and back", async () => {
     await record(untagged(...MIXED)).writeFile(file("runs.json"));
-    const { text } = await cli("protect", "--file", file("runs.json"), "--approve", "--out", file("review"));
+    const { text } = await cli("protect", "--check-lookup", "--file", file("runs.json"), "--approve", "--out", file("review"));
     expect(text).toContain("docs/tutorials/must-not-act.md");
     expect(text).not.toContain("--diagnose");
     // No preview of a rule that can't be saved.
@@ -267,7 +267,7 @@ describe("the commands that protect prints for these runs", () => {
     const runs = tagged(...MIXED).map(r => ({ ...r, kind: r.kind === "look" ? kind : r.kind, reply: { state: "cancelled_ok" } }));
     await record(runs).writeFile(file("runs.json"));
     terminal(true);
-    let args = ["protect", "--file", file("runs.json"), "--approve", "--out", file("review")];
+    let args = ["protect", "--check-lookup", "--file", file("runs.json"), "--approve", "--out", file("review")];
     const tried: string[] = [];
     for (;;) {
       const { code, text } = await cli(...args);
@@ -300,19 +300,19 @@ describe("a run that skipped the action by mistake", () => {
     await record(tagged(...MISTAKE)).writeFile(file("runs.json"));
     const tags = ["--selector-tag", "open", "--forbid-tag", "shipped"];
     for (const flags of [[], tags, ["--selector-tag", "open"], ["--forbid-tag", "shipped"]]) {
-      const { code, text } = await cli("protect", "--file", file("runs.json"), "--approve", "--out", file("review"), ...flags);
+      const { code, text } = await cli("protect", "--check-lookup", "--file", file("runs.json"), "--approve", "--out", file("review"), ...flags);
       expect(code, flags.join(" ")).toBe(1);
       expect(text).not.toContain("Saved");
       expect(readdirSync(dir)).toEqual(["runs.json"]);
     }
-    const chosen = await cli("protect", "--file", file("runs.json"), "--approve", "--out", file("review"), ...tags);
+    const chosen = await cli("protect", "--check-lookup", "--file", file("runs.json"), "--approve", "--out", file("review"), ...tags);
     expect(chosen.text).toContain("1 of 6 runs that your tags say must act never called the tool that the other 5 acted with");
     expect(chosen.text).toContain("Either a tag is wrong, or a run skipped the action by mistake.");
   });
 
   it("fails the check of a rule that was saved with the offered tags", async () => {
     await record(tagged(...MIXED)).writeFile(file("good.json"));
-    const saved = await cli("protect", "--file", file("good.json"), "--approve", "--out", file("review"), "--selector-tag", "open", "--forbid-tag", "shipped");
+    const saved = await cli("protect", "--check-lookup", "--file", file("good.json"), "--approve", "--out", file("review"), "--selector-tag", "open", "--forbid-tag", "shipped");
     expect(saved.code).toBe(0);
     const check = async (runs: Run[]) => {
       await record(runs).writeFile(file("new.json"), { overwrite: true });

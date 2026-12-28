@@ -4,6 +4,8 @@ import { askedFor, extractStepArgValue, isGoodRead, isIdField, isLookupHere, rec
 import { flattenObjectLeaves } from "./loops.js";
 import { isRedacted } from "./redact.js";
 import { isSameValue } from "./notation.js";
+import { plainKey } from "./reply-fields.js";
+import { hasExactly, standsInText } from "./same-value.js";
 
 /** The rules of the action for the lookup that didn't run, rewritten for another lookup that did. */
 export interface OtherLookup { reads: NormalizedStep[]; rules: WritePreconditionRule[] }
@@ -33,6 +35,27 @@ function sourceOf(write: NormalizedStep, read: NormalizedStep, rule: WritePrecon
   return paths.find(path => !path.includes("[*]")) ?? paths[0];
 }
 
+/** `user_id: u_7`, `"user_id": "u_7"` and `User ID: u_7`. */
+const LABELLED_RE = /(?:^|[\n\r\t,;{([|"'*\x60]|[.:)-]\s)\s*([\p{L}][\p{L}\p{N}_ -]{0,40}?)["'*\x60]{0,3}\s?[:=]\s?["'*\x60]{0,3}([\p{L}\p{N}][^\s"',;\x60*()[\]{}]*)/gu;
+
+/**
+ * The same for a reply that is a text. The ID has to stand there under the name that it has in the action, such as
+ * `user_id: u_7`. The name has to begin a line or follow a sign, because `previous_user_id` and "not the user ID" are about
+ * something else. If the text has another one under that name, it is a list, and then the lookup must have asked for this one.
+ */
+function textSourceOf(write: NormalizedStep, read: NormalizedStep, rule: WritePreconditionRule): string | undefined {
+  const sent = extractStepArgValue(write, rule.correlatedArgPath!);
+  if ((typeof sent !== "string" && typeof sent !== "number") || isRedacted(sent) || !String(sent).trim()) return undefined;
+  const wanted = plainKey(nameOf(rule.correlatedArgPath!));
+  const isAskedFor = askedFor(read, sent) === "yes";
+  for (const { value, pathSegments } of flattenObjectLeaves(read.output)) {
+    if (typeof value !== "string" || !standsInText(value, sent)) continue;
+    const labelled = [...value.matchAll(LABELLED_RE)].filter(([, label]) => plainKey(label!) === wanted).map(([, , found]) => found!.replace(/[.!?]+$/, ""));
+    if (labelled.some(found => hasExactly(found, String(sent))) && (isAskedFor || labelled.every(found => found === String(sent)))) return toPath(pathSegments);
+  }
+  return undefined;
+}
+
 /**
  * The lookups that can stand in for one that the rule names and that never ran. The good runs show one way to find the
  * record, and an agent may take another. The new lookup is then judged like the old one, so this only says where to look:
@@ -43,7 +66,7 @@ function sourceOf(write: NormalizedStep, read: NormalizedStep, rule: WritePrecon
  */
 export function otherLookups(write: NormalizedStep, readTool: string, rules: WritePreconditionRule[], steps: NormalizedStep[], contract: WorkflowContract): OtherLookup[] {
   const { acceptOtherLookups, stepReplies, waits } = contract.hardInvariants;
-  if (!acceptOtherLookups || rules.some(rule => !rule.correlatedArgPath || !rule.correlatedSourcePath || rule.inText || rule.atMost)) return [];
+  if (!acceptOtherLookups || rules.some(rule => !rule.correlatedArgPath || !rule.correlatedSourcePath || rule.atMost)) return [];
   if (preparingTools(contract).has(readTool) || stepReplies?.some(({ tool }) => tool === readTool) || waits?.some(({ tool }) => tool === readTool)) return [];
   const policy = { verified: false, sideEffect: "unknown", ...contract.tools[readTool] } as NormalizedStep["policy"];
   if (!isLookupHere({ canonicalToolKey: readTool, policy }, contract)) return [];
@@ -55,10 +78,13 @@ export function otherLookups(write: NormalizedStep, readTool: string, rules: Wri
       const sources = rules.map(rule => {
         const isKey = keys.includes(rule);
         const mayBeInRows = isKey ? rules.length === 1 && askedFor(read, extractStepArgValue(write, rule.correlatedArgPath!)) === "yes" : rule.correlatedSourcePath!.includes("[*]");
-        return sourceOf(write, read, rule, isKey, mayBeInRows);
+        const path = sourceOf(write, read, rule, isKey, mayBeInRows);
+        return path ? { path } : rule.inText && isIdField(nameOf(rule.correlatedArgPath!)) ? { path: textSourceOf(write, read, rule), inText: true as const } : {};
       });
-      if (sources.some(source => !source)) continue;
-      return [{ reads, rules: rules.map(({ sameItem: _, ...rule }, i) => ({ ...rule, requiredReadTool: tool, correlatedSourcePath: sources[i]! })) }];
+      if (sources.some(({ path }) => !path)) continue;
+      return [{ reads, rules: rules.map(({ sameItem: _, inText: _text, ...rule }, i) => ({
+        ...rule, requiredReadTool: tool, correlatedSourcePath: sources[i]!.path!, ...(sources[i]!.inText ? { inText: true as const } : {}),
+      })) }];
     }
     return [];
   });

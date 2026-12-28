@@ -25,7 +25,7 @@ beforeEach(() => {
   demo.forEach((trace: { tags: string[] }, i: number) => trace.tags.push("case:t" + (i + 1)));
   save("train", demo.slice(0, 3));
   save("held", demo.slice(3));
-  args = ["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("review")];
+  args = ["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("review"), "--check-lookup"];
   output = [];
   vi.spyOn(console, "log").mockImplementation(line => { output.push(line); });
   vi.spyOn(console, "error").mockImplementation(line => { output.push(line); });
@@ -40,7 +40,7 @@ describe("protect", () => {
   it("previews the documented demo in a pipe and never treats piped input as approval", () => {
     const generated = execFileSync(process.execPath, [path.resolve("docs/protect-demo.mjs")], { cwd: dir, encoding: "utf8" }).trim();
     const input = file(generated);
-    const result = spawnSync(process.execPath, ["--import", "tsx", "src/cli.ts", "protect",
+    const result = spawnSync(process.execPath, ["--import", "tsx", "src/cli.ts", "protect", "--check-lookup",
       "--file", path.join(input, "train.json"), "--holdout", path.join(input, "holdout.json"), "--out", file("review")],
       { input: "approve\n", encoding: "utf8" });
     expect(result.status).toBe(0);
@@ -310,36 +310,36 @@ describe("protect", () => {
 
     // Flag & file loading mistakes
     expect((await run(["protect"])).text).toMatch(/--demo[\s\S]*--file train\.json/);
-    expect((await run(["protect", "--holdout", file("held.json")])).text).toMatch(/Missing required flag: --file/);
-    expect((await run(["protect", "--file", "-", "--holdout", file("held.json"), "--out", file("r")])).text).toContain("stdin");
+    expect((await run(["protect", "--check-lookup", "--holdout", file("held.json")])).text).toMatch(/Missing required flag: --file/);
+    expect((await run(["protect", "--check-lookup", "--file", "-", "--holdout", file("held.json"), "--out", file("r")])).text).toContain("stdin");
 
-    const missing = await run(["protect", "--file", file("PRIVATE-missing.json"), "--holdout", file("held.json"), "--out", file("r")]);
+    const missing = await run(["protect", "--check-lookup", "--file", file("PRIVATE-missing.json"), "--holdout", file("held.json"), "--out", file("r")]);
     expect(missing.code).toBe(1);
     expect(missing.text).toContain("Could not find --file");
     expect(missing.text).not.toContain("PRIVATE-missing");
 
     mkdirSync(file("PRIVATE-dir"));
-    const dirErr = await run(["protect", "--file", file("PRIVATE-dir"), "--holdout", file("held.json"), "--out", file("r")]);
+    const dirErr = await run(["protect", "--check-lookup", "--file", file("PRIVATE-dir"), "--holdout", file("held.json"), "--out", file("r")]);
     expect(dirErr.code).toBe(1);
     expect(dirErr.text).toContain("not a directory");
     expect(dirErr.text).not.toContain("PRIVATE-dir");
 
     writeFileSync(file("bad.json"), "{broken");
-    expect((await run(["protect", "--file", file("bad.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
+    expect((await run(["protect", "--check-lookup", "--file", file("bad.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
       .toContain("Invalid JSON or JSONL");
 
     save("scan-report", { schemaVersion: 1, clusters: [], toolsObserved: [] });
-    expect((await run(["protect", "--file", file("scan-report.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
+    expect((await run(["protect", "--check-lookup", "--file", file("scan-report.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
       .toContain("not a scan report");
 
     save("unsupported", baseTrain.map(({ traceId, observations }) => ({ traceId, calls: observations })));
-    expect((await run(["protect", "--file", file("unsupported.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
+    expect((await run(["protect", "--check-lookup", "--file", file("unsupported.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
       .toMatch(/Unsupported or incomplete record[\s\S]*check every record/);
 
     const noObsId = structuredClone(baseTrain);
     for (const t of noObsId) for (const o of t.observations) delete (o as { id?: string }).id;
     save("no-obs-id", noObsId);
-    expect((await run(["protect", "--file", file("no-obs-id.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
+    expect((await run(["protect", "--check-lookup", "--file", file("no-obs-id.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
       .toContain("Incomplete observation fields");
 
     // Stricter ingestion errors name the problem without echoing the rejected value.
@@ -348,8 +348,8 @@ describe("protect", () => {
       change(copy[0]!);
       save(name, copy);
       for (const cmd of [
-        ["protect", "--file", file(name + ".json"), "--holdout", file("held.json"), "--out", file("r")],
-        ["protect", "--file", file("train.json"), "--holdout", file(name + ".json"), "--out", file("r")],
+        ["protect", "--file", file(name + ".json"), "--holdout", file("held.json"), "--out", file("r"), "--check-lookup"],
+        ["protect", "--file", file("train.json"), "--holdout", file(name + ".json"), "--out", file("r"), "--check-lookup"],
       ]) {
         const result = await run(cmd);
         expect(result.code).toBe(1);
@@ -367,16 +367,16 @@ describe("protect", () => {
 
     // Empty / insufficient / tag mismatch / workflow shape
     save("empty", []);
-    expect((await run(["protect", "--file", file("empty.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
+    expect((await run(["protect", "--check-lookup", "--file", file("empty.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
       .toContain("--file has no runs in it");
-    expect((await run(["protect", "--file", file("train.json"), "--holdout", file("empty.json"), "--out", file("r")])).text)
+    expect((await run(["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("empty.json"), "--out", file("r")])).text)
       .toContain("--holdout has no runs in it");
-    expect((await run(["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("r"), "--selector-tag", "PRIVATE-tag"])).text)
+    expect((await run(["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("r"), "--selector-tag", "PRIVATE-tag"])).text)
       .toMatch(/--selector-tag fits 0 of 3/);
     expect(output.join("\n")).not.toContain("PRIVATE-tag");
 
     save("no-tools", baseTrain.map(t => ({ ...t, observations: [] })));
-    expect((await run(["protect", "--file", file("no-tools.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
+    expect((await run(["protect", "--check-lookup", "--file", file("no-tools.json"), "--holdout", file("held.json"), "--out", file("r")])).text)
       .toContain("These runs have no tool calls");
 
     // Rule-inference root causes — every mistake yields a distinct, leak-free hint
@@ -384,7 +384,7 @@ describe("protect", () => {
       const copy = structuredClone(baseTrain);
       for (const t of copy) fn(t.observations, t);
       save(name, copy);
-      return run(["protect", "--file", file(name + ".json"), "--holdout", file("held.json"), "--out", file("r")]);
+      return run(["protect", "--check-lookup", "--file", file(name + ".json"), "--holdout", file("held.json"), "--out", file("r")]);
     };
 
     expect((await mutate("no-lookup", obs => { obs.shift(); })).text).toContain("These runs call only one tool");
@@ -443,17 +443,17 @@ describe("protect", () => {
     expect(scanBadFlag.text).not.toContain("PRIVATE_SCAN_FLAG");
 
     // Explicit flag mismatch diagnostics without leaking supplied values
-    const badTool = await run(["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("r"), "--require-outcome", "PRIVATE_TYPO"]);
+    const badTool = await run(["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("r"), "--require-outcome", "PRIVATE_TYPO"]);
     expect(badTool.text).toContain("None of these runs calls the tool");
     expect(badTool.text).not.toContain("PRIVATE_TYPO");
-    const badArg = await run(["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("r"), "--required-arg", "PRIVATE_ARG"]);
+    const badArg = await run(["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("r"), "--required-arg", "PRIVATE_ARG"]);
     expect(badArg.text).toContain("The action has no argument with");
     expect(badArg.text).not.toContain("PRIVATE_ARG");
-    const invertedAck = await run(["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("r"), "--success-path", "$.ok", "--success-equals", "false"]);
+    const invertedAck = await run(["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("r"), "--success-path", "$.ok", "--success-equals", "false"]);
     expect(invertedAck.text).toContain("--success-equals true");
 
     // Approved run prints a direct next step to check a candidate without echoing --out
-    const ok = await run(["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("PRIVATE-out"), "--approve"]);
+    const ok = await run(["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("PRIVATE-out"), "--approve"]);
     expect(ok.code).toBe(0);
     expect(ok.text).toContain("habaki check --contract review/contract.json --baseline review/baseline.json --file candidate.jsonl --no-config");
     expect(ok.text).toContain("Commit the review folder. Don't commit the trace files");
@@ -461,7 +461,7 @@ describe("protect", () => {
     expect(ok.text).not.toContain("PRIVATE-out");
 
     // Existing --out and check error hygiene (no paths or raw inputs leaked)
-    const existsErr = await run(["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("PRIVATE-out"), "--approve"]);
+    const existsErr = await run(["protect", "--check-lookup", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("PRIVATE-out"), "--approve"]);
     expect(existsErr.code).toBe(1);
     expect(existsErr.text).toContain("The folder for the rule already exists (--out");
     expect(existsErr.text).not.toContain("PRIVATE-out");

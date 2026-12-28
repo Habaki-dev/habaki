@@ -7,6 +7,8 @@ order: 6
 
 # Try Habaki on a past incident
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/evaluation-pilot.md).
+
 This worksheet helps you find out whether Habaki would have caught something that already went wrong, and whether it raises false alarms. Everything runs on your machine. Allow about an hour once you can reproduce the incident.
 
 Use pretend tools and invented data. Keep trace files out of Git.
@@ -53,7 +55,7 @@ Record at least four good runs with different IDs. Leave the incident out. [Gett
 
 <!-- not run: needs your own recording -->
 ```bash
-habaki protect --file good.jsonl --selector-tag needs-post --forbid-tag draft --out review
+habaki protect --check-lookup --file good.jsonl --selector-tag needs-post --forbid-tag draft --out review
 ```
 
 Read the rule before you approve it. Is that the action you care about? Does the ID come from the right lookup? Does the reply really mean that it worked?

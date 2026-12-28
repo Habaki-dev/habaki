@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+This is on GitHub, and not on npm yet. 1.0.0-rc.2 has none of it.
+
+### New
+
+- **`protect --id-seen-earlier`, an extra check for the plain rule.** The ID or email address that the action sends has to be somewhere earlier in the run. That finds one that the agent made up. It doesn't find a wrong one that the run also shows. An action that doesn't send the ID at all fails. See [The plain rule](docs/protect-design.md#the-plain-rule).
+- `drill` can notice an agent that says "done" when nothing was done. Say with [`saysDone`](docs/tutorials/lost-reply.md#if-the-agent-says-done-when-it-isnt) which answers mean that, by a field such as a status (Python: `says_done`). Without it, results are as before. A new `habaki_drill.py` needs the `habaki drill` of the same version.
+- New guide: [drill an agent with a real model](docs/tutorials/lost-reply-model.md), run many cases, and don't pay for the same answer twice.
+
+### Changed
+
+- **`protect` now learns a plain rule first.** The action must run exactly once, and its reply must show no failure. Before, `protect` always wanted a lookup that gave the action its ID, so it refused many agents, and its rules stopped more runs that were right. What you lose: the plain rule doesn't find a wrong ID, a wrong amount, a skipped lookup or harm by another tool, and the safety checks are off. **To get the rule that you had, add `--check-lookup`.** Flags that only that rule uses, such as `--success-path` or `--required-arg`, turn it on by themselves, so those commands still give the same kind of rule. `--strict` doesn't: add `--check-lookup` to it, or new tools pass. Saved rules don't change, and neither does `reviewWorkflow` in the SDK. An action that is sent again with the same idempotency key still counts once. Older versions refuse a plain rule, so update Habaki everywhere, also in CI, before you save one. See [The plain rule](docs/protect-design.md#the-plain-rule).
+- `drill` printed only the first fix. It now prints each different one once, with the runs it is for. The first line names what went wrong, such as "crash around refunds_create", where it always said "lost reply". If you search the output for "lost reply of", change that.
+- `drill` stops after the first run when the agent never calls the action. Before, it made all the others for nothing. The result is still "can't tell". Print `habaki_drill.py` again to get this in Python, and judge the file with the same version of Habaki. An older one can't read the file.
+- When the action wasn't done and nobody was asked, `drill` now tells you to read what the agent told the user, because it reads that only with `saysDone`.
+- **A second try after a clear refusal counts once, also for tools that the rule isn't about.** A bank says that a frozen card can't be closed, the agent unfreezes it and closes it. That used to fail as a repeated call. Now the first call doesn't count if the tool clearly turned it down, the agent then did something about it, and the request went through. What you lose: Habaki believes the reply, so a tool that does its work and then reports a wrong reason can run twice. `protect --check-lookup --strict` counts every call, and saved rules don't do this for other tools until you learn them again. The words `Only ACTIVE cards can be closed` after a reason, such as `The card cannot be closed`, no longer raise doubt about a refusal. That goes for the action itself too, and for saved rules that have `ignoreClearRefusals`. [How Habaki tells](docs/reference/contract.md#calls-that-the-tool-turns-down).
+- **Another lookup can take the place of the one in the rule when the replies are texts.** Before, that only worked for replies with fields. The ID has to stand in the text under its own name, such as `user_id: u_7`. This also changes the result of saved rules that have `acceptOtherLookups`. [When the agent uses another lookup](docs/protect-design.md#when-the-agent-uses-another-lookup).
+
+### Fixed
+
+- `protect` could learn a repeat limit that was too high. If a good run filed disputes about three payments, the rule let a later run file the same dispute three times. This happened only when the lookups varied between the good runs. Now only calls with the same input count towards `maxExactRepeats`. Rules that are already saved keep the higher number, so [learn them again or lower it](docs/limits.md#when-another-tool-repeats-a-call). More runs can fail afterwards, also correct ones that repeat a call that isn't a lookup, such as a shell command.
+
 ## 1.0.0-rc.2, 28 December 2026
 
 This version can test what your agent does when a reply gets lost, needs shorter commands, and lets more kinds of correct runs pass. In our test on new recordings that last part made little difference to most agents, so try it on your own runs. It also closes three security problems.

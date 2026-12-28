@@ -224,7 +224,7 @@ describe("a tool that replies in plain text", () => {
     await record(numbers.map(n => stock(n, placed(n)))).writeFile(file);
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const protect = (...flags: string[]) => handleProtect(["--file", file, "--out", path.join(dir, "review"), ...flags]);
+    const protect = (...flags: string[]) => handleProtect(["--check-lookup", "--file", file, "--out", path.join(dir, "review"), ...flags]);
     try {
       await expect(protect("--success-text", "*")).rejects.toThrow("Include at least one word");
       await expect(protect("--success-text", "Order placed", "--success-present", "$.id")).rejects.toThrow("It replaces");
@@ -285,7 +285,7 @@ describe("other tools in the same runs", () => {
     await record(numbers.map(runs)).writeFile(file);
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      await handleProtect(["--file", file, "--out", path.join(dir, "none"), ...flags]);
+      await handleProtect(["--check-lookup", "--file", file, "--out", path.join(dir, "none"), ...flags]);
       return log.mock.calls.flat().join("\n");
     } finally {
       log.mockRestore();
@@ -296,7 +296,7 @@ describe("other tools in the same runs", () => {
     const text = await preview(withEmail, "--require-outcome", "orders_place");
     const notChecked = text.slice(text.indexOf("Not checked by this contract"));
     expect(notChecked).toContain("Other tools: email_send isn't required. A run that skips it, or calls it again with different input, still passes.");
-    expect(notChecked).toContain("habaki protect --file <export> --require-outcome email_send --out ./review-email_send");
+    expect(notChecked).toContain("habaki protect --file <export> --check-lookup --require-outcome email_send --out ./review-email_send");
     // The claim is true, and the command works on the same runs.
     const contract = reviewWorkflow(record(numbers.slice(0, 3).map(withEmail)), undefined, emptyConfig(), { tool: "orders_place" }, () => {});
     const check = (calls: Call[]) => checkTracesAgainstContract(traces([calls]), contract).passed;
@@ -338,7 +338,7 @@ describe("the fit check with two possible writes", () => {
     expect(d).toMatchObject({ verdict: "needs_flags", reason: "ambiguous_target", next: { flags: ["--require-outcome"] } });
     expect(d.message!.match(/--[a-z-]+/g)).toEqual(["--require-outcome"]);
     expect(d.next.action.match(/--[a-z-]+/g)).toEqual(["--require-outcome"]);
-    expect(d.next.command).toBe("habaki protect --diagnose --file <export> --require-outcome WRITE_TOOL");
+    expect(d.next.command).toBe("habaki protect --diagnose --file <export> --require-outcome WRITE_TOOL --check-lookup");
     expect(d.next.action).not.toContain("unsupported");
   });
 });

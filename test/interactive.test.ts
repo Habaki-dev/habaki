@@ -109,7 +109,7 @@ describe("Saving a rule for something that is hard to undo", () => {
       const child = spawn(process.execPath, ["--input-type=module", "--eval", `
         import { runCli } from ${JSON.stringify(pathToFileURL(path.resolve("dist/cli.js")).href)};
         for (const stream of [process.stdin, process.stdout]) Object.defineProperty(stream, "isTTY", { value: true });
-        process.exitCode = await runCli(${JSON.stringify(["protect", "--file", "good.json", "--out", out, "--require-outcome", "refund_order"])});
+        process.exitCode = await runCli(${JSON.stringify(["protect", "--check-lookup", "--file", "good.json", "--out", out, "--require-outcome", "refund_order"])});
       `], { cwd: tmp, env: { ...process.env, CI: "" }, timeout: 12_000 });
       let output = "";
       let pending = "";

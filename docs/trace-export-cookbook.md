@@ -6,6 +6,8 @@ site: false
 
 # Trace export cookbook
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/trace-export-cookbook.md).
+
 Short answers, with a link to the full guide for each. Every example in the guides was run.
 
 | Your setup | Start here |
@@ -23,7 +25,7 @@ Whatever you use, Habaki needs at least four good runs with different inputs, co
 
 <!-- not run: needs a trace file -->
 ```bash
-habaki protect --diagnose --file traces.jsonl
+habaki protect --check-lookup --diagnose --file traces.jsonl
 ```
 
 ## Recipe 1: Capture an eval run
@@ -65,7 +67,7 @@ await recorder.writeFile("good.json", { overwrite: true });
 
 ```bash
 node record.mjs
-habaki protect --file good.json --out review --approve
+habaki protect --check-lookup --file good.json --out review --approve
 ```
 
 Full guides: [Record runs in TypeScript or JavaScript](./traces/typescript-recorder.md) and [Fail a unit test when the agent skips a step](./tutorials/unit-test.md).

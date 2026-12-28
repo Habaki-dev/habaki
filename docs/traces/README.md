@@ -7,6 +7,8 @@ order: 1
 
 # Getting traces in
 
+> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/README.md).
+
 Habaki reads recordings of your agent's runs. Each recording has to show which tools were called, with what input, what came back, and when.
 
 ## Find your guide
@@ -60,7 +62,7 @@ await recorder.writeFile("good.json", { overwrite: true });
 
 ```bash
 node make-runs.mjs
-habaki protect --diagnose --file good.json
+habaki protect --check-lookup --diagnose --file good.json
 ```
 
 It ends with a verdict:
