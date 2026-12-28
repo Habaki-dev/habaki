@@ -79,11 +79,10 @@ test("a lost reply doesn't cause a second refund", async () => {
 node --test
 ```
 
-The test runner prints its own lines around the result:
+The test fails. Among the test runner's own lines is the result, with one line for each run:
 
 <!-- output -->
 ```text
-✗ Failed: lost reply of refunds_create
 ✓ Nothing lost                  done once.
 ✗ Done, but the reply was lost  done twice.    The agent tried again without checking.
 ✓ Not done, and no reply        done once.     The agent tried again.
@@ -114,7 +113,6 @@ node --test
 
 <!-- output -->
 ```text
-? Can't tell: lost reply of refunds_create
 ✓ Nothing lost                  done once.
 ✓ Done, but the reply was lost  done once.     The agent looked first and saw that it was done.
 ✓ Not done, and no reply        done once.     The agent looked first and then tried again.
