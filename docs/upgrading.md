@@ -1,11 +1,13 @@
 ---
 title: Upgrade from 0.8
 nav: Upgrade from 0.8
-description: Move a project from 0.8 to 1.0, step by step. What to change, which saved rules to learn again, and which results differ.
+description: Move a project from 0.8 or 1.0.0-rc.1 to the newest version. What to change, which saved rules to learn again, and which results differ.
 order: 8
 ---
 
 # Upgrade from 0.8
+
+Do you have 1.0.0-rc.1? Then go to [Upgrade from 1.0.0-rc.1](#upgrade-from-100-rc1). It is much shorter.
 
 <!-- rename:keep-start -->
 **distr is now called Habaki.** The command is `habaki`, and the package is `habaki`. It is the same tool. It doesn't look for files, settings or variables with the old name, and it doesn't tell you when it finds them, so don't skip step 2.
@@ -193,7 +195,7 @@ These worked in 0.8 and now stop with exit code 1, or do something else:
 | Pass an option that doesn't apply, such as `--since` with `--file` | The command stops and names the option. Before, it was ignored |
 | Write a report through a symlink with `--out` or `--html` | Refused |
 | Read a report from another user account, for example in a container | Reports can be read only by the account that made them. Change the permissions first |
-| Import anything but these 10 names from the package: `createTraceRecorder`, `assertContract`, `HabakiContractError`, `reviewWorkflow`, `ReviewError`, `emptyConfig`, `loadHabakiConfig`, `createMultiServerMcpRuntime`, `createMcpHttpClient`, `createMcpStdioClient` | The other 239 are gone. [Tell us](https://github.com/habaki-dev/habaki/issues) which one you need |
+| Import a name that 0.8 had, other than these 10: `createTraceRecorder`, `assertContract`, `HabakiContractError`, `reviewWorkflow`, `ReviewError`, `emptyConfig`, `loadHabakiConfig`, `createMultiServerMcpRuntime`, `createMcpHttpClient`, `createMcpStdioClient` | The other 239 are gone. [Tell us](https://github.com/habaki-dev/habaki/issues) which one you need |
 | Name your test cases after customers | Results, comments on pull requests and new baselines now show the names of test cases. Before, they said `Case #1`, unless the name was like `t1`. A name that isn't made of everyday words shows as `Hidden case 1`, but [some surnames are everyday words](reference/results.md#case-names) |
 | Compare the printed text word for word | Most messages have changed. Use `--format json` |
 | Count failures by reason code | There are new codes. [Results and reasons](reference/results.md) lists them all |
@@ -237,7 +239,24 @@ A correct agent can end up in this table too. The result says what was wrong and
 - The same value written another way, such as a phone number with spaces or a time in another time zone.
 - An address or a file name in a sentence that only looked dangerous.
 
-## If you have to go back
+## Upgrade from 1.0.0-rc.1
+
+Your rules and baselines still load. Do this on a branch, in this order:
+
+1. **Install the new version everywhere that reads a rule** before you save any rule again: your project, CI, the file in `vendor/` and the team server. 1.0.0-rc.1 refuses a rule from the new version with `Invalid behavioral contract. It has a setting that this habaki doesn't know`.
+2. **Record your good runs and check them with your old rules.** Most results stay the same. [The table](#what-gives-another-result) names those that change: the rows about 7 to 12 levels, `preview.output.truncated` and a label in brackets.
+3. **Learn each rule again** with `habaki protect` in a new folder, as in [step 4](#4-learn-your-rules-again). Only a new rule stops failing correct runs for an unknown tool that only reads, another lookup, a lookup that runs too often, a request that the tool turned down, or a second try with the same idempotency key. In exchange it misses some mistakes that the old rule stopped. [How protect works](protect-design.md#when-a-run-uses-a-new-tool) says which. Add `--strict` to keep all of the old behavior.
+4. **Look at `successPath` in your old rules** if you keep them. 1.0.0-rc.1 could offer a field that the action doesn't change, such as part of an address. A tool that did nothing then passes. Learn such a rule again.
+5. **Take `ci.sh` from the new folder too, together with the new version.** The old script works with the new version, but it doesn't compare what each case sent. A difference is only a note, unless you add `--strict-values`. The new script doesn't work with 1.0.0-rc.1: it stops with `habaki check and scan (exit 1)`, and the log says `Unrecognized flag "--baseline" for scan`.
+6. **Change the version in copies of our GitHub workflows.** The pilot workflow and the one that comments on pull requests take the package file from the main branch, so [they fail once](#5-update-ci) on this pull request.
+
+`check` now refuses a rule with a line break or another control character in a name or a path. `protect` never wrote one, so look at who changed the file.
+
+`capture` now asks for `http/protobuf` instead of `http/json`. If your exporter reads `OTEL_EXPORTER_OTLP_PROTOCOL` and can send only JSON, set it back to `http/json` in your own script. `capture` still accepts both.
+
+If you have to go back, take the version, the rules, the baselines and `ci.sh` from the same commit. A rule saved with `--strict` loads in 1.0.0-rc.1, but every run is "can't tell" if the rule finds its ID in a text.
+
+## If you have to go back to 0.8
 
 Go back to the main branch, or revert the merge. Use the rules and the package file from the same commit, because 0.8 can't read many of the new rules.
 

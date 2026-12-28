@@ -2,9 +2,27 @@
 
 ## Unreleased
 
-If you made a rule with 1.0.0-rc.1, it still loads, but it can be stricter than before. A run that passed can now fail or be "can't tell" if its reply has an error 7 to 12 levels deep, or if its arguments have an internal address or a `dry_run` that deep. A reply that starts with a label in brackets can now pass or fail. [The upgrade guide](docs/upgrading.md#what-gives-another-result) lists what changed. Check your good runs with your old rules before you rely on them.
+This version can test what your agent does when a reply gets lost, needs shorter commands, and lets more kinds of correct runs pass. In our test on new recordings that last part made little difference to most agents, so try it on your own runs.
 
-A rule that you save with this version also needs this version. 1.0.0-rc.1 refuses it and says that it has a setting that it doesn't know. So update Habaki everywhere, also in CI, before you save rules again. A rule saved with `--strict` still loads in 1.0.0-rc.1, unless it finds an ID in a text.
+**Coming from 1.0.0-rc.1?** Follow [the six steps](docs/upgrading.md#upgrade-from-100-rc1). In short:
+
+- Update Habaki everywhere, also in CI, before you save a rule again. 1.0.0-rc.1 refuses rules from this version. A rule saved with `--strict` still loads there, but it can't tell if it finds an ID in a text, and the new `ci.sh` needs the new version in any case.
+- Your old rules still load, and most results stay the same. In a few cases the rules are stricter: an error 7 to 12 levels deep in a reply, or an internal address or a `dry_run` that deep in the arguments. A reply that starts with a label in brackets can now pass or fail. [The upgrade guide](docs/upgrading.md#what-gives-another-result) lists what changed.
+- Learn your rules again if you want the changes below in what passes. A new rule also misses some mistakes that the old one stopped. Each change says which, and `--strict` keeps the old behavior.
+
+### New
+
+- `drill` loses the reply of an action on purpose and says whether your agent then does it twice. It works for agents in TypeScript, JavaScript and Python, with pretend tools. It can also test an agent that crashes halfway and is started again, and the same job coming twice. For an agent whose tools come from an MCP server, it [plays that server](docs/tutorials/lost-reply-mcp.md), and `schema-audit --save-tools` saves the list of tools that it needs. Start with `habaki drill --demo`, or read [the tutorial](docs/tutorials/lost-reply.md).
+- `habaki check --file new.jsonl` is enough when the rule is in `review/`, and `protect` saves it there when you leave `--out` out. The short form compares with `review/baseline.json` too. [What it does](docs/reference/commands.md#the-short-form). Before, both commands stopped with "Missing required flag". The long commands work as they did.
+- `capture --langfuse` records an agent that sends its traces to Langfuse, without a change to its code. The traces go to the file instead, unless the code sets the Langfuse address itself. [The guide](docs/traces/langfuse.md) now covers TypeScript too.
+- `habaki locate --actions --file traces.json` lists [runs worth reading](docs/reference/commands.md#runs-worth-reading-before-you-have-a-rule) before you have a rule: the agent said it did something and no call did it, it made the same call twice, or it used an ID that the run never showed. These are leads, and an empty list is no pass. It [misses most mistakes](docs/limits.md#how-far-it-has-been-tested).
+- `check --baseline` and `ci.sh` now [compare what each case sent](docs/protect-design.md#compare-a-case-with-its-saved-good-run) with its saved good run. Another ID, amount, date or choice is a note that names the case. `--strict-values` makes it fail with `case_values_changed`. This is new. In runs that we hadn't seen, only two wrong ones could be compared, so we don't know yet how often it finds a mistake. A case is compared only if its name and input are exactly the same. `baseline.json` holds [short fingerprints](docs/redaction.md#fingerprints-of-what-a-case-sent) for this, never the values, and nothing for fields such as names, email addresses and birth dates. `rebaseline --keep-values` accepts a second right value. Baselines from before give the same result as they did, with the line `Values not compared`. [How to add the values](docs/upgrading.md#4-learn-your-rules-again).
+- Three [example agents](examples/README.md) with the answers of a real model: bookings with the Vercel AI SDK, customer records with LangChain and invoices with the OpenAI Agents SDK. Each shows a changed prompt that loses actions, the check that fails, the fix and the setup for CI.
+- `protect` reads the file that Langfuse's Download JSON button gives. We built this from Langfuse's documentation, not from a real account. Before, it said that the format wasn't supported.
+- `protect --show-names` lists the names of tools and fields when a choice is needed, for scripts and coding assistants that have no terminal.
+- `protect` can use an ID that a lookup returns [inside a text](docs/protect-design.md#when-the-id-is-inside-a-text), such as one line for each message. Any ID in that text passes, and the preview says so.
+- Habaki reads [files from Arize Phoenix](docs/traces/openinference.md#runs-from-arize-phoenix): its REST API, Python client, `px` command and download button. The guide shows how to save one agent's runs and how to tag runs that are already recorded.
+- Habaki reads `preview.input.truncated` and `preview.output.truncated` on OpenTelemetry spans, also with a prefix.
 
 ### Changed
 
@@ -16,6 +34,13 @@ A rule that you save with this version also needs this version. 1.0.0-rc.1 refus
 - **The same request sent again with the same idempotency key is one call.** Before, `check` failed an agent that tried again after a timeout, also with the same key. `protect` now saves the name of the key if it finds one, and the preview says so. Another key, a key in only one of the calls, another argument, or a second call after the action had worked still fails. What you lose: if the service ignores the key, Habaki doesn't notice the second write. `protect --strict` leaves this out. A rule saved with 1.0.0-rc.1 counts every call until you learn it again or add [`retryKeyPath`](docs/reference/contract.md#the-same-request-with-the-same-key).
 - **`protect` uses a status that the action changed.** If the lookup returned `delivered` and every good run ends with `exchange requested` for the same record, that word proves success, and `protect` no longer asks you to choose. Later runs have to end with the same word.
 - **`protect` learns from good runs in which a call failed.** Before, one failed lookup could stop it. It now leaves out failed lookups and calls that a tool clearly turned down, and then tests the rule on the runs as they were. A call that may have done something still stops it, and so does `--strict`. [Which calls are left out](docs/protect-design.md#when-a-good-run-has-a-call-that-failed).
+- Traces with thousands of nested spans are read much faster, and so are long runs in `locate --actions`.
+- `check` refuses a rule with a line break or another control character in it. `protect` never writes one.
+- Names from a rule, a baseline, a drill recording or a review folder always show as plain text in results, logs and pull request comments.
+- `capture` adds `127.0.0.1` to `NO_PROXY` for your program when `HTTP_PROXY` or `ALL_PROXY` is set, so that its traces arrive.
+- `drill` stops more ways to send on a connection that was open before it started, or to a program that ran before it.
+- `init` doesn't write `habaki.config.json` through a symbolic link, and only you can read the new file. Change its permissions if another account on the same machine needs it.
+- `schema-audit --mcp-cmd` stops when a server sends a message over 32 MB, and prints the server's errors without control characters.
 
 ### Fixed
 
@@ -44,30 +69,6 @@ A rule that you save with this version also needs this version. 1.0.0-rc.1 refus
 - `protect` says so when some of the runs are single tool calls with nothing around them. Before, it only said that some runs never called a tool. [What to do with a run in pieces](docs/troubleshooting.md#a-run-is-stored-in-pieces).
 - If only some replies were cut short, `protect` now says that too before it calls the runs different.
 - `scan` said that runs "look clean" when no slow, failing or risky call stood out, even if the agent had skipped its job. It now says that nobody checked whether the agent did its job. The label "Healthy Baseline" is "Actions not checked" unless you scan with a rule.
-
-### New
-
-- `habaki check --file new.jsonl` is enough when the rule is in `review/`, and `protect` saves it there when you leave `--out` out. The short form compares with `review/baseline.json` too. [What it does](docs/reference/commands.md#the-short-form). Before, both commands stopped with "Missing required flag". The long commands work as they did.
-- `capture --langfuse` records an agent that sends its traces to Langfuse, without a change to its code. The traces go to the file instead, unless the code sets the Langfuse address itself. [The guide](docs/traces/langfuse.md) now covers TypeScript too.
-- `protect` reads the file that Langfuse's Download JSON button gives. We built this from Langfuse's documentation, not from a real account. Before, it said that the format wasn't supported.
-- `protect --show-names` lists the names of tools and fields when a choice is needed, for scripts and coding assistants that have no terminal.
-- `drill` loses the reply of an action on purpose and says whether your agent then does it twice. It works for agents in TypeScript, JavaScript and Python, with pretend tools. It can also test an agent that crashes halfway and is started again, and the same job coming twice. For an agent whose tools come from an MCP server, it [plays that server](docs/tutorials/lost-reply-mcp.md), and `schema-audit --save-tools` saves the list of tools that it needs. Start with `habaki drill --demo`, or read [the tutorial](docs/tutorials/lost-reply.md).
-- `habaki locate --actions --file traces.json` lists [runs worth reading](docs/reference/commands.md#runs-worth-reading-before-you-have-a-rule) before you have a rule: the agent said it did something and no call did it, it made the same call twice, or it used an ID that the run never showed. These are leads, and an empty list is no pass. It [misses most mistakes](docs/limits.md#how-far-it-has-been-tested).
-- `protect` can use an ID that a lookup returns [inside a text](docs/protect-design.md#when-the-id-is-inside-a-text), such as one line for each message. Any ID in that text passes, and the preview says so.
-- `check --baseline` and `ci.sh` now [compare what each case sent](docs/protect-design.md#compare-a-case-with-its-saved-good-run) with its saved good run. Another ID, amount, date or choice is a note that names the case. `--strict-values` makes it fail with `case_values_changed`. This is new. In runs that we hadn't seen, only two wrong ones could be compared, so we don't know yet how often it finds a mistake. A case is compared only if its name and input are exactly the same. `baseline.json` holds [short fingerprints](docs/redaction.md#fingerprints-of-what-a-case-sent) for this, never the values, and nothing for fields such as names, email addresses and birth dates. `rebaseline --keep-values` accepts a second right value. Baselines from before give the same result as they did, with the line `Values not compared`. [How to add the values](docs/upgrading.md#4-learn-your-rules-again).
-- Habaki reads [files from Arize Phoenix](docs/traces/openinference.md#runs-from-arize-phoenix): its REST API, Python client, `px` command and download button. The guide shows how to save one agent's runs and how to tag runs that are already recorded.
-- Three [example agents](examples/README.md) with the answers of a real model: bookings with the Vercel AI SDK, customer records with LangChain and invoices with the OpenAI Agents SDK. Each shows a changed prompt that loses actions, the check that fails, the fix and the setup for CI.
-- Habaki reads `preview.input.truncated` and `preview.output.truncated` on OpenTelemetry spans, also with a prefix.
-
-### Changed
-
-- Traces with thousands of nested spans are read much faster, and so are long runs in `locate --actions`.
-- `check` refuses a rule with a line break or another control character in it. `protect` never writes one.
-- Names from a rule, a baseline, a drill recording or a review folder always show as plain text in results, logs and pull request comments.
-- `capture` adds `127.0.0.1` to `NO_PROXY` for your program when `HTTP_PROXY` or `ALL_PROXY` is set, so that its traces arrive.
-- `drill` stops more ways to send on a connection that was open before it started.
-- `init` doesn't write `habaki.config.json` through a symbolic link, and only you can read the new file. Change its permissions if another account on the same machine needs it.
-- `schema-audit --mcp-cmd` stops when a server sends a message over 32 MB, and prints the server's errors without control characters.
 
 ## 1.0.0-rc.1, 27 December 2026
 
