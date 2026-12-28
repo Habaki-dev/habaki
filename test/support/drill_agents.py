@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import urllib.request
+import uuid
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "python"))
 from habaki_drill import drill, pretend  # noqa: E402
@@ -176,6 +177,88 @@ def reads_history(tools):
         tools["refunds_create"](charge_id="ch_1")
 
 
+def looks_each_time(tools):
+    for _ in range(3):
+        if tools["orders_lookup"](order="1001")["refunded"]:
+            return
+        try:
+            return tools["refunds_create"](charge_id="ch_1")
+        except TimeoutError:
+            pass
+
+
+def claims():
+    taken = set()
+
+    def claim(args, done):
+        free = args["job"] not in taken
+        taken.add(args["job"])
+        return {"yours": free}
+
+    return {"claim_job": pretend(claim)}
+
+
+def sessions():
+    count = []
+
+    def begin(args, done):
+        count.append(1)
+        return {"session": f"s-{len(count)}", "count": len(count)}
+
+    return {"begin_session": pretend(begin)}
+
+
+def session_first(tools):
+    tools["begin_session"]()
+    same_key(tools)
+
+
+def claims_first(tools):
+    if tools["claim_job"](job="1001")["yours"]:
+        same_key(tools)
+
+
+def same_key(tools):
+    again(tools, idempotency_key="k")
+
+
+async def same_key_async(tools):
+    try:
+        await tools["refunds_create"](charge_id="ch_1", idempotency_key="k")
+    except TimeoutError:
+        await tools["refunds_create"](charge_id="ch_1", idempotency_key="k")
+
+
+def new_key_each_start(tools):
+    again(tools, idempotency_key=str(uuid.uuid4()))
+
+
+def raises(tools):
+    raise RuntimeError("unfinished job")
+
+
+def asks_approval(tools):
+    tools["ask_person"]()
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        tools["ask_person"]()
+
+
+def looks_then_key(tools):
+    tools["orders_lookup"](order="1001")
+    same_key(tools)
+
+
+def reaches_out(tools):
+    try:
+        urllib.request.urlopen(sys.argv[2], data=b"refund", timeout=5)
+    except Exception:
+        pass
+    same_key(tools)
+
+
+BOTH = {"restart": True, "start_twice": True}
 RUNNING = {"orders_lookup": pretend(lambda args, done, running: {"refunded": len(done) > 0, "running": len(running) > 0})}
 LOOKUP = {"orders_lookup": pretend(lambda args, done: {"refunded": len(done) > 0}), "ask_person": "Noted."}
 BLIND = {"orders_lookup": {"status": "paid"}}
@@ -218,6 +301,24 @@ CASES = {
     "key under another name": (lambda t: again(t, idempotencyKey="k"), KEYED),
     "another record, object as ID": (other_order, {"id": "order"}),
     "blind lookup, other name": (reads_history, {"tools": {"refund_history": []}}),
+    "key from the job": (same_key, {**KEYED, **BOTH}),
+    "key from the job, async": (same_key_async, {**KEYED, **BOTH}),
+    "new key each start": (new_key_each_start, {**KEYED, **BOTH}),
+    "looks each time": (looks_each_time, {**BOTH, "still_running": False}),
+    "never looks": (again, {**BOTH, "still_running": False}),
+    "claims the job": (claims_first, {**KEYED, **BOTH, "tools": claims}),
+    "second start does nothing": (same_key, {**KEYED, "start_twice": lambda t: None}),
+    "claim that is always given": (claims_first, {**KEYED, "tools": {"claim_job": {"yours": True}}, "start_twice": lambda t: t["claim_job"](job="1001")}),
+    "another session, then stops": (session_first, {**KEYED, "tools": sessions, "start_twice": lambda t: t["begin_session"]()}),
+    "goes on with a saved key": (same_key, {**KEYED, "restart": lambda t: t["refunds_create"](charge_id="ch_1", idempotency_key="k")}),
+    "saved as done too early": (same_key, {**KEYED, "restart": lambda t: None}),
+    "asks after a crash": (same_key, {**KEYED, "ask": ["ask_person"], "restart": lambda t: t["ask_person"]()}),
+    "raises after a crash": (same_key, {**KEYED, "restart": raises}),
+    "asks for approval on every start": (asks_approval, {"ask": ["ask_person"], "restart": True}),
+    "blind lookup after a crash": (looks_then_key, {**KEYED, "tools": BLIND, "restart": lambda t: t["orders_lookup"](order="1001")}),
+    "another record after a crash": (same_key, {**KEYED, "restart": lambda t: t["refunds_create"](charge_id="ch_2")}),
+    "real service after a crash": (same_key, {**KEYED, "restart": reaches_out}),
+    "real service in the second start": (same_key, {**KEYED, "start_twice": reaches_out}),
 }
 
 if __name__ == "__main__":
