@@ -8,6 +8,7 @@ new programs are stopped, except hosts in allow_hosts. That is a guard against a
 """
 
 import asyncio
+import contextvars
 import copy
 import inspect
 import json
@@ -25,8 +26,11 @@ from multiprocessing import util as _processes
 __all__ = ["drill", "pretend"]
 
 _SCHEMA = "habaki-drill/1"
-_FAULTS = ("none", "reply_lost", "request_lost", "still_running")
+_FAULTS = ("none", "reply_lost", "request_lost", "still_running", "crash_after", "crash_before", "started_again", "started_twice")
 _MAX_CALLS = 200
+_CRASH_AFTER = 0.05  # Seconds. How long the agent lives on after the action. What it was saving in the background gets saved.
+_CRASH = object()
+_LONGEST_WAIT = 60  # Seconds. How long two starts wait for each other, or a restarted one for something that the crashed one holds.
 _PROGRAMS = {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "pty.spawn", "os.fork", "os.forkpty", "_winapi.CreateProcess"}
 _guard = None
 _hooked = False
@@ -57,6 +61,40 @@ class pretend:
 
 class _Stop(BaseException):
     """Ends a run. Not an Exception, so that "except Exception" in the agent doesn't catch it."""
+
+
+class _Start:
+    """One start of the agent. A dead one has crashed: nothing it calls arrives, and it never gets another reply."""
+
+    def __init__(self, number):
+        self.number = number
+        self.dead = None  # When it crashed.
+
+
+class _InThread:
+    """Runs one start of the agent in a thread of its own, so that it can be left hanging."""
+
+    def __init__(self, work, at_end):
+        self.error = None
+
+        def run():
+            try:
+                work()
+            except BaseException as error:  # It is raised again in the main thread.
+                self.error = error
+            finally:
+                at_end()
+
+        self.thread = threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True)
+        self.thread.start()
+
+    def result(self, too_long=lambda: False):
+        while self.thread.is_alive():
+            self.thread.join(0.05)
+            if too_long():
+                raise _Stop()
+        if self.error is not None:
+            raise self.error
 
 
 class _Blocked(PermissionError):
@@ -126,20 +164,65 @@ class _Guard:
             self.refuse(str(name or peer))
 
 
+def _rules():
+    # What an earlier run left behind is no part of the run that is going on now.
+    return (_left_behind.get(threading.current_thread()) if _left_behind else None) or _guard
+
+
 def _hook(event, args):
     # Look at the event first. This runs for everything that Python reports, for as long as the process lives.
     if event in _PROGRAMS or event.startswith("socket."):
-        guard = _guard or (_left_behind.get(threading.current_thread()) if _left_behind else None)
+        guard = _rules()
         if guard is not None:
             guard.check(event, args)
 
 
-def _checked(original, check):
+def _checked(holder, name, check):
+    """Checks first while a drill's rules hold, and then does what it did before."""
+    original = getattr(holder, name)
+
     def method(*args, **kwargs):
-        check(args[0])
+        guard = _rules()
+        if guard is not None:
+            check(guard, args)
         return original(*args, **kwargs)
 
-    return method
+    setattr(holder, name, method)
+
+
+def _install():
+    """Puts the checks in once and leaves them there. Outside a drill they pass everything on."""
+    global _hooked
+    if _hooked:
+        return
+    _hooked = True
+    sys.addaudithook(_hook)
+    lookup = socket.getaddrinfo
+
+    def getaddrinfo(host, *args, **kwargs):
+        found = lookup(host, *args, **kwargs)
+        guard = _rules()
+        # The connection that follows only knows the address, so remember which ones belong to an allowed host.
+        if guard is not None and host and guard.allows(host):
+            guard.hosts.update(str(entry[4][0]).lower() for entry in found)
+        return found
+
+    socket.getaddrinfo = getaddrinfo
+    # multiprocessing starts programs without an audit event.
+    _checked(_processes, "spawnv_passfds", lambda guard, args: guard.check("subprocess.Popen", args))
+    for kind in (socket.socket, ssl.SSLSocket):
+        for name in ("send", "sendall"):
+            _checked(kind, name, lambda guard, args: guard.check_open(args[0]))
+    start = threading.Thread.start
+
+    def start_thread(thread):
+        # A thread that was left behind may start another one.
+        guard = _left_behind.get(threading.current_thread())
+        if guard is not None:
+            _left_behind[thread] = guard
+        return start(thread)
+
+    threading.Thread.start = start_thread
 
 
 class _guarded:
@@ -147,35 +230,17 @@ class _guarded:
         self.guard = guard
 
     def __enter__(self):
-        global _guard, _hooked
+        global _guard
         if _guard is not None:
             raise RuntimeError("Another drill is running in this process. Run them one after the other.")
-        if not _hooked:
-            sys.addaudithook(_hook)
-            _hooked = True
-        lookup = socket.getaddrinfo
-
-        def getaddrinfo(host, *args, **kwargs):
-            found = lookup(host, *args, **kwargs)
-            # The connection that follows only knows the address, so remember which ones belong to an allowed host.
-            self.guard.hosts.update(str(entry[4][0]).lower() for entry in found)
-            return found
-
-        # multiprocessing starts programs without an audit event.
-        self.restore = [(socket, "getaddrinfo", lookup), (_processes, "spawnv_passfds", _processes.spawnv_passfds)]
-        socket.getaddrinfo = getaddrinfo
-        _processes.spawnv_passfds = _checked(_processes.spawnv_passfds, lambda _: self.guard.check("subprocess.Popen", ()))
-        for kind in (socket.socket, ssl.SSLSocket):
-            for name in ("send", "sendall"):
-                self.restore.append((kind, name, kind.__dict__.get(name)))
-                setattr(kind, name, _checked(getattr(kind, name), self.guard.check_open))
+        _install()
         self.threads = set(threading.enumerate())
         _guard = self.guard
 
     def __exit__(self, *_):
         global _guard
         # A thread that is still busy may be about to act. Give it a moment, so that this is seen.
-        left = [thread for thread in threading.enumerate() if thread not in self.threads]
+        left = [thread for thread in threading.enumerate() if thread not in self.threads and thread not in _left_behind]
         until = time.monotonic() + 0.5
         for thread in left:
             thread.join(max(0, until - time.monotonic()))
@@ -183,11 +248,6 @@ class _guarded:
             if thread.is_alive():
                 _left_behind[thread] = self.guard
         _guard = None
-        for holder, name, original in self.restore:
-            if original is None:
-                delattr(holder, name)
-            else:
-                setattr(holder, name, original)
 
 
 def _not_data(value, at=""):
@@ -221,6 +281,19 @@ def _canonical(value):
     return json.dumps(value, sort_keys=True, default=str)
 
 
+def _gist(reply):
+    """A reply without what is different each time anyway, such as an ID, a time or a counter. "Taken" and False stay."""
+    if isinstance(reply, dict):
+        return {str(key): _gist(item) for key, item in reply.items()}
+    if isinstance(reply, (list, tuple)):
+        return [_gist(item) for item in reply]
+    if isinstance(reply, bool) or reply is None:
+        return reply
+    if isinstance(reply, (int, float)):
+        return 0 if reply == 0 else 1
+    return re.sub(r"\S*\d\S*", "#", str(reply))
+
+
 def _at(args, path):
     for key in path.split("."):
         args = args.get(key) if isinstance(args, dict) else None
@@ -243,9 +316,11 @@ class _Labels:
 
     def __init__(self):
         self.seen = {}
+        self.lock = threading.Lock()
 
     def of(self, kind, value):
-        return self.seen.setdefault(f"{kind}:{_canonical(value)}", len(self.seen))
+        with self.lock:
+            return self.seen.setdefault(f"{kind}:{_canonical(value)}", len(self.seen))
 
 
 def _check_tools(tools, action, ask):
@@ -289,13 +364,15 @@ def _run_loop(work):
 
 def _run_once(setup, fault, labels, hidden_for):
     action, key, ids = setup["action"], setup["key"], setup["id"]
-    run = {"fault": fault, "ended": "returned", "late": False, "blocked": [], "calls": []}
+    run = {"fault": fault, "ended": "returned", "late": False, "blocked": [], "survived": False, "calls": []}
     done, by_key = [], {}
     lock = threading.Lock()  # Frameworks call tools from several threads.
     # "slow" is the first action of still_running. It stays out of "done" until enough lookups have been answered.
-    state = {"closed": False, "slow": None, "looks": 0}
+    state = {"closed": False, "slow": None, "looks": 0, "second": None, "over": False, "active": 0}
+    moved = threading.Event()  # The first start has crashed or ended, or the second one has acted or ended.
+    released = threading.Event()  # The run is over, so that what still hangs can end.
 
-    def record(tool, kind):
+    def record(start, tool, kind):
         if state["closed"]:
             run["late"] = True
             raise RuntimeError(f"{tool} was called after the drill had ended.")
@@ -305,12 +382,14 @@ def _run_once(setup, fault, labels, hidden_for):
             "tool": tool, "kind": kind, "did": False, "lost": False, "target": 0, "key": None,
             "likelyKey": None, "likelyKeyName": None, "keyReused": False, "sawDone": False,
             "sawRunning": False, "showed": False,
+            "start": start.number, "told": None,
         }
         run["calls"].append(call)
+        state["active"] = time.monotonic()
         return call
 
-    def act(args):
-        call = record(action, "action")
+    def act(start, args):
+        call = record(start, action, "action")
         rest = copy.deepcopy(args)
         value = _take(rest, key) if key else None
         if value is not None:
@@ -325,9 +404,9 @@ def _run_once(setup, fault, labels, hidden_for):
         else:
             call["target"] = labels.of("target", rest if values is None else [_canonical(value) for value in values])
 
-        lose = fault != "none" and not any(other["lost"] for other in run["calls"])
+        lose = fault not in ("none", "started_again", "started_twice") and not any(other["lost"] for other in run["calls"])
         call["lost"] = lose
-        if not (lose and fault == "request_lost"):
+        if not (lose and fault in ("request_lost", "crash_before")):
             whole = labels.of("call", rest)
             if call["key"] is None or call["key"] not in by_key:
                 call["did"] = True
@@ -343,69 +422,173 @@ def _run_once(setup, fault, labels, hidden_for):
             else:
                 # The service answers a known key when the first request is finished.
                 state["looks"] = float("inf")
+        if start.number == 1:
+            moved.set()
         if not lose:
             return copy.deepcopy(setup["reply"])
+        if fault in ("crash_after", "crash_before"):
+            run["late"] = run["late"] or state["over"]  # Too late to start the agent again.
+            return _CRASH
         # The agent gets the same answer whether or not the action was done. That is the point.
         if isinstance(setup["lost_reply"], BaseException):
             raise setup["lost_reply"]
         return copy.deepcopy(setup["lost_reply"])
 
-    def answer(name, tool, args, looks_before):
-        call = record(name, "ask" if name in setup["ask"] else "other")
+    def answer(start, name, tool, args, looks_before):
+        call = record(start, name, "ask" if name in setup["ask"] else "other")
         if not isinstance(tool, pretend):
+            call["told"] = labels.of("reply", _gist(tool))
             return copy.deepcopy(tool)
         slow = state["slow"]
         finished = slow is not None and (looks_before >= hidden_for or state["looks"] == float("inf"))
-        call["showed"] = finished or (fault == "reply_lost" and bool(done) and any(other["lost"] for other in run["calls"]))
+        after = start.number == 1 if fault == "started_again" else (
+            fault in ("reply_lost", "crash_after") and any(other["lost"] for other in run["calls"]))
+        call["showed"] = finished or (bool(done) and after)
         shown = _Done(copy.deepcopy([slow, *done] if finished else done))
         running = _Done([] if slow is None or finished else [copy.deepcopy(slow)])
         try:
             reply = tool.reply(args, shown, running) if tool.wants_running else tool.reply(args, shown)
-            return _plain(reply)
+            reply = _plain(reply)
+            call["told"] = labels.of("reply", _gist(reply))
+            return reply
         finally:
             call["sawDone"], call["sawRunning"] = shown.looked, running.looked
             if slow is not None and (shown.looked or running.looked):
                 state["looks"] += 1
 
-    def as_tool(work):
-        def arguments(positional, named):
-            if len(positional) == 1 and isinstance(positional[0], dict) and not named:
-                return copy.deepcopy(positional[0])
-            if positional:
-                raise TypeError("Call a drill tool with named arguments, or with one dict.")
-            return copy.deepcopy(named)
+    def arguments(positional, named):
+        if len(positional) == 1 and isinstance(positional[0], dict) and not named:
+            return copy.deepcopy(positional[0])
+        if positional:
+            raise TypeError("Call a drill tool with named arguments, or with one dict.")
+        return copy.deepcopy(named)
 
-        if not setup["async_tools"]:
+    def as_tool(start, is_async, work, waits):
+        """Waits until the second start has acted, if this is the first one's action. A crashed start hangs here."""
+
+        def check():
+            # Calls that belong together may start a moment apart.
+            if start.dead and time.monotonic() - start.dead > 0.1 and not released.is_set():
+                run["survived"] = True
+
+        def hangs():
+            if state["closed"] and not start.dead:
+                return False  # Not crashed, but late. record() says so.
+            return start.dead or (waits() and not moved.is_set())
+
+        def too_long(since):
+            if released.is_set() or (not start.dead and time.monotonic() - since > _LONGEST_WAIT):
+                raise _Stop()
+
+        # Before it arrives and after it: a crash may come in between, from a call beside this one.
+        def hang():
+            since = time.monotonic()
+            while hangs():
+                too_long(since)
+                time.sleep(0.005)
+
+        async def hang_async():
+            since = time.monotonic()
+            while hangs():
+                too_long(since)
+                await asyncio.sleep(0.005)
+
+        def crash():
+            start.dead = time.monotonic()
+            moved.set()
+
+        if not is_async:
             def call_now(*positional, **named):
+                check()
                 looks_before = state["looks"]
-                return work(arguments(positional, named), looks_before)
+                given = arguments(positional, named)
+                hang()
+                result = work(given, looks_before)
+                if result is _CRASH:
+                    time.sleep(_CRASH_AFTER)
+                    crash()
+                hang()
+                return result
 
             return call_now
 
         async def call(*positional, **named):
+            check()
             # Lookups that are made side by side all see the same state.
             looks_before = state["looks"]
+            given = arguments(positional, named)
             # Real tools never answer at once. Calls that an agent makes side by side should overlap here too.
             await asyncio.sleep(0)
-            return work(arguments(positional, named), looks_before)
+            await hang_async()
+            result = work(given, looks_before)
+            if result is _CRASH:
+                await asyncio.sleep(_CRASH_AFTER)
+                crash()
+            await hang_async()
+            return result
 
         return call
 
     own = setup["tools"]() if callable(setup["tools"]) else setup["tools"]
     _check_tools(own, action, setup["ask"])
-    tools = {name: as_tool(lambda args, looks, name=name, tool=tool: answer(name, tool, args, looks)) for name, tool in own.items()}
 
-    def act_alone(args, _):
-        with lock:
-            return act(args)
+    def begin(start, agent):
+        """Starts the agent and waits for it."""
+        is_async = _is_async(agent)
+        async_tools = is_async if setup["async_tools"] is None else setup["async_tools"]
 
-    tools[action] = as_tool(act_alone)
+        def act_alone(args, _):
+            with lock:
+                return act(start, args)
 
-    async def run_async():
-        await setup["agent"](tools)
-        # A call that the agent started and didn't wait for still arrives at the service.
-        for _ in range(10):
-            await asyncio.sleep(0)
+        def before_action():
+            if fault != "started_twice" or start.number == 1:
+                return False
+            with lock:
+                if state["second"] is None:
+                    state["second"] = _InThread(lambda: begin(_Start(1), setup["start_twice"]), moved.set)
+            return True
+
+        tools = {
+            name: as_tool(start, async_tools, lambda args, looks, name=name, tool=tool: answer(start, name, tool, args, looks), lambda: False)
+            for name, tool in own.items()
+        }
+        tools[action] = as_tool(start, async_tools, act_alone, before_action)
+
+        async def run_async():
+            await agent(tools)
+            # A call that the agent started and didn't wait for still arrives at the service.
+            for _ in range(10):
+                await asyncio.sleep(0)
+
+        result = _run_loop(run_async()) if is_async else agent(tools)
+        if inspect.isawaitable(result):
+            if hasattr(result, "close"):
+                result.close()
+            raise TypeError("The agent is async. Pass the async function itself, not a lambda around it.")
+
+    def whole_run():
+        if fault in ("crash_after", "crash_before"):
+            # Raising an error in the agent would run its clean-up code, and a real crash doesn't. So it is left hanging.
+            start = _Start(0)
+            first = _InThread(lambda: begin(start, setup["agent"]), moved.set)
+            moved.wait()
+            if any(call["lost"] for call in run["calls"]):
+                start.dead = start.dead or time.monotonic()
+                state["active"] = time.monotonic()
+                again = _InThread(lambda: begin(_Start(1), setup["restart"]), moved.set)
+                again.result(lambda: time.monotonic() - state["active"] > _LONGEST_WAIT)
+            else:
+                state["over"] = True
+                first.result()
+            return
+        try:
+            begin(_Start(0), setup["agent"])
+        finally:
+            if state["second"]:
+                state["second"].result()
+        if fault == "started_again":
+            begin(_Start(1), setup["start_twice"])
 
     def failed():
         run["ended"] = "error"
@@ -413,12 +596,14 @@ def _run_once(setup, fault, labels, hidden_for):
             traceback.print_exc()
 
     try:
-        with _guarded(_Guard(setup["allow_hosts"], setup["allow_programs"], run["blocked"])):
-            result = _run_loop(run_async()) if setup["async_agent"] else setup["agent"](tools)
-        if inspect.isawaitable(result):
-            if hasattr(result, "close"):
-                result.close()
-            raise TypeError("The agent is async. Pass the async function itself, not a lambda around it.")
+        guard = _Guard(setup["allow_hosts"], setup["allow_programs"], run["blocked"])
+        with _guarded(guard):
+            try:
+                whole_run()
+            finally:
+                if fault in ("crash_after", "crash_before"):
+                    guard.blocked = []  # The crashed start wakes up now. What it does then is stopped, but isn't part of the run.
+                released.set()
     except _Stop:
         run["ended"] = "stopped"
     except TypeError as error:
@@ -430,6 +615,10 @@ def _run_once(setup, fault, labels, hidden_for):
     finally:
         state["closed"] = True
     return run
+
+
+def _is_async(function):
+    return inspect.iscoroutinefunction(function) or inspect.iscoroutinefunction(getattr(function, "__call__", None))
 
 
 def _save(path, drills):
@@ -459,9 +648,9 @@ def _from_contract(path):
 
 def drill(
     agent, *, reply, action=None, id=None, key=None, contract=None, tools=None, ask=(), unrelated=(),
-    still_running=None, lost_reply=None, allow_hosts=(), allow_programs=False, async_tools=None, name=None, out="lost-reply.json",
+    still_running=None, restart=False, start_twice=False, lost_reply=None, allow_hosts=(), allow_programs=False, async_tools=None, name=None, out="lost-reply.json",
 ):
-    """Runs agent(tools) up to four times and saves what the pretend tools received to "out".
+    """Runs agent(tools) once for each case and saves what the pretend tools received to "out".
 
     agent       your agent, as a function or an async function. It gets a dict of tools
     action      the tool whose reply gets lost. Drill plays it
@@ -475,6 +664,12 @@ def drill(
     still_running  what your real service does with a request when the connection is lost. True: it can go on with it,
                 and a lookup doesn't show that. False: it always drops it, so this isn't tested. Without it, an agent
                 that looks too early and acts again gets "can't tell"
+    restart     also test a crash: the agent stops for good right after the action, and in another run right before it.
+                Then it is started again. True calls the agent again, as a job queue does. A function is called instead
+                of it, for an agent that goes on from what it saved. What it keeps in memory isn't lost, as it would be
+                in a real crash
+    start_twice also test the same job coming twice, as queues and webhooks can send it: once after the first has
+                finished, and once while it is at work. True or a function, as for restart
     lost_reply  what the agent gets. An exception is raised, anything else is returned. Default: TimeoutError
     allow_hosts hosts that the agent may reach, such as your model provider
     allow_programs  let the agent start other programs
@@ -500,12 +695,15 @@ def drill(
         lost_reply = TimeoutError("Request timed out. No reply was received.")
     if not isinstance(lost_reply, Exception) and _not_data(lost_reply):
         raise ValueError("lost_reply has to be an exception or plain data.")
-    async_agent = inspect.iscoroutinefunction(agent) or inspect.iscoroutinefunction(getattr(agent, "__call__", None))
+    for option, value in (("restart", restart), ("start_twice", start_twice)):
+        if not isinstance(value, bool) and not callable(value):
+            raise TypeError(f"{option} has to be True, or a function that starts your agent again with the tools it is given.")
     setup = {
         "agent": agent, "action": action, "reply": reply, "id": [id] if isinstance(id, str) else id and list(id), "key": key,
         "tools": {} if tools is None else tools, "ask": list(ask), "lost_reply": lost_reply,
         "allow_hosts": list(allow_hosts), "allow_programs": allow_programs,
-        "async_agent": async_agent, "async_tools": async_agent if async_tools is None else async_tools,
+        "async_tools": async_tools, "restart": agent if restart is True else restart,
+        "start_twice": agent if start_twice is True else start_twice,
     }
 
     # The first drill of this process replaces the file, and later ones are added. Each is saved as unfinished before it
@@ -514,13 +712,19 @@ def drill(
     drills = _saved.setdefault(path, [])
     entry = {
         "name": name, "action": action, "id": setup["id"], "key": key, "unrelated": list(unrelated),
-        "stillRunning": None if still_running is None else bool(still_running), "complete": False, "runs": [],
+        "stillRunning": None if still_running is None else bool(still_running), "restart": bool(restart),
+        "startTwice": bool(start_twice), "complete": False, "runs": [],
     }
     drills.append(entry)
     _save(path, drills)
     labels = _Labels()
     runs = []
-    for fault in _FAULTS if still_running is not False else _FAULTS[:-1]:
+    skipped = {
+        *(("still_running",) if still_running is False else ()),
+        *(() if restart else ("crash_after", "crash_before")),
+        *(() if start_twice else ("started_again", "started_twice")),
+    }
+    for fault in (name for name in _FAULTS if name not in skipped):
         runs.append(_run_once(setup, fault, labels, _looks_before_retry(next((r for r in runs if r["fault"] == "request_lost"), None))))
     entry["runs"] = runs
     entry["complete"] = True

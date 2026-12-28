@@ -9,6 +9,7 @@ export const DRILL_HELP = `habaki drill: Lose an action's reply on purpose and s
 Your agent runs four times with pretend tools: with nothing lost, with the action done and its reply
 lost, with the action not done, and with the action still running when the agent looks. Habaki
 judges the calls that the tools received, not what the agent says. "Can't tell" fails.
+With the restart and startTwice options it also tests a crash and the same job coming twice.
 
 In TypeScript or JavaScript, call drill() from the package in a test. No command is needed.
 In Python, record with habaki_drill.py and judge the file here.

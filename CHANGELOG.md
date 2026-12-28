@@ -22,7 +22,7 @@ A rule that finds an ID in a text needs this version, and 1.0.0-rc.1 refuses it.
 
 ### New
 
-- `drill` loses the reply of an action on purpose and says whether your agent then does it twice. It works for agents in TypeScript, JavaScript and Python, with pretend tools. Start with `habaki drill --demo`, or read [the tutorial](docs/tutorials/lost-reply.md).
+- `drill` loses the reply of an action on purpose and says whether your agent then does it twice. It works for agents in TypeScript, JavaScript and Python, with pretend tools. It can also test an agent that crashes halfway and is started again, and the same job coming twice. Start with `habaki drill --demo`, or read [the tutorial](docs/tutorials/lost-reply.md).
 
 - `protect` can use an ID that a lookup returns [inside a text](docs/protect-design.md#when-the-id-is-inside-a-text), such as one line for each message. Any ID in that text passes, and the preview says so.
 - Habaki reads [files from Arize Phoenix](docs/traces/openinference.md#runs-from-arize-phoenix): its REST API, Python client, `px` command and download button. The guide shows how to save one agent's runs and how to tag runs that are already recorded.

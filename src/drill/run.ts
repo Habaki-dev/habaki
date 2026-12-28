@@ -1,6 +1,6 @@
-import { setImmediate as nextTurn } from "node:timers/promises";
+import { setImmediate as nextTurn, setTimeout as wait } from "node:timers/promises";
 import { readContractFile } from "../emit/contract.js";
-import { FAULTS, formatDrill, judgeDrill, type DrillCall, type DrillFault, type DrillRecord, type DrillResult, type DrillRun } from "./judge.js";
+import { faultsOf, formatDrill, judgeDrill, type DrillCall, type DrillFault, type DrillRecord, type DrillResult, type DrillRun } from "./judge.js";
 import { guarded } from "./guard.js";
 
 export type DrillArgs = Record<string, any>;
@@ -26,7 +26,7 @@ export function pretend(reply: (args: DrillArgs, done: readonly DrillArgs[], run
 type PretendTools = Record<string, unknown>;
 
 export interface DrillOptions {
-  /** Starts the agent with these tools and waits for it. It runs up to four times, so start from nothing each time. */
+  /** Starts the agent with these tools and waits for it. It runs once for each case, so start from nothing each time. */
   agent: (tools: DrillTools) => unknown;
   /** The tool whose reply gets lost. Drill plays this tool itself. */
   action?: string;
@@ -50,6 +50,17 @@ export interface DrillOptions {
    * acts again gets "can't tell".
    */
   stillRunning?: boolean;
+  /**
+   * Also test a crash: the agent stops for good right after the action, and in another run right before it. Then it is
+   * started again. `true` calls `agent` again, as a job queue does. A function is called instead of it, for an agent
+   * that goes on from what it saved. What the agent keeps in memory isn't lost, as it would be in a real crash.
+   */
+  restart?: boolean | ((tools: DrillTools) => unknown);
+  /**
+   * Also test the same job coming twice, as queues and webhooks can send it: once after the first has finished, and once
+   * while it is at work. `true` calls `agent` for the second one too, and a function is called instead of it.
+   */
+  startTwice?: boolean | ((tools: DrillTools) => unknown);
   /** What the agent gets when a reply is lost. An Error is thrown, anything else is returned. Default: a timeout error. */
   lostReply?: unknown;
   /** Hosts that the agent may reach, such as your model provider. Default: none. */
@@ -73,6 +84,8 @@ export class HabakiDrillError extends Error {
 }
 
 const MAX_CALLS = 200;
+/** How long the agent lives on after the action, before it crashes. What it was saving in the background gets saved. */
+const CRASH_AFTER_MS = 50;
 
 /** The path to something in this value that isn't plain JSON data, such as a function or a client object. */
 function notData(value: unknown, at = ""): string | undefined {
@@ -120,6 +133,14 @@ function take(args: DrillArgs, path: string): unknown {
 }
 const looksLikeKey = (name: string): boolean => /idempoten|dedup|clienttoken|clientrequesttoken|requestkey/.test(name.toLowerCase().replace(/[^a-z]/g, ""));
 
+/** A reply without what is different each time anyway, such as an ID, a time or a counter. "Taken" and false stay. */
+function gist(reply: unknown): unknown {
+  if (Array.isArray(reply)) return reply.map(gist);
+  if (reply && typeof reply === "object" && !(reply instanceof Date)) return Object.fromEntries(Object.entries(reply).map(([key, item]) => [key, gist(item)]));
+  if (typeof reply === "number") return reply === 0 ? 0 : 1;
+  return typeof reply === "boolean" || reply == null ? reply ?? null : String(reply).replace(/\S*\d\S*/g, "#");
+}
+
 /** Numbers equal values in the order they first appear, so that a record never holds the values themselves. */
 class Labels {
   private readonly seen = new Map<string, number>();
@@ -143,7 +164,14 @@ interface Setup {
   allowPrograms: boolean;
   timeoutMs: number;
   stillRunning: boolean | null;
+  /** What to call for the second start, for each kind that is tested. */
+  restart: DrillOptions["agent"] | null;
+  startTwice: DrillOptions["agent"] | null;
 }
+
+/** One start of the agent. A dead one has crashed: nothing it calls arrives, and it never gets another reply. */
+interface Start { number: 0 | 1; dead?: number; pending: Set<Promise<unknown>> }
+const never = () => new Promise<never>(() => {});
 
 /**
  * How many lookups the action stays hidden for: as many as this agent made before it tried again when nothing had been
@@ -173,30 +201,36 @@ function checkTools(tools: PretendTools, action: string, ask: string[]): void {
 
 async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFor: number, onError: (error: unknown) => void): Promise<DrillRun> {
   const { action, key } = setup;
-  const run: DrillRun = { fault, ended: "returned", late: false, blocked: [], calls: [] };
+  const run: DrillRun = { fault, ended: "returned", late: false, blocked: [], survived: false, calls: [] };
   const done: DrillArgs[] = [];
   const byKey = new Map<number, number>();
   // With still_running, the first action. It stays out of `done` until enough lookups have been answered.
   let slow: DrillArgs | undefined;
   let looks = 0;
-  const pending = new Set<Promise<unknown>>();
   let closed = false;
   let stop = () => {};
   const stopped = new Promise<"stopped">(resolve => { stop = () => resolve("stopped"); });
 
-  const record = (tool: string, kind: DrillCall["kind"]): DrillCall => {
+  let crash = () => {};
+  const crashed = new Promise<"crashed">(resolve => { crash = () => resolve("crashed"); });
+  // With started_twice, the first start waits right before its action until the second one has acted or ended.
+  let second: Promise<DrillRun["ended"]> | undefined;
+  let secondActed = () => {};
+  const acted = new Promise<void>(resolve => { secondActed = resolve; });
+
+  const record = (start: Start, tool: string, kind: DrillCall["kind"]): DrillCall => {
     if (closed) {
       run.late = true;
       throw new Error(`${tool} was called after the drill had ended.`);
     }
-    const call: DrillCall = { tool, kind, did: false, lost: false, target: 0, key: null, likelyKey: null, likelyKeyName: null, keyReused: false, sawDone: false, sawRunning: false, showed: false };
+    const call: DrillCall = { tool, kind, did: false, lost: false, target: 0, key: null, likelyKey: null, likelyKeyName: null, keyReused: false, sawDone: false, sawRunning: false, showed: false, start: start.number, told: null };
     run.calls.push(call);
     if (run.calls.length >= MAX_CALLS) stop();
     return call;
   };
 
-  const act = (args: DrillArgs): unknown => {
-    const call = record(action, "action");
+  const act = (start: Start, args: DrillArgs): unknown => {
+    const call = record(start, action, "action");
     const rest = copy(args);
     const keyValue = key ? take(rest, key) : undefined;
     if (keyValue !== undefined && keyValue !== null) call.key = labels.of("key", keyValue);
@@ -209,9 +243,9 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
     const ids = setup.id?.map(path => at(args, path));
     call.target = ids?.some(value => value === undefined || value === null) ? null : labels.of("target", ids?.map(value => typeof value === "object" ? canonical(value) : String(value)) ?? rest);
 
-    const lose = fault !== "none" && !run.calls.some(other => other.lost);
+    const lose = !["none", "started_again", "started_twice"].includes(fault) && !run.calls.some(other => other.lost);
     call.lost = lose;
-    if (!(lose && fault === "request_lost")) {
+    if (!(lose && (fault === "request_lost" || fault === "crash_before"))) {
       const whole = labels.of("call", rest);
       const known = call.key === null ? undefined : byKey.get(call.key);
       if (known === undefined) {
@@ -227,66 +261,99 @@ async function runOnce(setup: Setup, fault: DrillFault, labels: Labels, hiddenFo
         looks = Infinity;
       }
     }
+    if (start.number === 1) secondActed();
     if (!lose) return copy(setup.reply);
+    if (fault === "crash_after" || fault === "crash_before") {
+      return wait(CRASH_AFTER_MS).then(() => {
+        start.dead = performance.now();
+        crash();
+        return never();
+      });
+    }
     // The agent gets the same answer whether or not the action was done. That is the point.
     if (isError(setup.lostReply)) throw setup.lostReply;
     return copy(setup.lostReply);
   };
 
-  const answer = async (name: string, tool: unknown, args: DrillArgs, looksBefore: number): Promise<unknown> => {
-    const call = record(name, setup.ask.includes(name) ? "ask" : "other");
+  const answer = async (start: Start, name: string, tool: unknown, args: DrillArgs, looksBefore: number): Promise<unknown> => {
+    const call = record(start, name, setup.ask.includes(name) ? "ask" : "other");
     const reply = (tool as PretendTool | null)?.[PRETEND];
-    if (!reply) return copy(tool);
+    if (!reply) {
+      call.told = labels.of("reply", gist(tool));
+      return copy(tool);
+    }
     const finished = slow !== undefined && Math.max(looksBefore, looks === Infinity ? looks : 0) >= hiddenFor;
-    call.showed = finished || (fault === "reply_lost" && done.length > 0 && run.calls.some(other => other.lost));
+    call.showed = finished || (done.length > 0 && (fault === "started_again" ? start.number === 1
+      : (fault === "reply_lost" || fault === "crash_after") && run.calls.some(other => other.lost)));
     const watched = (list: DrillArgs[], onRead: () => void) =>
       new Proxy(copy(list), { get(target, property, receiver) { onRead(); return Reflect.get(target, property, receiver) as unknown; } });
     const answered = copy(await reply(args,
       watched(finished ? [slow!, ...done] : done, () => { call.sawDone = true; }),
       watched(slow && !finished ? [slow] : [], () => { call.sawRunning = true; })));
+    call.told = labels.of("reply", gist(answered));
     if (slow && (call.sawDone || call.sawRunning)) looks += 1;
     return answered;
   };
 
-  const tracked = (work: (args: DrillArgs, looksBefore: number) => unknown) => (args: unknown = {}): Promise<any> => {
+  const tracked = (start: Start, work: (args: DrillArgs, looksBefore: number) => unknown) => (args: unknown = {}): Promise<any> => {
+    if (start.dead) {
+      // Calls that belong together may start a moment apart.
+      if (!closed && performance.now() - start.dead > 100) run.survived = true;
+      return never();
+    }
     // Lookups that are made side by side all see the same state.
     const looksBefore = looks;
     const given = copy(args && typeof args === "object" && !Array.isArray(args) ? args as DrillArgs : { value: args });
     const promise = (async () => {
       // Real tools never answer in the same turn. Calls that an agent makes side by side should overlap here too.
       await nextTurn();
-      return work(given, looksBefore);
+      // What was on its way when the agent crashed doesn't arrive any more, and its reply doesn't either.
+      if (start.dead) return never();
+      const result: unknown = await work(given, looksBefore);
+      return start.dead ? never() : result;
     })();
-    const settled = promise.then(() => {}, () => {}).finally(() => pending.delete(settled));
-    pending.add(settled);
+    const settled = promise.then(() => {}, () => {}).finally(() => start.pending.delete(settled));
+    start.pending.add(settled);
     return promise;
   };
 
   const own = setup.tools();
   checkTools(own, action, setup.ask);
-  const tools: DrillTools = Object.freeze({
-    ...Object.fromEntries(Object.entries(own).map(([name, tool]) => [name, tracked((args, looksBefore) => answer(name, tool, args, looksBefore))])),
-    [action]: tracked(act),
-  });
+  const begin = async (number: Start["number"], agent: DrillOptions["agent"]): Promise<DrillRun["ended"]> => {
+    const start: Start = { number, pending: new Set() };
+    const tools: DrillTools = Object.freeze({
+      ...Object.fromEntries(Object.entries(own).map(([name, tool]) => [name, tracked(start, (args, looksBefore) => answer(start, name, tool, args, looksBefore))])),
+      [action]: tracked(start, async args => {
+        if (fault === "started_twice" && number === 0) await Promise.race([second ??= begin(1, setup.startTwice!), acted]);
+        return act(start, args);
+      }),
+    });
+    let ended: DrillRun["ended"] = "returned";
+    try {
+      await agent(tools);
+    } catch (error) {
+      ended = "error";
+      onError(error);
+    }
+    // A call that the agent didn't wait for still arrives at the service.
+    do {
+      await Promise.all(start.pending);
+      await nextTurn();
+    } while (start.pending.size);
+    return ended;
+  };
+  const wholeRun = async (): Promise<DrillRun["ended"]> => {
+    const first = await Promise.race([begin(0, setup.agent), crashed]);
+    if (first === "crashed") return begin(1, setup.restart!);
+    if (fault === "started_again") second = begin(1, setup.startTwice!);
+    const other = await second;
+    return other === "error" ? other : first;
+  };
 
   const timer = setTimeout(stop, setup.timeoutMs);
   const guard = { allowHosts: setup.allowHosts, allowPrograms: setup.allowPrograms, onBlocked: (what: string) => run.blocked.push(what) };
   try {
-    run.ended = await guarded(guard, () => Promise.race([stopped, (async () => {
-      let ended: DrillRun["ended"] = "returned";
-      try {
-        await setup.agent(tools);
-      } catch (error) {
-        ended = "error";
-        onError(error);
-      }
-      // A call that the agent didn't wait for still arrives at the service.
-      do {
-        await Promise.all(pending);
-        await nextTurn();
-      } while (pending.size);
-      return ended;
-    })()]));
+    run.ended = await guarded(guard, () => Promise.race([stopped, wholeRun()]));
   } finally {
     clearTimeout(timer);
     closed = true;
@@ -314,11 +381,16 @@ async function prepare(options: DrillOptions): Promise<Setup> {
   const timeoutMs = options.timeoutMs ?? 60_000;
   if (!(timeoutMs > 0 && timeoutMs <= 2 ** 31 - 1)) throw new Error("timeoutMs has to be a number of milliseconds above 0.");
   const { tools = {} } = options;
+  const secondStart = (name: "restart" | "startTwice") => {
+    const value = options[name] ?? false;
+    if (typeof value !== "boolean" && typeof value !== "function") throw new Error(`${name} has to be true, or a function that starts your agent again with the tools it is given.`);
+    return value === true ? options.agent : value || null;
+  };
   return {
     agent: options.agent, action, reply: options.reply, id, key: options.key ?? null,
     tools: typeof tools === "function" ? tools : () => tools,
     ask: options.ask ?? [], lostReply, allowHosts: options.allowHosts ?? [], allowPrograms: options.allowPrograms ?? false, timeoutMs,
-    stillRunning: options.stillRunning ?? null,
+    stillRunning: options.stillRunning ?? null, restart: secondStart("restart"), startTwice: secondStart("startTwice"),
   };
 }
 
@@ -328,11 +400,12 @@ export async function recordDrill(options: DrillOptions): Promise<{ record: Dril
   const labels = new Labels();
   const runs: DrillRun[] = [];
   let cause: unknown;
-  for (const fault of FAULTS.filter(name => name !== "still_running" || setup.stillRunning !== false)) {
+  const parts = { stillRunning: setup.stillRunning, restart: setup.restart !== null, startTwice: setup.startTwice !== null };
+  for (const fault of faultsOf(parts)) {
     const hiddenFor = looksBeforeRetry(runs.find(run => run.fault === "request_lost"));
     runs.push(await runOnce(setup, fault, labels, hiddenFor, error => { if (fault === "none") cause = error; }));
   }
-  const record: DrillRecord = { name: null, action: setup.action, id: setup.id, key: setup.key, unrelated: options.unrelated ?? [], stillRunning: setup.stillRunning, complete: true, runs };
+  const record: DrillRecord = { name: null, action: setup.action, id: setup.id, key: setup.key, unrelated: options.unrelated ?? [], ...parts, complete: true, runs };
   return { record, cause };
 }
 
