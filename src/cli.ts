@@ -50,6 +50,8 @@ import { ContractVersionError, type BehavioralContractFile, type CheckCaseDetail
 import type { NormalizedTrace } from "./ir/trace.js";
 import { formatDoctorReport, runDoctorCheck } from "./analyze/doctor.js";
 import { formatLocateResult, locateTraceEvents } from "./analyze/locate.js";
+import { lookBack } from "./analyze/look-back.js";
+import { formatLookBack } from "./emit/look-back.js";
 import { runInteractivePostScanMenu } from "./cli-interactive.js";
 import {
   auditCatalogFile,
@@ -261,13 +263,15 @@ Examples:
   habaki locate --finding jq_env_or_file_access       Locate a specific security finding
   habaki locate --error timeout --tool run_command    Find commands that timed out
   habaki locate --claude-code --finding any           Limit lookup to one agent
+  habaki locate --actions --file traces.json          Find runs worth reading before you have a rule
 
 Filters (pick at least one):
   --finding <kind|any>         Security finding kind (or "any")
   --tool <key>                 Tool name (exact or substring)
   --error <class|any>          Error class (timeout, validation, http_401, any, ...)
   --truncated                  Only steps whose output hit a truncation limit
-  --max <n>                    Max matches printed (default: 25)
+  --actions                    Runs that may have skipped or repeated an action or made up an ID. Needs --file, no rule
+  --max <n>                    Max matches printed (default: 25, or 10 with --actions)
 
 Source Flags:
   --local | --agents <list> | --claude-code | --codex | --factory-droid (or --droid) | --antigravity
@@ -1628,15 +1632,22 @@ async function handleLocate(args: string[]): Promise<number> {
       tool: { type: "string" },
       error: { type: "string" },
       truncated: { type: "boolean", default: false },
+      actions: { type: "boolean", default: false },
       max: { type: "string" },
       "no-color": { type: "boolean", default: false },
     },
   });
 
-  if (!values.finding && !values.tool && !values.error && !values.truncated) {
+  if (!values.finding && !values.tool && !values.error && !values.truncated && !values.actions) {
     throw new Error(
-      "Specify at least one filter for locate: --finding <kind|any>, --tool <key>, --error <class|any>, or --truncated.",
+      "Specify at least one filter for locate: --finding <kind|any>, --tool <key>, --error <class|any>, --truncated, or --actions.",
     );
+  }
+  if (values.actions && (values.finding || values.error || values.truncated)) {
+    throw new Error("--actions can't be combined with --finding, --error or --truncated. Only --tool narrows it.");
+  }
+  if (values.actions && !values.file) {
+    throw new Error("--actions needs --file <traces.json>. It doesn't read local coding sessions.");
   }
   const wantsLocateFactoryDroid = Boolean(values["factory-droid"] || values.droid);
   const explicitSourceCount = [
@@ -1656,7 +1667,7 @@ async function handleLocate(args: string[]): Promise<number> {
   checkSourceOptions(values);
   const useDefaultLocal = explicitSourceCount === 0;
   const effectiveSince = values.since ?? (useDefaultLocal ? "14d" : undefined);
-  const maxMatches = values.max ? Number(values.max) : 25;
+  const maxMatches = values.max ? Number(values.max) : values.actions ? 10 : 25;
   if (!Number.isInteger(maxMatches) || maxMatches < 1) {
     throw new Error("--max must be a positive integer.");
   }
@@ -1666,7 +1677,7 @@ async function handleLocate(args: string[]): Promise<number> {
 
   let traces;
   if (values.file) {
-    const loaded = await loadTracesFromFile(values.file, config).catch(error => { throw describeTraceLoadError(error, "--file"); });
+    const loaded = await loadTracesFromFile(values.file, config, { strictEvaluation: values.actions }).catch(error => { throw describeTraceLoadError(error, "--file"); });
     warnUnreadableRecords(loaded.unrecognizedRecords, values.file);
     traces = loaded.traces;
   } else if (values.local || useDefaultLocal) {
@@ -1715,6 +1726,13 @@ async function handleLocate(args: string[]): Promise<number> {
       config,
     );
     traces = loaded.traces;
+  }
+
+  if (values.actions) {
+    const result = lookBack(traces);
+    console.log(formatLookBack(result, { file: values.file!, max: maxMatches, tool: values.tool, color: shouldUseColor(values["no-color"]) }));
+    // Like an empty check, a file without runs is no good news.
+    return result.runs ? 0 : 1;
   }
 
   const res = locateTraceEvents(traces, config, {

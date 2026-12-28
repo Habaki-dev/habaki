@@ -793,7 +793,7 @@ export function buildExecutiveBrief(report: ScanReport): ExecutiveBrief {
       ? `${criticalCount} priorit${criticalCount === 1 ? "y" : "ies"} to fix`
       : hasWarning
         ? `${warningCount} item${warningCount === 1 ? "" : "s"} to review`
-        : "Healthy Baseline";
+        : e?.eligible ? "Healthy Baseline" : "Actions not checked";
 
   const leadFail = failingTools[0];
   const significantFailure = Boolean(
@@ -810,7 +810,9 @@ export function buildExecutiveBrief(report: ScanReport): ExecutiveBrief {
   } else if (noToolCalls) {
     headline = `No tool calls were read from ${s.tracesClosed === 1 ? "this run" : `these ${runs}`}, so habaki cannot say whether ${s.tracesClosed === 1 ? "it is" : "they are"} healthy.`;
   } else if (statusTone === "ok") {
-    headline = `${s.tracesClosed === 1 ? "This agent run looks" : `These ${fmtInt(s.tracesClosed)} agent runs look`} clean: no major bottlenecks or security blockers found.`;
+    // Without a rule nobody looked at whether the agent did its job, so a quiet scan isn't a clean run.
+    headline = `No slow, failing or risky tool calls stood out in ${s.tracesClosed === 1 ? "this agent run" : `these ${fmtInt(s.tracesClosed)} agent runs`}. ` +
+      (e?.eligible ? `${outcomeSummary}.` : "Whether the agent did its job wasn't checked.");
   } else if (ctx && ctx.p50ToolSchemaBytes !== null && ctx.p50ToolSchemaBytes >= 100_000) {
     headline = `Tool definitions have a median size of ${fmtBytes(ctx.p50ToolSchemaBytes)}${significantFailure ? ", and some tools fail repeatedly" : ""}.`;
   } else if (truncPct >= 15) {

@@ -1,6 +1,7 @@
 import { exploratoryReasons, errorLabel, findingTitles, tierReason, tierTitles, shortToolName } from "./labels.js";
-import { plural, readJsonInput } from "../messages.js";
+import { plural, quoteArg, readJsonInput } from "../messages.js";
 import { writePrivateJson } from "../private-file.js";
+import { printable } from "../safe-text.js";
 import { formatUsd, formatPricingCoverage } from "../analyze/cost.js";
 import type { ArgBindingReport, ClusterReport, ScanReport } from "../ir/workflow.js";
 import { startSteps } from "../next-steps.js";
@@ -432,6 +433,8 @@ export function formatCliBrief(report: ScanReport, opts?: FormatCliBriefOptions)
           lines.push(`  • Verify the full contract       Run ${cyan("habaki check")} on the same export with the same contract and policy`);
           lines.push(`  • Get a repair plan              Add ${cyan("--format markdown")} to the check`);
         } else {
+          const file = opts?.sourceFilePath && opts.sourceFilePath !== "-" ? quoteArg(printable(opts.sourceFilePath)) : "traces.json";
+          lines.push(`  • Find runs worth reading        ${cyan(`habaki locate --actions --file ${file}`)}`);
           lines.push(`  • See failures without an error  ${cyan("habaki showcase --open")}`);
           lines.push(`  • Catch a skipped action         ${cyan("habaki protect --demo")}`);
           lines.push(`  • Review your own workflow       ${cyan("habaki protect --file traces.json --out ./review")}`);

@@ -248,7 +248,7 @@ describe("traces recorded from real agent frameworks", () => {
     expect(brief.statusTone).toBe("warn");
     expect(brief.headline).toBe("No tool calls were read from these 5 runs, so habaki cannot say whether they are healthy.");
     expect(brief.actions[0]!.meaning).toContain("docs/support-matrix.md");
-    expect(JSON.stringify(brief)).not.toMatch(/look clean|clean baseline|Verified Clean|Steady/);
+    expect(JSON.stringify(brief)).not.toMatch(/look clean|stood out|clean baseline|Verified Clean|Steady/);
   });
 });
 

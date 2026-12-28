@@ -392,6 +392,7 @@ Finds the session and turn behind something in a scan of local sessions.
 ```bash
 habaki locate --claude-code --truncated --tool Bash
 habaki locate --finding any --file traces.jsonl
+habaki locate --actions --file traces.jsonl
 ```
 
 Results contain local paths and session IDs, so they print to the terminal only. `--out` and `--html` are refused.
@@ -402,7 +403,8 @@ Results contain local paths and session IDs, so they print to the terminal only.
 | `--tool <name>` | A tool name, or part of one |
 | `--error <class>` | An [error class](results.md#error-classes), or `any` |
 | `--truncated` | Only steps whose output was cut short |
-| `--max <n>` | Most matches to print. Default 25 |
+| `--actions` | [Runs worth reading](#runs-worth-reading-before-you-have-a-rule), without a rule. Needs `--file`. Only `--tool` and `--max` go with it |
+| `--max <n>` | Most matches to print. Default 25, or 10 with `--actions` |
 | `--file <path>` | Look in a trace file instead of local sessions |
 | `--local`, `--agents <list>`, `--claude-code`, `--codex`, `--factory-droid`, `--droid`, `--antigravity`, `--gemini-cli`, `--opencode`, `--cursor`, `--sessions-dir <path>`, `--since <window>`, `--limit <n>`, `--match <text>`, `--session-id <ids>` | See [Local session flags](#local-session-flags). Default: every agent, last 14 days, 100 sessions, or 50 for one agent |
 | `--config <path>` | Tool policy. Without it, `./habaki.config.json` is loaded when it exists |
@@ -410,7 +412,34 @@ Results contain local paths and session IDs, so they print to the terminal only.
 | `--offline` | Accepted so scripts can say it. `locate` never uses the network |
 | `--no-color` | Plain text |
 
-At least one of the first four flags is required.
+At least one of `--finding`, `--tool`, `--error`, `--truncated` and `--actions` is required.
+
+### Runs worth reading, before you have a rule
+
+`habaki locate --actions` looks through a trace file for runs where the agent may have skipped an action, done it twice or made up an ID. It needs a version after 1.0.0-rc.1. It lists the run, the steps and the reason, in this order:
+
+| What it says | What the run shows |
+| --- | --- |
+| Said it was done, but the call failed | The agent wrote "I've sent the email". The call failed, and no other action worked |
+| Said it was done, but no call did it | The agent wrote it, and no action in the run worked |
+| Made the same call again | The same tool ran twice with the same input, and the first reply didn't say that it failed. Only for actions that cost something twice, such as a refund or a message |
+| Called again after a timeout, without looking first | The first call may have worked |
+| Used an ID that the run never showed | No message and no reply before it has the ID, and in nearly all other runs one does |
+| Did nothing where nearly every other run did something | At least four runs with the same name made the call, at most one in ten didn't, and this run took no action and gives no reason |
+
+**These are leads, not results.** Read the run before you act on one. The command exits with 0 when it lists something, so don't use it in CI. It exits with 1 when the file has no runs.
+
+An empty list doesn't mean that the agent did its job. The command can't see:
+
+- a wrong record or a wrong amount, also when the user asked for another one
+- a skipped action when another action in the same run worked
+- an ID that the agent used before any lookup worked
+- a change or a cancellation made twice. Those often do no harm, so they are left out
+- the same action in two different runs
+- a false "it's done" when the agent's text isn't recorded or isn't in English, or when the wording is unusual. In a conversation the sentence also has to name what the tool acts on, as in "I've cancelled your order"
+- an action behind one tool that runs others, such as `call_tool`
+
+When you find a real mistake, collect at least four good runs of that job and learn a rule from them. The command prints the steps. The rule then checks every run, and can run in CI. [How it did on public recordings](../limits.md#how-far-it-has-been-tested) has the numbers.
 
 ## init
 
