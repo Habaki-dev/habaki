@@ -40,7 +40,7 @@ on:
         description: Exact habaki version, or 'local' for the caller's built dist/cli.js
         required: false
         type: string
-        default: "1.0.0-rc.1"
+        default: "1.0.0-rc.2"
       habaki-tarball:
         description: Optional path in the checkout to a trusted habaki .tgz matching habaki-version
         required: false

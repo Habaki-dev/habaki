@@ -200,7 +200,7 @@ Limits: 25 MiB for one request and 100 MiB for one recording. `capture` sets `OT
 
 ## drill
 
-Loses the reply of one action on purpose, and says whether the agent then did it twice, not at all, or recovered. It needs a version after 1.0.0-rc.1.
+Loses the reply of one action on purpose, and says whether the agent then did it twice, not at all, or recovered. It needs 1.0.0-rc.2 or later.
 
 ```bash
 habaki drill --demo
@@ -431,7 +431,7 @@ At least one of `--finding`, `--tool`, `--error`, `--truncated` and `--actions` 
 
 ### Runs worth reading, before you have a rule
 
-`habaki locate --actions` looks through a trace file for runs where the agent may have skipped an action, done it twice or made up an ID. It needs a version after 1.0.0-rc.1. It lists the run, the steps and the reason, in this order:
+`habaki locate --actions` looks through a trace file for runs where the agent may have skipped an action, done it twice or made up an ID. It needs 1.0.0-rc.2 or later. It lists the run, the steps and the reason, in this order:
 
 | What it says | What the run shows |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.2, 28 December 2026
 
 This version can test what your agent does when a reply gets lost, needs shorter commands, and lets more kinds of correct runs pass. In our test on new recordings that last part made little difference to most agents, so try it on your own runs.
 

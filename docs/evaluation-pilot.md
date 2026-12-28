@@ -17,8 +17,8 @@ You need Bash, Node.js 22 or later and npm. Install Habaki as in the [quickstart
 
 <!-- not run: needs the file you were sent -->
 ```bash
-sha256sum habaki-1.0.0-rc.1.tgz        # Linux
-shasum -a 256 habaki-1.0.0-rc.1.tgz    # macOS
+sha256sum habaki-1.0.0-rc.2.tgz        # Linux
+shasum -a 256 habaki-1.0.0-rc.2.tgz    # macOS
 ```
 
 Then run the example, which misses one action and repairs it:

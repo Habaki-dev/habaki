@@ -20,7 +20,7 @@ A refund goes through, but the connection drops before the reply arrives. The ag
 
 The agent can't tell the last three apart from the error. An agent that never tries again fails the third run, so it can't pass by giving up.
 
-`drill` needs a version after 1.0.0-rc.1. If `habaki drill` is an unknown command, yours is older.
+`drill` needs 1.0.0-rc.2 or later. If `habaki drill` is an unknown command, yours is older.
 
 See it on an invented agent first:
 

@@ -106,7 +106,7 @@ The rule says: a case tagged `review-required` asks for exactly one review, on t
 
 `review/ci.sh` calls [run-evals](./run-evals), which runs pytest under `habaki capture`, and checks the traces. This is the setup from [Run Habaki in CI](../../docs/ci/README.md), which also covers other CI systems.
 
-Habaki is a Node tool, so the repo needs a small `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.1` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
+Habaki is a Node tool, so the repo needs a small `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.2` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
 
 ## What this check doesn't cover
 

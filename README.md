@@ -26,7 +26,7 @@ You need Node.js 22 or later, npm and Bash. Habaki is a pre-release.
 ```bash
 mkdir try-habaki && cd try-habaki
 npm init -y
-npm install --save-dev habaki@1.0.0-rc.1
+npm install --save-dev habaki@1.0.0-rc.2
 export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
@@ -46,7 +46,7 @@ Pick the line that fits.
 | Another setup | [Getting traces in](./docs/traces/README.md) |
 | No agent at hand, or ten minutes to look around | [The demo](#see-the-demo) and [an example to break yourself](#catch-a-bug-yourself) |
 
-`drill` and `--langfuse` need a version after 1.0.0-rc.1, and so does the LangGraph way.
+`drill` and `--langfuse` need 1.0.0-rc.2 or later, and so does the LangGraph way.
 
 ## See the demo
 
@@ -277,9 +277,9 @@ There is no account, no server and no telemetry. `showcase`, `protect` and `chec
 
 These come with Habaki. You don't need them for the check above.
 
-- **`drill`** loses the reply of an action on purpose and says whether your agent then does it twice. See it with `habaki drill --demo`, then [try it on your agent](./docs/tutorials/lost-reply.md). It needs a version after 1.0.0-rc.1.
+- **`drill`** loses the reply of an action on purpose and says whether your agent then does it twice. See it with `habaki drill --demo`, then [try it on your agent](./docs/tutorials/lost-reply.md). It needs 1.0.0-rc.2 or later.
 - **`scan`** reports on coding agent sessions on your computer, from Claude Code, Codex, Cursor and [others](./docs/traces/coding-agents.md). `habaki` on its own scans the last 14 days.
-- **`locate`** finds the session and turn behind an error or a finding. `locate --actions --file traces.json` lists [runs worth reading](./docs/reference/commands.md#runs-worth-reading-before-you-have-a-rule) in a file you already have, before you have a rule. `--actions` needs a version after 1.0.0-rc.1.
+- **`locate`** finds the session and turn behind an error or a finding. `locate --actions --file traces.json` lists [runs worth reading](./docs/reference/commands.md#runs-worth-reading-before-you-have-a-rule) in a file you already have, before you have a rule. `--actions` needs 1.0.0-rc.2 or later.
 - **`history`** compares saved snapshots of spend, tokens and tool use.
 - **`schema-audit`** grades MCP, OpenAI or Anthropic tool definitions on size and safety hints.
 - **`share`** makes a result card or badge from a saved check.

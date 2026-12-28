@@ -39,9 +39,9 @@ git rm vendor/adamentwistle-distr-0.8.0-beta.4.tgz*
 <!-- not run: downloads the package -->
 ```bash
 mkdir -p vendor
-npm pack habaki@1.0.0-rc.1 --pack-destination vendor
-npm install --save-dev ./vendor/habaki-1.0.0-rc.1.tgz
-npx habaki --version    # 1.0.0-rc.1
+npm pack habaki@1.0.0-rc.2 --pack-destination vendor
+npm install --save-dev ./vendor/habaki-1.0.0-rc.2.tgz
+npx habaki --version    # 1.0.0-rc.2
 ```
 
 If you installed it in a folder of its own instead, follow [the README](../README.md) and change the `PATH` line in your shell profile.
@@ -174,7 +174,7 @@ habaki rebaseline --contract review/contract.json --file good.json \
 - **Your job runs `review/ci.sh`:** it works again once the new folder and the new package file are in place. If the job adds the script's output to the summary on GitHub itself, remove that line. The script now does it.
 - **You copied one of our GitHub workflows:** copy it again from `examples/` in the new package, and put your own changes back. The new files have the new version in them. [Run Habaki in CI](ci/README.md) also has a shorter workflow, which is enough for most projects.
 - **You use `distr-check.yml`:** it isn't in the package. Change the old name and the version in your copy and in the workflow that calls it, as in step 2. In your copy, also change `.schemaVersion == 2` to `.schemaVersion >= 2` in both places. Otherwise it takes a new rule for a very old one, and leaves the report out of the job summary. Or switch to the shorter workflow. <!-- rename:keep -->
-- **The workflow compares a checksum:** make a new one from inside `vendor/`: `shasum -a 256 habaki-1.0.0-rc.1.tgz > habaki-1.0.0-rc.1.tgz.sha256`.
+- **The workflow compares a checksum:** make a new one from inside `vendor/`: `shasum -a 256 habaki-1.0.0-rc.2.tgz > habaki-1.0.0-rc.2.tgz.sha256`.
 
 <!-- rename:keep-start -->
 **The name of the check may change.** If your job was called `distr` and is now called `habaki`, change it in the required status checks of your branch protection when you merge. Otherwise GitHub waits for a check that never reports, and nothing can be merged.

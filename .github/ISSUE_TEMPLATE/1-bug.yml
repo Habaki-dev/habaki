@@ -25,7 +25,7 @@ body:
     attributes:
       label: Versions
       description: The output of `habaki --version` and `node --version`, and your operating system.
-      placeholder: "1.0.0-rc.1, Node v22.24.0, Ubuntu 24.04"
+      placeholder: "1.0.0-rc.2, Node v22.24.0, Ubuntu 24.04"
     validations:
       required: true
   - type: textarea
