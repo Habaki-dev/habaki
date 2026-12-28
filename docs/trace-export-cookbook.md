@@ -102,7 +102,7 @@ Full guide, with a complete file: [Langfuse](./traces/langfuse.md).
 
 ## Recipe 6: habaki.config.json guide
 
-You need a config file only if you want to change a default. The usual reason is a new tool that only reads. Without a config, any tool that wasn't in your good runs fails the check, except in runs that must not act.
+You need a config file only if you want to change a default. The usual reason is a new tool that only reads but has a name that doesn't say so. Without a config, such a tool fails the check, except in runs that must not act.
 
 ```json title="habaki.config.json"
 {

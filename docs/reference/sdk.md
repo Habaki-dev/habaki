@@ -108,7 +108,7 @@ Checks runs against a rule. It throws a [`HabakiContractError`](#habakicontracte
 | `traces` | A recorder, the result of `toTraces()`, or the path of a trace file |
 | `contract` | The path of a `contract.json`, or the object itself |
 | `options.config` | Tool policy. **`habaki.config.json` isn't loaded by itself.** Pass `await loadHabakiConfig("habaki.config.json")` to match the command line |
-| `options.strictWarnings` | Fail on warnings too |
+| `options.strictWarnings` | Fail on warnings too. Without it, a run that passes although [a new tool may have changed something else](results.md#warnings) prints a line with `console.warn` |
 | `options.allowUnverified` | Don't fail when Habaki can't tell whether the write worked |
 
 The result has `passed`, `report` and `caseDetails`.
@@ -192,7 +192,7 @@ const contract = reviewWorkflow(training, holdout, emptyConfig(), {
 | `training` | At least three good runs: a recorder or `toTraces()` |
 | `holdout` | At least one other good run, to test the rule on. With `undefined` the rule is only a preview |
 | `config` | Tool policy. Default [`emptyConfig()`](#emptyconfig) |
-| `choices` | The same choices as the flags of `protect`: `selectorTags`, `forbidTags`, `forbidExcluded`, `tool`, `arg`, `successPath`, `successEquals`, `successPresent`, `successText`, `successArg`, `fixedArgs` (a list such as `["status"]`), `refusedPath`, `refusedEquals`, `allowOlderLookup`, `acceptCalls` (a list such as `[{ tool: "bash", kind: "shell-operators" }]`), `allowNewTools` |
+| `choices` | The same choices as the flags of `protect`: `selectorTags`, `forbidTags`, `forbidExcluded`, `tool`, `arg`, `successPath`, `successEquals`, `successPresent`, `successText`, `successArg`, `fixedArgs` (a list such as `["status"]`), `refusedPath`, `refusedEquals`, `allowOlderLookup`, `acceptCalls` (a list such as `[{ tool: "bash", kind: "shell-operators" }]`), `allowNewTools`, `strict` |
 | `log` | Gets each line of the review. **By default it prints to the console.** Pass `() => {}` to keep it quiet |
 
 With `successPresent: true`, put the path in `successPath`. With `successText`, `successPath` is the field that holds the text. Leave it out when the whole reply is text. With `successArg`, `successPath` is the reply field that has to show the value of that argument.

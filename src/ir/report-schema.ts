@@ -161,6 +161,12 @@ const scanReport = z.looseObject({
       usdPerCompletion: measure,
       pricingBasis: text.optional(),
       outcomeBasis: text.optional(),
+      caseValues: z.array(z.looseObject({
+        tool: text,
+        compared: z.array(text),
+        notCompared: z.array(text),
+        cases: z.array(z.looseObject({ case: text.optional(), key: text, calls: z.array(text) })),
+      })).optional(),
     }).optional(),
   }),
   toolsObserved: z.array(z.looseObject({

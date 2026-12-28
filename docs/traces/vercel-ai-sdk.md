@@ -101,6 +101,7 @@ habaki check --contract review/contract.json --file new.jsonl --offline --no-con
 
 ## Use it with your agent
 
+- **To run the same script without `habaki capture`**, add the exporter only when `process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set. Otherwise it ends with `ECONNREFUSED`, because nothing receives the traces.
 - **Set `experimental_telemetry` on every call** to `generateText` or `streamText`. Leave `recordInputs` and `recordOutputs` on, or Habaki can't compare the IDs.
 - **Give each run its own outer span with a case tag**, as the loop above does. The tag tells Habaki which test case broke.
 - **In a Next.js app**, don't capture the running server. Call the same agent function from an eval script like this one, with pretend tools.

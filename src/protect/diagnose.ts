@@ -246,7 +246,7 @@ function command(choices: Choices, { hasConfig, hasHoldout }: Shared, preview: b
     ...(choices.fixedArgs?.length ? ["--fixed-arg FIELD"] : []),
     // The kinds are a closed set, so they may be shown. The tool may not.
     ...[...new Set(choices.acceptCalls?.map(call => call.kind))].map(kind => `--accept-call TOOL=${kind}`),
-    ...(choices.allowNewTools ? ["--allow-new-tools"] : []),
+    ...(choices.allowNewTools ? ["--allow-new-tools"] : choices.strict ? ["--strict"] : []),
     ...(choices.showCaseNames ? ["--show-case-names"] : []),
     ...(hasConfig ? ["--config <policy>"] : []),
     ...(preview ? [] : ["--out ./review"]),

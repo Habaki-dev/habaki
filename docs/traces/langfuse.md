@@ -1,18 +1,45 @@
 ---
 title: Langfuse
-description: Capture runs from an agent that uses the Langfuse Python SDK, or check traces you exported from Langfuse as JSON.
+description: Record runs from an agent that already sends its traces to Langfuse, or check traces that you exported from Langfuse.
 order: 5
 ---
 
 # Langfuse
 
-There are two ways to use Habaki with Langfuse. For a check in CI, capture your eval run directly. For runs you've already recorded, export them as JSON.
+If your agent already sends its traces to Langfuse, put `habaki capture --langfuse` in front of the command that runs your test cases. You don't change any code:
 
-## Capture an eval run
+<!-- not run: needs your own agent -->
+```bash
+habaki capture --out good.jsonl --langfuse --require-traces -- npm run eval
+habaki protect --file good.jsonl
+```
 
-The Langfuse Python SDK is built on OpenTelemetry. During tests, give it the standard exporter, and the traces go to Habaki and not to Langfuse. Tested with version 5.3.0 on Python 3.13.
+`npm run eval` stands for your own command, such as `pytest` or `node evals.ts`. Use pretend tools, because Habaki records what happens and doesn't stop a real refund.
 
-You need Python 3, and Habaki installed as in the [quickstart](../quickstart.md). Start in that folder and make a new one inside it. If you opened a new terminal, run the `export` line from the quickstart again first.
+While that command runs, the traces go to `good.jsonl` instead of Langfuse, and your keys aren't used. That is only true if your code takes the address and the keys from the environment. `--langfuse` does this by setting `LANGFUSE_BASE_URL` and the keys for that one command. Tested with invented agents on `@langfuse/otel` and `@langfuse/tracing` 6.2.0 for TypeScript, and on version 5.3.0 for Python.
+
+It doesn't work if:
+
+- **your code sets the address itself**, with `baseUrl` or `host`, or with a `.env` file that replaces what is set, such as `load_dotenv(override=True)`. The traces then still go to Langfuse. Leave the address out during tests.
+- **your agent loads its prompts from Langfuse.** They can't be loaded while the address points to Habaki. Use a fallback prompt in the test, or give the SDK an OpenTelemetry exporter as below.
+- **the SDK is older** than version 3 for Python or version 4 for JavaScript. Those don't use OpenTelemetry.
+
+## What your traces need
+
+- **Mark tools as tools:** `asType: "tool"` in TypeScript, `as_type="tool"` in Python. Other observations aren't counted as tool calls.
+- **In Python, call tools with named arguments**, as in `orders_lookup(order=order)`. Langfuse records unnamed ones as a list, and Habaki then has no name to match.
+- **Send what is waiting before the program ends:** `await sdk.shutdown()` in TypeScript, `langfuse.flush()` in Python.
+- **Give each test case a tag.** This is optional at first. Without it, results say `Case #3` and can't be compared by name.
+
+In TypeScript the tag goes around the run:
+
+```ts
+await propagateAttributes({ tags: ["case:late-order"] }, () => runAgent(order));
+```
+
+## A complete example
+
+This one is in Python. You need Python 3, and Habaki installed as in the [quickstart](../quickstart.md). Start in that folder and make a new one inside it. If you opened a new terminal, run the `export` line from the quickstart again first.
 
 ```bash
 mkdir langfuse-agent && cd langfuse-agent
@@ -22,16 +49,12 @@ mkdir langfuse-agent && cd langfuse-agent
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install langfuse opentelemetry-exporter-otlp-proto-http
+pip install langfuse
 ```
 
 ```python title="evals.py"
 import sys
-from langfuse import Langfuse, observe, propagate_attributes
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-
-# The keys are required but never used, because nothing is sent to Langfuse.
-langfuse = Langfuse(public_key="pk-lf-unused", secret_key="sk-lf-unused", span_exporter=OTLPSpanExporter())
+from langfuse import get_client, observe, propagate_attributes
 
 CHARGES = {"1001": "ch_a81", "1002": "ch_b47", "1003": "ch_c12", "1004": "ch_d95"}
 
@@ -55,19 +78,19 @@ for number, order in enumerate(CHARGES, start=1):
     with propagate_attributes(tags=[f"case:t{number}"]):
         refund(order=order)
 
-langfuse.flush()  # Sends what is still waiting.
+get_client().flush()  # Sends what is still waiting.
 ```
 
 <!-- needs python -->
 ```bash
-habaki capture --out good.jsonl --require-traces -- python evals.py
-habaki protect --file good.jsonl --out review --approve
-habaki capture --out new.jsonl --force --require-traces -- python evals.py --broken
+habaki capture --out good.jsonl --langfuse --require-traces -- python evals.py
+habaki protect --file good.jsonl --approve
+habaki capture --out new.jsonl --force --langfuse --require-traces -- python evals.py --broken
 ```
 
 <!-- needs python; exit 1 -->
 ```bash
-habaki check --contract review/contract.json --file new.jsonl --offline --no-config
+habaki check --file new.jsonl
 ```
 
 <!-- output -->
@@ -76,12 +99,39 @@ habaki check --contract review/contract.json --file new.jsonl --offline --no-con
       orders_lookup ✓ → refunds_create never called
 ```
 
-Two things matter here:
+### If you can't change the address
 
-- **Mark tools with `as_type="tool"`.** Other observations aren't counted as tool calls.
-- **Call tools with named arguments**, as in `orders_lookup(order=order)`. Langfuse records unnamed ones as a list, and Habaki then has no name to match.
+Give the SDK the standard OpenTelemetry exporter in your tests, and leave `--langfuse` out. In Python that is `Langfuse(span_exporter=OTLPSpanExporter())`, from `opentelemetry-exporter-otlp-proto-http`. In TypeScript it is `new LangfuseSpanProcessor({ exporter: new OTLPTraceExporter() })`, from `@opentelemetry/exporter-trace-otlp-http`. With `@langfuse/otel` 6.2.0 that package has to be older than 0.300.0.
 
-## Check exported traces
+## Use traces that are already in Langfuse
+
+You can learn from recorded runs. Take at least four good ones that do the same job for different records.
+
+**From the API.** This gets the steps of recent runs from Langfuse Cloud in the EU. Change the address for another region or your own server:
+
+<!-- not run: needs a Langfuse account -->
+```bash
+curl -u "$LANGFUSE_PUBLIC_KEY:$LANGFUSE_SECRET_KEY" \
+  "https://cloud.langfuse.com/api/public/v2/observations?fields=core,basic,io&limit=1000&traceId=TRACE_ID" > run-1.json
+```
+
+Keep `io` in `fields`, or the inputs and replies are missing. Tags from this kind of file aren't read yet, so results say `Case #1`.
+
+**From the website.** Open a trace and choose **Download JSON**. It holds one run. Langfuse says that it leaves out very large inputs and outputs.
+
+Either way, put the runs into one file. With [jq](https://jqlang.org), for downloads in a folder of their own:
+
+<!-- not run: needs downloads from Langfuse -->
+```bash
+jq -s . downloads/*.json > good.json
+habaki protect --diagnose --file good.json
+```
+
+For files from the API, use `jq -s 'map(.data[])' downloads/*.json > good.json`.
+
+We built these two formats from Langfuse's documentation and invented data. They haven't been tried with a real account.
+
+### The format
 
 Habaki reads a JSON file with a list of traces, either `[...]` or `{"data": [...]}`, where each trace holds its observations. This is one complete run:
 

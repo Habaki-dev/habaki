@@ -25,6 +25,12 @@ export const same: Edit = () => undefined;
 export const both = (...edits: Edit[]): Edit => calls => edits.forEach(edit => edit(calls));
 export const sends = (at: number, change: Record<string, unknown>): Edit => calls => { Object.assign(calls[at]![1], change); };
 
+/** Lookups in another number and order in each run, so that the runs have no steps in common but the main ones. */
+export const looksAround = (n: number, calls: Call[]): Call[] => {
+  const extra = ["get_weather", "get_store_hours", "list_plans", "get_news", "list_offers", "get_faq"].map((tool, i): Call => [tool, { page: n * 10 + i }, { text: `Page ${i}` }]);
+  return [...extra.slice(n % 6), ...extra.slice(0, n % 6).reverse()].slice(0, 1 + (n * 2) % 5).concat(calls);
+};
+
 export function useAgents() {
   let dir = "";
   let output: string[] = [];

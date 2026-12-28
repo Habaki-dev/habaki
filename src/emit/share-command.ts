@@ -53,6 +53,7 @@ const OutcomeSummarySchema = z.object({
       violated: z.number().int().min(0),
     })
     .optional(),
+  sameKey: z.number().int().min(0).optional(),
   refused: z
     .object({
       calls: z.number().int().min(0),

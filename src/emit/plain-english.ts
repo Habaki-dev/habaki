@@ -227,10 +227,15 @@ const PLAIN_BY_KIND: Record<string, PlainExplanation> = {
     shortCause: "Call duration exceeded the baseline threshold.",
     fix: "Check for slow downstream queries or missing timeouts.",
   },
+  unexpected_write: {
+    headline: "May have changed something else",
+    shortCause: "The agent called a new tool that may have changed another record. The good runs never used it, and the rule only warns.",
+    fix: "Check that the call was right. Habaki doesn't. To make it fail, learn the rule again with habaki protect --strict.",
+  },
   new_optional_tool: {
-    headline: "Used an extra read-only tool",
-    shortCause: "The agent called a verified read-only tool outside the baseline.",
-    fix: "Confirm the extra lookup is intentional; it does not block CI by default.",
+    headline: "Used a tool that the good runs never used",
+    shortCause: "The agent called a new tool. The rule only warns about it, because it only reads or was turned down.",
+    fix: "Check that the call was right. Habaki doesn't. To fail on every new tool, save the rule again with --strict.",
   },
   first_step_unchecked: {
     headline: "The rule is too old to check the first step",
@@ -599,9 +604,13 @@ export function describeReportHeadline(report: CheckReport, caseDetails?: CheckC
   return `Only ${fine} of ${o.eligible} run${o.eligible === 1 ? "" : "s"} passed: ${parts.join(", ")}.`;
 }
 
-/** Shown on every result that left calls out, so that a wrong marker can be noticed. */
-export function describeRefused({ calls, afterSuccess }: NonNullable<OutcomeSummary["refused"]>): string {
-  return `${calls} refused, not counted${afterSuccess ? ` (${afterSuccess} after the action had worked)` : ""}`;
+/** Shown on every result that left calls out, so that a wrong marker or key can be noticed. */
+export function describeUncounted({ refused, sameKey }: Pick<OutcomeSummary, "refused" | "sameKey">): string | undefined {
+  const parts = [
+    ...(refused ? [`${refused.calls} refused, not counted${refused.afterSuccess ? ` (${refused.afterSuccess} after the action had worked)` : ""}`] : []),
+    ...(sameKey ? [`${sameKey} sent again with the same key, counted once`] : []),
+  ];
+  return parts.length ? parts.join(", ") : undefined;
 }
 
 /**

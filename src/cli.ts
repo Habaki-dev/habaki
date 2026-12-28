@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { compareCaseValues, withEarlierAnswers } from "./analyze/case-values.js";
+import { describeSavedValues, listCases } from "./emit/case-values.js";
 import { describeError, plural } from "./messages.js";
 import { describeListSource, describeOtherFailures } from "./emit/plain-english.js";
 import { checkShareOptions, checkSourceOptions, oldNodeWarning, parseExpectedValue } from "./cli-options.js";
@@ -9,13 +11,13 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkCommand, helpFooter, MISSING_TRACE_HELP, PROTECT_GOOD, RECORD_GOOD, recordCandidate } from "./next-steps.js";
+import { checkCommand, helpFooter, MISSING_TRACE_HELP, PROTECT_GOOD, RECORD_GOOD, recordCandidate, REVIEW_FOLDER } from "./next-steps.js";
 import { parseCommandArgs, unknownCommandMessage } from "./cli-args.js";
 import { isStreamPath, writePrivateFile, writePrivateJson } from "./private-file.js";
 import { HABAKI_VERSION } from "./version.js";
 import { describeConfigProblem, loadMcpCatalog, readHabakiConfig, resolveHabakiConfig, type HabakiConfig } from "./config.js";
 import { TraceDepthError } from "./ingest/depth.js";
-import { isTooLarge, loadTracesFromFile, parseTraceText, traceErrorPlace } from "./ingest/file.js";
+import { isTooLarge, loadTracesFromFile, OBSERVATION_IDS_ONLY, parseTraceText, traceErrorPlace } from "./ingest/file.js";
 import {
   loadTracesFromCursor,
   loadTracesFromGeminiCli,
@@ -186,6 +188,8 @@ Filters & Output:
   --allow-insecure-http        (--langfuse) Allow an http:// host other than localhost
   --config <path>              Tool policy & pricing config (auto-loads ./habaki.config.json)
   --contract <path>            Measure cost per completion with a reviewed v2 contract
+  --baseline <path>            With --contract, save what each case sent as fingerprints, so that habaki diff
+                               can compare it with this baseline.json
   --prices <path>              Override built-in rates with Agent Telemetry prices.json (repeatable)
   --no-config                  Skip automatic config and price file discovery
   --mcp-catalog <path>         Optional MCP tools/list JSON for advisory hints
@@ -435,7 +439,7 @@ future traces without tool calls. No recorded calls or CI commands are run.
 
   --file <path>                Export file (required; auto-splits holdout when >=4 runs)
   --holdout <path>             Optional independent validation export file
-  --out <dir>                  New directory for contract.json, baseline.json and ci.sh
+  --out <dir>                  New directory for contract.json, baseline.json and ci.sh (default: ./review)
   --all-traces                 Require the action across the whole suite (default)
   --selector-tag <t1,t2>       Instead, require any of these static tags for eligibility
   --forbid-tag <t1,t2>         Assert zero calls to the write on traces with these tags (e.g. draft)
@@ -471,8 +475,14 @@ future traces without tool calls. No recorded calls or CI commands are run.
   --show-case-names            Show every case name in results. Without it habaki shows names made of
                                everyday words, such as case:late-order, and hides the others.
                                An email address, a long number or a key stays hidden
-  --allow-new-tools            Warn instead of fail on tools absent from training, including
-                               writes. Verified read-only tools only warn without this flag
+  --show-names                 Show names of tools and fields when a choice is needed, also in piped
+                               output. For a script or a coding assistant that can't use a terminal
+  --allow-new-tools            Warn instead of fail on every tool absent from training. Without it,
+                               a new tool only warns if its name says that it reads, or if it was
+                               used on another record that the agent had opened
+  --strict                     Fail on every tool absent from training, unless your policy marks it
+                               as verified and read-only, accept no other lookup than the one that
+                               the good runs used, and count calls that were turned down
   --config <path>              Apply this private tool policy explicitly
   --html <file.html>           Write a local visual inspection report (0600, refuses overwrite)
   --open                       Open the visual inspection report in your browser (uses a private temp file if --html is omitted)
@@ -492,10 +502,11 @@ After approval, check a candidate export and verify repairs on the same cases:
 
 Exits 1 on violations, unverified outcomes (such as timeouts or a missing acknowledgement),
 baseline regressions (when --baseline is supplied), or if no traces match. Outcome rules include
-selected traces with no tool calls. Latency, output size and verified read-only tool drift only
-warn by default.
+selected traces with no tool calls. Latency, output size, and new tools that only read or
+work on another record only warn by default.
 
 Examples:
+  habaki check --file candidate.json
   habaki check --contract review/contract.json --baseline review/baseline.json --file candidate.json --offline --no-config
   habaki check --contract review/contract.json --file candidate.json --offline --no-config --format pr-comment
   habaki check --contract review/contract.json --file candidate.json --offline --no-config --format prompt
@@ -504,10 +515,15 @@ Examples:
   habaki check --contract review/contract.json --file candidate.json --offline --no-config --open
 
 Options:
-  --contract <path>            Path to reviewed contract JSON (required unless --dir is set)
+  --contract <path>            Path to reviewed contract JSON. Without it and --dir, check uses
+                               review/contract.json, with review/baseline.json and
+                               --allow-performance-drift if that file is there. It takes settings
+                               from review/habaki.config.json or --config only
   --dir <reviews-dir>          Check all subdirectories containing contract.json (and optional baseline.json)
   --baseline <path>            Compare against baseline.json in the same pass (unified check + diff gate)
   --max-total-usd <amount>     With --baseline (or --dir), exit 1 if total candidate spend exceeds budget
+  --strict-values              With --baseline (or --dir), fail when a case sends another ID, amount, date
+                               or choice than its saved good run. Without it that is a note
   --allow-performance-drift    With --baseline (or --dir), do not fail on tool latency or output size alone
   --file <path|->              Trace file to check (or pick one of the local sources below)
   --config <path>              Optional habaki.config.json
@@ -558,6 +574,8 @@ Options:
   --offline                    Run strictly offline (default)
   --allow-unverified           Allow unverified outcomes during baseline verification
   --strict-warnings            Require zero warnings before writing baseline
+  --keep-values                Also keep the values of the baseline at --out, for a case with more than
+                               one right answer
   --force                      Overwrite an existing regular baseline file (never symlinks)
 `,
   showcase: `habaki showcase: See agent failures that raise no error, caught and fixed on sample data
@@ -586,6 +604,8 @@ Example:
 Options:
   --format <text|markdown|json>  Output format (default: text)
   --fail-on-regression           Exit 1 on regressions, including cost per completion or priced session
+  --strict-values                Count it as a regression when a case sends another ID, amount, date or
+                                 choice than its saved good run. Without it that is a note
   --allow-performance-drift      With --fail-on-regression, do not fail on tool latency or output size alone
   --max-total-usd <amount>       Exit 1 if total candidate spend exceeds the budget or is unverified
   --out <path>                   Write diff output to file
@@ -661,6 +681,11 @@ function describeTraceLoadError(error: unknown, flag: string): Error {
   if (message.startsWith("Invalid observation. Its traceId conflicts")) {
     return new Error(
       `Conflicting observation traceId in ${flag}. Make each observation's traceId match its parent trace or omit it.`,
+    );
+  }
+  if (message.startsWith(OBSERVATION_IDS_ONLY)) {
+    return new Error(
+      `The traces in ${flag} have only the IDs of their observations, so the tool calls are missing. This is Langfuse's list of traces. Export the observations instead: /api/public/v2/observations with fields=core,basic,io. docs/traces/langfuse.md has the command.`,
     );
   }
   if (message.startsWith("Invalid trace bundle")) {
@@ -1084,6 +1109,7 @@ async function handleScan(
     options: {
       file: { type: "string" },
       contract: { type: "string" },
+      baseline: { type: "string" },
       weekly: { type: "boolean", default: false },
       snapshot: { type: "boolean", default: false },
       prices: { type: "string", multiple: true },
@@ -1160,6 +1186,10 @@ async function handleScan(
   const outcomeContract = values.contract
     ? await readContractFile(values.contract).catch(error => { throw describeContractLoadError(error); })
     : undefined;
+  if (values.baseline !== undefined && !outcomeContract) throw new Error("--baseline requires --contract.");
+  const baselineReport = values.baseline === undefined ? undefined : await readScanReport(values.baseline).catch(() => {
+    throw new Error("Could not read --baseline. Pass a valid JSON baseline report from habaki protect or habaki rebaseline.");
+  });
   const useDefaultLocal = explicitSourceCount === 0;
   if (values.weekly && values.since) throw new Error("--weekly uses two fixed seven-day periods. Omit --since.");
   if (values["history-dir"] && !values.snapshot) throw new Error("--history-dir requires --snapshot.");
@@ -1389,9 +1419,9 @@ async function handleScan(
   const { report, locate } = drilldown;
 
   if (outcomeContract) {
-    attachEfficiency(report, weeks?.current ?? traces, outcomeContract, config);
+    attachEfficiency(report, weeks?.current ?? traces, outcomeContract, config, baselineReport && { like: baselineReport });
     markAcceptedCalls(report, outcomeContract);
-    markAllowedRetries(report, outcomeContract);
+    markAllowedRetries(report, outcomeContract, weeks?.current ?? traces);
   }
 
   let history: HistoryReport | undefined;
@@ -2276,6 +2306,21 @@ function jsonCaseDetails(caseDetails: CheckCaseDetail[], privacy: ScanPrivacySes
   }));
 }
 
+/** The rule in ./review with the flags that `protect` used to print, and the policy that ci.sh uses. */
+function useReviewFolder(values: { contract?: string; baseline?: string; config?: string; "no-config"?: boolean; "allow-performance-drift"?: boolean }): void {
+  const inReview = (name: string) => path.join(REVIEW_FOLDER, name);
+  values.contract = inReview("contract.json");
+  if (values.baseline === undefined && existsSync(inReview("baseline.json"))) {
+    values.baseline = inReview("baseline.json");
+    values["allow-performance-drift"] = true;
+  }
+  if (values.config === undefined && !values["no-config"]) {
+    if (existsSync(inReview("habaki.config.json"))) values.config = inReview("habaki.config.json");
+    else values["no-config"] = true;
+  }
+  console.error(`Using the rule in ${REVIEW_FOLDER}/${values.baseline ? ", compared with its baseline" : ""}.`);
+}
+
 async function handleCheck(args: string[]): Promise<number> {
   const { values } = parseCommandArgs("check", {
     args,
@@ -2285,6 +2330,7 @@ async function handleCheck(args: string[]): Promise<number> {
       dir: { type: "string" },
       baseline: { type: "string" },
       "max-total-usd": { type: "string" },
+      "strict-values": { type: "boolean", default: false },
       "allow-performance-drift": { type: "boolean", default: false },
       before: { type: "string" },
       file: { type: "string" },
@@ -2324,8 +2370,11 @@ async function handleCheck(args: string[]): Promise<number> {
   if (values.contract && values.dir) {
     throw new Error("Choose either --contract <contract.json> or --dir <reviews-dir>, not both.");
   }
+  if (values.contract === undefined && values.dir === undefined && existsSync(path.join(REVIEW_FOLDER, "contract.json"))) {
+    useReviewFolder(values);
+  }
   if (!values.contract && !values.dir) {
-    throw new Error("Missing required flag: --contract <contract.json> (or --dir <reviews-dir>). Generate one with habaki protect or run habaki check --help.");
+    throw new Error("There is no saved rule in review/. Save one with habaki protect --file <good runs>, or name yours with --contract <contract.json> or --dir <reviews-dir>.");
   }
   if (values.dir && values.baseline) {
     throw new Error("--dir discovers each workflow's baseline.json automatically; omit --baseline.");
@@ -2341,6 +2390,9 @@ async function handleCheck(args: string[]): Promise<number> {
   }
   if (values["allow-performance-drift"] && !values.baseline && !values.dir) {
     console.error("--allow-performance-drift has no effect without --baseline <baseline.json>. This check covers the contract only.");
+  }
+  if (values["strict-values"] && !values.baseline && !values.dir) {
+    console.error("--strict-values has no effect without --baseline <baseline.json>. This check covers the contract only.");
   }
   let maxTotalUsd: number | undefined;
   if (values["max-total-usd"] !== undefined) {
@@ -2589,11 +2641,11 @@ async function handleCheck(args: string[]): Promise<number> {
           pseudonymizeTraceIds: wfContract.schemaVersion >= 2 && !values["include-trace-ids"],
         });
         if (wfContract.schemaVersion >= 2) {
-          attachEfficiency(candidateScan, wfTraces, wfContract, config);
+          attachEfficiency(candidateScan, wfTraces, wfContract, config, { like: baselineReport });
         }
         markAcceptedCalls(candidateScan, wfContract);
-        markAllowedRetries(candidateScan, wfContract);
-        wfDiff = diffScanReports(baselineReport, candidateScan, { maxTotalUsd });
+        markAllowedRetries(candidateScan, wfContract, wfTraces);
+        wfDiff = diffScanReports(baselineReport, candidateScan, { maxTotalUsd, strictValues: values["strict-values"] });
         wfDiffFailing = evaluateDiffFailure(wfDiff, Boolean(values["allow-performance-drift"])).failing;
       }
 
@@ -2861,8 +2913,11 @@ async function handleCheck(args: string[]): Promise<number> {
       config,
       pseudonymizeTraceIds: contractFile.schemaVersion >= 2 && !values["include-trace-ids"],
     });
+    const baselineReport = values.baseline ? await readScanReport(values.baseline).catch(() => {
+      throw new Error("Could not read --baseline. Pass a valid JSON baseline report from habaki protect, habaki rebaseline, or habaki scan --out.");
+    }) : undefined;
     if (contractFile.schemaVersion >= 2) {
-      attachEfficiency(candidateScan, traces, contractFile, config);
+      attachEfficiency(candidateScan, traces, contractFile, config, baselineReport && { like: baselineReport });
       efficiency = candidateScan.summary.efficiency;
     }
     if ((wantsShare || values.html || values.open) && beforeLoaded && contractFile.schemaVersion >= 2 && beforeLoaded.traces.length > 0) {
@@ -2874,13 +2929,12 @@ async function handleCheck(args: string[]): Promise<number> {
       attachEfficiency(beforeScan, beforeLoaded.traces, contractFile, config);
       beforeEfficiency = beforeScan.summary.efficiency;
     }
-    if (values.baseline) {
-      const baselineReport = await readScanReport(values.baseline).catch(() => {
-        throw new Error("Could not read --baseline. Pass a valid JSON baseline report from habaki protect, habaki rebaseline, or habaki scan --out.");
-      });
+    if (baselineReport) {
       markAcceptedCalls(candidateScan, contractFile);
-      markAllowedRetries(candidateScan, contractFile);
-      diff = diffScanReports(baselineReport, candidateScan, { maxTotalUsd });
+      markAllowedRetries(candidateScan, contractFile, traces);
+      diff = diffScanReports(baselineReport, candidateScan, { maxTotalUsd, strictValues: values["strict-values"] });
+      // Only a baseline keeps these. The result has the names of the arguments that differ.
+      delete candidateScan.summary.efficiency?.caseValues;
       const evalRes = evaluateDiffFailure(diff, Boolean(values["allow-performance-drift"]));
       diffDrift = evalRes.drift;
       diffFailing = evalRes.failing;
@@ -3078,6 +3132,7 @@ async function handleRebaseline(args: string[]): Promise<number> {
       offline: { type: "boolean", default: false },
       "allow-unverified": { type: "boolean", default: false },
       "strict-warnings": { type: "boolean", default: false },
+      "keep-values": { type: "boolean", default: false },
       force: { type: "boolean", default: false },
     },
   });
@@ -3128,29 +3183,32 @@ async function handleRebaseline(args: string[]): Promise<number> {
     return 1;
   }
 
+  const priorBaseline = values.force ? await readScanReport(values.out!).catch(() => undefined) : undefined;
   const baseline = analyzeTraces(traces, { source: "file", config, pseudonymizeTraceIds: true });
   if (contractFile.schemaVersion >= 2) {
-    attachEfficiency(baseline, traces, contractFile, config);
+    attachEfficiency(baseline, traces, contractFile, config, { earlier: priorBaseline });
+  }
+  const nextEff = baseline.summary.efficiency;
+  const priorValues = priorBaseline?.summary.efficiency?.caseValues;
+  const comparedValues = compareCaseValues(priorValues ?? [], nextEff?.caseValues ?? []);
+  const changedValues = [...comparedValues.changed, ...comparedValues.otherwise];
+  // Somebody accepted these with --keep-values, and a refresh for the cost alone would drop them without a word.
+  const droppedAnswers = values["keep-values"] ? [] : (priorValues ?? []).flatMap(({ tool, cases }) => cases.filter(({ key, calls }) =>
+    calls.length > (nextEff?.caseValues?.find(item => item.tool === tool)?.cases.find(item => item.key === key)?.calls.length ?? calls.length)));
+  if (values["keep-values"]) {
+    if (nextEff?.caseValues && priorValues) nextEff.caseValues = withEarlierAnswers(nextEff.caseValues, priorValues);
+    else console.error("--keep-values has no effect, because --out has no baseline with values.");
   }
   const serialized = JSON.stringify(baseline, sharedReportField, 2) + "\n";
 
   // Check if an existing baseline at --out had cases that would be dropped so we can warn explicitly.
   let droppedCasesNote = "";
-  if (values.force) {
-    try {
-      const priorBaseline = await readScanReport(values.out!);
-      const priorEff = priorBaseline.summary.efficiency;
-      const nextEff = baseline.summary.efficiency;
-      if (priorEff && nextEff) {
-        const { missingCases = [], regressions } = compareEfficiency(priorBaseline, baseline);
-        if (missingCases.length) {
-          droppedCasesNote = ` (note: ${plural(missingCases.length, "prior baseline case")} removed: ${missingCases.slice(0, 5).join(", ")}${missingCases.length > 5 ? ", ..." : ""})`;
-        } else if (regressions.includes("evaluation_cases_missing")) {
-          droppedCasesNote = " (note: at least one prior baseline case was removed)";
-        }
-      }
-    } catch {
-      // No readable prior baseline at --out.
+  if (priorBaseline?.summary.efficiency && nextEff) {
+    const { missingCases = [], regressions } = compareEfficiency(priorBaseline, baseline);
+    if (missingCases.length) {
+      droppedCasesNote = ` (note: ${plural(missingCases.length, "prior baseline case")} removed: ${missingCases.slice(0, 5).join(", ")}${missingCases.length > 5 ? ", ..." : ""})`;
+    } else if (regressions.includes("evaluation_cases_missing")) {
+      droppedCasesNote = " (note: at least one prior baseline case was removed)";
     }
   }
 
@@ -3165,11 +3223,18 @@ async function handleRebaseline(args: string[]): Promise<number> {
     throw new Error("Could not write baseline file to --out. Check directory permissions and try again.");
   });
 
-  const eff = baseline.summary.efficiency;
+  const eff = nextEff;
   const summaryDetail = eff
     ? `${plural(traces.length, "case")} · ${eff.succeeded}/${eff.eligible} verified`
     : plural(traces.length, "trace");
   console.log(`Updated baseline (${summaryDetail})${droppedCasesNote} → ${writtenPath}`);
+  if (nextEff) console.log(describeSavedValues(nextEff.caseValues));
+  if (changedValues.length) {
+    console.log(`${plural(changedValues.length, "case")} ${values["keep-values"] ? "may now send either value" : `${changedValues.length === 1 ? "is" : "are"} now compared with other values`}: ${listCases(changedValues)}. Check that this is what you want.`);
+  }
+  if (droppedAnswers.length) {
+    console.log(`${plural(droppedAnswers.length, "case")} had more right answers in the old baseline than in these runs. To keep them, restore the old file and run this again with --keep-values.`);
+  }
   return 0;
 }
 
@@ -3181,6 +3246,7 @@ async function handleDiff(args: string[]): Promise<number> {
     options: {
       format: { type: "string", default: "text" },
       "fail-on-regression": { type: "boolean", default: false },
+      "strict-values": { type: "boolean", default: false },
       "allow-performance-drift": { type: "boolean", default: false },
       "max-total-usd": { type: "string" },
       out: { type: "string" },
@@ -3200,7 +3266,7 @@ async function handleDiff(args: string[]): Promise<number> {
   const before = await readScanReport(beforePath);
   const after = await readScanReport(afterPath);
   const budget = values["max-total-usd"];
-  const diff = diffScanReports(before, after, { maxTotalUsd: budget === undefined ? undefined : Number(budget) });
+  const diff = diffScanReports(before, after, { maxTotalUsd: budget === undefined ? undefined : Number(budget), strictValues: values["strict-values"] });
   const rendered = formatReportDiff(diff, fmt);
   if (fmt === "json" && values.out) {
     const count = diff.regressionReasons.length;

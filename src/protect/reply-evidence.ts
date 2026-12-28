@@ -1,9 +1,9 @@
 import { extractStepArgValue, evaluateSanitizedJsonPath, isIdField } from "../analyze/check.js";
 import { flattenObjectLeaves } from "../analyze/loops.js";
 import { isRedacted } from "../analyze/redact.js";
-import { echoes, STATUS_KEY_RE } from "../analyze/reply.js";
+import { echoes, isFailedWord, STATUS_KEY_RE, wasAskedFor } from "../analyze/reply.js";
 import { leafKey, plainKey } from "../analyze/reply-fields.js";
-import { identityOf, isScalar, recordIds, valueBefore } from "../analyze/shown-arguments.js";
+import { identityOf, isScalar, recordIds, valueBefore, valueOfRecord, wasShownBefore } from "../analyze/shown-arguments.js";
 import type { NormalizedStep, NormalizedTrace } from "../ir/trace.js";
 
 /**
@@ -54,12 +54,26 @@ export function wasThereBefore({ writes, runs, arg }: Replies, path: string): bo
     if (record === "other") return false;
     // Yes and no fields and "succeeded" are often about the call. They are old news only as part of the record.
     if (record === "none" && (typeof value === "boolean" || /^succeeded$/i.test(value as string))) return false;
-    const before = valueBefore(write, runs[i], key, ids);
-    if (!before) continue;
-    if (!echoes(before.value, value)) return false;
-    same = true;
+    const before = wasShownBefore(write, runs[i], key, ids, value);
+    if (before === false) return false;
+    same ||= !!before;
   }
   return same;
+}
+
+/**
+ * True when this is the status of the record that the action was for, and it had another one before in every good run:
+ * "delivered" became "exchange requested". The tool then set it, whatever the word is. A word for a failure isn't one.
+ */
+export function hasChangedStatus({ writes, runs, arg }: Replies, path: string): boolean {
+  const key = leafKey(path);
+  return STATUS_KEY_RE.test(key) && writes.every((write, i) => {
+    const value = evaluateSanitizedJsonPath(write.output, path).values[0];
+    if (typeof value !== "string" || !value.trim() || isRestingStatus(path, value.trim()) || (isFailedWord(value) && !wasAskedFor(value, write))) return false;
+    const ids = recordIds(write, arg);
+    const before = recordAt(write.output, path, ids) === "same" ? valueOfRecord(write, runs[i], plainKey(key), ids) : undefined;
+    return typeof before?.value === "string" && !!before.value.trim() && !echoes(before.value, value);
+  });
 }
 
 /** True when the reply only repeats an ID that the agent sent, or text under the name of an argument, such as the body of a comment. */

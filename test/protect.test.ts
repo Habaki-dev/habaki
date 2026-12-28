@@ -310,7 +310,7 @@ describe("protect", () => {
 
     // Flag & file loading mistakes
     expect((await run(["protect"])).text).toMatch(/--demo[\s\S]*--file train\.json/);
-    expect((await run(["protect", "--file", file("train.json")])).text).toMatch(/Missing required flag: --out/);
+    expect((await run(["protect", "--holdout", file("held.json")])).text).toMatch(/Missing required flag: --file/);
     expect((await run(["protect", "--file", "-", "--holdout", file("held.json"), "--out", file("r")])).text).toContain("stdin");
 
     const missing = await run(["protect", "--file", file("PRIVATE-missing.json"), "--holdout", file("held.json"), "--out", file("r")]);
@@ -463,7 +463,7 @@ describe("protect", () => {
     // Existing --out and check error hygiene (no paths or raw inputs leaked)
     const existsErr = await run(["protect", "--file", file("train.json"), "--holdout", file("held.json"), "--out", file("PRIVATE-out"), "--approve"]);
     expect(existsErr.code).toBe(1);
-    expect(existsErr.text).toContain("--out already exists");
+    expect(existsErr.text).toContain("The folder for the rule already exists (--out");
     expect(existsErr.text).not.toContain("PRIVATE-out");
 
     const checkMissing = await run(["check", "--offline", "--no-config", "--contract", file("PRIVATE-out/contract.json"), "--file", file("PRIVATE-cand.json")]);

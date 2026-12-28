@@ -12,7 +12,7 @@ import { analyzeTraces } from "../analyze/pipeline.js";
 import { contradictions, echoes, isOn, isTrialField, receiptDoubt, STATUS_KEY_RE } from "../analyze/reply.js";
 import { isCodeField, isCountField, readCode } from "../analyze/reply-fields.js";
 import { amountsOf, compareValues, countDistinct, isSameValue, type Notations } from "../analyze/notation.js";
-import { anyLeaf, holdsValue, isTextId, isWorkedOut, standsInText } from "../analyze/same-value.js";
+import { anyLeaf, hasExactly, holdsValue, isTextId, isWorkedOut, standsInText } from "../analyze/same-value.js";
 import { fixedWords, learnSuccessText, matchesSuccessText } from "../analyze/success-text.js";
 import { isRedacted, ScanPrivacySession } from "../analyze/redact.js";
 import { canonicalJson, collapseScopeRetries } from "../analyze/retries.js";
@@ -22,7 +22,7 @@ import { normalizeTraceBundle, parseTimestampNs, type RawTraceBundle } from "../
 import { describeShownLimits, fixedValue, learnShownArguments, unusableNames } from "./sent-values.js";
 import { describeOtherRules } from "../emit/plain-english.js";
 import type { TraceRecorder } from "../sdk/recorder.js";
-import { addsToOne, detectEmpiricalNativePrefixes, hasUnclearName, isLookupName, isStatusCheckName, readsByName, mayBeLookupName, normalizeObservedToolName, subjectWords, toolRole, type ToolRole } from "../ingest/tool-names.js";
+import { addsToOne, detectEmpiricalNativePrefixes, hasUnclearName, isHardToUndo, isLookupName, isStatusCheckName, readsByName, mayBeLookupName, normalizeObservedToolName, runsAnything, subjectWords, toolRole, type ToolRole } from "../ingest/tool-names.js";
 import {
   BehavioralContractFileSchema,
   describeDone,
@@ -52,7 +52,9 @@ import { findPreparers, preparingSteps, withOneCallEach, type Preparer } from ".
 import { copiesOf, isBesideArgument, learnSameItems, listPathsOf, mayBeChance } from "./same-items.js";
 import { describeCutTexts, findCutTexts } from "./cut-text.js";
 import { describeStepReplies, learnStepReplies } from "./step-replies.js";
-import { isRestingStatus, shownArguments, wasSent, wasThereBefore, type Replies } from "./reply-evidence.js";
+import { correctedCalls, isClearRefusal } from "../analyze/clear-refusals.js";
+import { earlierTries, isRetryKey, retryKeyOf } from "../analyze/same-key.js";
+import { hasChangedStatus, isRestingStatus, shownArguments, wasSent, wasThereBefore, type Replies } from "./reply-evidence.js";
 
 /** Closed set of rejection causes. Safe to print, unlike the values that triggered them. */
 export type ReviewCode =
@@ -148,6 +150,8 @@ export interface Choices {
   fixedArgs?: string[];
   /** Warn on tools absent from training, including writes, instead of blocking them. */
   allowNewTools?: boolean;
+  /** Leaves out every setting that lets a run pass with a warning or by another way than the good runs took. */
+  strict?: boolean;
   /** Opt-in: results may show every case name, not only names made of everyday test words. */
   showCaseNames?: boolean;
 }
@@ -268,7 +272,7 @@ export function splitAutoHoldout(
 }
 
 const NO_CONTENT = "The export has tool calls but not their inputs or outputs, so habaki cannot tell the runs apart or match a lookup to a write. " +
-  "Turn content capture on in your tracing setup and export again. In PydanticAI this is InstrumentationSettings(include_content=True).";
+  "Turn content capture on in your tracing setup and export again. In PydanticAI this is InstrumentationSettings(include_content=True). From the Langfuse API, ask for fields=core,basic,io.";
 
 // Compare identities in RAM only. A new trace ID alone does not make a rerun independent.
 function assertIndependent(traces: NormalizedTrace[]): void {
@@ -781,6 +785,9 @@ interface Found { step: NormalizedStep; path: string }
  * Says why nothing that the action sends could be matched, from what the runs themselves show. Only when the runs share
  * one action, because without it nobody can say what should have matched. Never names a tool, a field or a value.
  */
+const sameRecord = () => new ReviewError("All of these runs act on the same record, so habaki can't tell whether the agent used the ID that it looked up or one that never changes. Record good runs on at least 2 different records.", "constant_argument");
+const sameValues = () => new ReviewError("The action sends the same values in every one of these runs, so habaki can't tell whether they came from a lookup. Record good runs on at least 2 different records.", "constant_argument");
+
 function explainNoMatch(runs: NormalizedTrace[], choices: Choices): ReviewError | undefined {
   const privacy = new ScanPrivacySession();
   const once = [...new Set(runs[0]!.steps.filter(s => s.agentScopeId === "root").map(s => s.canonicalToolKey))]
@@ -788,14 +795,21 @@ function explainNoMatch(runs: NormalizedTrace[], choices: Choices): ReviewError 
   // A mark in --config can make find_ticket look like an action. It is one only if nothing else could be.
   const shared = once.some(tool => !isLookupName(tool)) ? once.filter(tool => !isLookupName(tool)) : once;
   const first = Math.min(...shared.map(tool => ROLES.indexOf(roleOf(tool, runs))));
+  /** An argument that never changes: true if it is an ID that a lookup returned. */
+  const constant: boolean[] = [];
+  let otherId = false;
   let best: { miss: NearMiss; count: number; inInput: boolean; nothing: boolean; where: Found[]; noLookup: number } | undefined;
   for (const tool of shared.filter(name => ROLES.indexOf(roleOf(name, runs)) === first)) {
     const writes = actionCalls(runs, tool)!;
     for (const arg of argumentPaths(writes[0]!, privacy)) {
       const values = writes.map(write => extractStepArgValue(write, arg));
-      if ((choices.arg && arg !== choices.arg) || !values.every(isCorrelatableScalar) || countDistinct(values, [arg]) < 2) continue;
-      const inWords = (text: unknown, i: number) => typeof text === "string" &&
-        new RegExp(`(?<![\\p{L}\\p{N}])${String(values[i]).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(text);
+      if ((choices.arg && arg !== choices.arg) || !values.every(isCorrelatableScalar)) continue;
+      if (countDistinct(values, [arg]) < 2) {
+        constant.push(isIdField(arg) && matchesEarlierReadOutput(runs, tool, arg));
+        continue;
+      }
+      otherId ||= isIdField(arg);
+      const inWords = (text: unknown, i: number) => typeof text === "string" && hasExactly(text, String(values[i]));
       const isIn = (data: unknown, i: number) => data != null && flattenObjectLeaves(data).some(leaf => isSameValue(leaf.value, values[i], [arg, fieldOf(leaf)]));
       const isInText = (data: unknown, i: number) => data != null && flattenObjectLeaves(data).some(leaf => inWords(leaf.value, i));
       const seen = writes.map((write, i) => {
@@ -835,6 +849,9 @@ function explainNoMatch(runs: NormalizedTrace[], choices: Choices): ReviewError 
       "If it isn't, habaki has no lookup to go by.", "inconsistent_workflow").withAdvice("in some runs the action ran without the lookup",
       "Check the runs that acted without the lookup. If they are wrong, take them out, or record them again after a fix.");
   }
+  // An amount or a text also differs between runs about one customer. Another ID shows that only the account is the same.
+  if (constant.includes(true) && !otherId && best?.miss !== "other_field") return sameRecord();
+  if (constant.length && !best) return sameValues();
   switch (best?.miss) {
     case "other_field": return new ReviewError(
       "The action sends a value that a lookup returned, but not in the same field of the same lookup's reply in every run, so habaki can't say where to look for it.",
@@ -944,7 +961,7 @@ function diagnoseNoCorrelatedRule(
   if (bindings.some(({ tool, binding }) =>
     binding.kind === "constant" && matchesEarlierReadOutput(training, tool, binding.argPath),
   )) {
-    return new ReviewError("All of these runs act on the same record, so habaki can't tell whether the agent used the ID that it looked up or one that never changes. Record good runs on at least 2 different records.", "constant_argument");
+    return sameRecord();
   }
   if (bindings.some(({ binding }) => binding.kind === "selected_from_list")) {
     return new ReviewError(LIST_SELECTION, "list_selection");
@@ -974,7 +991,7 @@ function diagnoseNoCorrelatedRule(
     return new ReviewError(`${failed} of ${plural(training.length, "run")} failed or ended on a call that failed. habaki learns from good runs only. Take the failed ones out, or record them again after a fix.`, "divergent_cases");
   }
   if (bindings.length > 0 && bindings.every(({ binding }) => binding.kind === "constant")) {
-    return new ReviewError("The action sends the same values in every one of these runs, so habaki can't tell whether they came from a lookup. Record good runs on at least 2 different records.", "constant_argument");
+    return sameValues();
   }
   return explainNoMatch(training, choices) ?? new ReviewError("Nothing that the action sends was in an earlier lookup's reply in every run, so habaki has nothing to compare.", "no_correlation");
 }
@@ -1055,9 +1072,28 @@ export function acknowledgementOptions(replies: Replies, choices: Choices): AckO
   if (choices.successEquals === undefined) {
     const shown = shownIn(replies).find(item => item.proves);
     if (shown) return [{ successPath: shown.successPath, successArg: shown.successArg }];
+    // 4. The record had another status before, in every good run. Its word can be any, so it is saved as it is.
+    const changed = changedStatus(replies);
+    if (changed) return [changed];
   }
 
   return [];
+}
+
+/** The status that the action gave the record, if it is the same in every good run. */
+function changedStatus(replies: Replies): AckOption | undefined {
+  const privacy = new ScanPrivacySession();
+  const [first] = replies.writes;
+  for (const { pathSegments, value } of flattenObjectLeaves(first!.output)) {
+    const path = typeof value === "string" ? normalizeConcretePath(pathSegments, privacy) : null;
+    if (!path || !replies.writes.every(w => evaluateSanitizedJsonPath(w.output, path).values[0] === value) || !hasChangedStatus(replies, path)) continue;
+    const word = String(value);
+    if (SAFE_SUCCESS_STRING_RE.test(word) && !/^(?:yes|no|true|false)$/i.test(word) && privacy.sanitizeLabel(word, "scope") === word) return { successPath: path, successEquals: word };
+    const successText = learnSuccessText([word]);
+    // Several plain words, such as "exchange requested". A pattern would let another status through.
+    if (successText === word && !/[#*]|\.\.\./.test(word) && word.length <= 60) return { successPath: path, successText };
+  }
+  return undefined;
 }
 
 function shownIn(replies: Replies) {
@@ -1237,11 +1273,11 @@ export function diagnoseMissingAcknowledgement(groups: Array<{ writes: Normalize
     return new ReviewError('The reply says "true" or "false" as text. habaki needs a real true or false, because it won\'t guess what a text means. Have the tool return true without quotes.', "ack_string");
   }
   const text = textReplies(writeGroups, runs);
-  const learnedText = text.learned.filter(t => !foundStatus.has(t.successPath!));
+  const isNew = (choice: Partial<Choices>) => !old.has(choice.successPath!);
+  const learnedText = text.learned.filter(t => !foundStatus.has(t.successPath!) && isNew(t));
   // A field such as $.message describes the result. Other text is often an echo of what was sent.
   const isReplyText = ({ successPath }: Partial<Choices>) => successPath === "$" || TEXT_FIELD_RE.test(successPath!.split(".").at(-1)!);
   const replyText = learnedText.filter(isReplyText);
-  const isNew = (choice: Partial<Choices>) => !old.has(choice.successPath!);
   const trueFields = [...foundBool].filter(([, v]) => v === true).map(([successPath]) => ({ successPath, successEquals: true }));
   if (trueFields.some(isNew)) {
     return new ReviewError("The reply has a field that is true in every run, but its name isn't one that habaki takes for success by itself (ok, success, succeeded, acknowledged). If it means that the action worked, rerun with --success-path '$.field' and that field.", "ack_other_field", [...trueFields.filter(isNew), ...replyText]);
@@ -1276,7 +1312,7 @@ export function diagnoseMissingAcknowledgement(groups: Array<{ writes: Normalize
   if (newFields.length) {
     return new ReviewError("The reply has an ID, a count or a code, and no field that says the action worked. If the tool only returns that value when the action worked, rerun with --success-present '$.field'.", "ack_present_only", [...newFields, ...learnedText]);
   }
-  const oldFields = [...trueFields, ...falseFields, ...fields.sort((x, y) => rank(x) - rank(y))];
+  const oldFields = [...trueFields, ...falseFields, ...fields.sort((x, y) => rank(x) - rank(y)), ...text.learned.filter(t => !foundStatus.has(t.successPath!))];
   if (oldFields.length) {
     return new ReviewError("The reply doesn't show that the action worked. It only has values that the agent sent or that the lookup returned before. " +
       'Have the tool return a field about the change, such as {"ok": true} or the new value. To save a rule that checks the call but not its result, choose one of the fields with --success-path or --success-present.', "ack_unchanged", oldFields);
@@ -1325,7 +1361,7 @@ function describeReplyLimits(outcome: OutcomeRule, training: NormalizedTrace[]):
   const { canonicalToolKey: tool, successPath: path } = outcome;
   const writes = training.flatMap(t => t.steps.find(s => s.canonicalToolKey === tool) ?? []);
   const replies = { writes, runs: training, arg: outcome.requiredArgPath };
-  const isOld = !outcome.successArg && outcome.successText === undefined && writes.length === training.length && path !== "$" &&
+  const isOld = !outcome.successArg && writes.length === training.length && path !== "$" &&
     (wasThereBefore(replies, path) || wasSent(replies, path));
   const seen: Record<ReplyException, string> = {
     error: "Some of these runs had an error beside it, so a reply that also reports an error passes.",
@@ -1394,6 +1430,58 @@ function dropRefusedWrites(training: NormalizedTrace[], config: HabakiConfig, ch
     const steps = trace.steps.filter((_, j) => !isRefusedCall(named[i]!.steps[j]!, rule));
     return steps.length === trace.steps.length ? trace : { ...trace, steps };
   });
+}
+
+const callFailed = (step: NormalizedStep): boolean => step.isError || (step.httpStatus ?? 0) >= 400;
+
+/**
+ * Good runs have calls that fail too: a lookup finds nothing, or a tool clearly turns a request down.
+ * The rule is learned from the other calls, and then has to fit the runs as they were recorded. Any other failed call
+ * leaves open what happened, so it stays and the run counts as failed.
+ */
+function dropHarmlessFailures(runs: NormalizedTrace[], config: HabakiConfig, { strict, tool: action }: Choices): NormalizedTrace[] {
+  if (strict || !runs.some(run => run.steps.some(callFailed))) return runs;
+  const named = reconcileTrainingTraces(runs, config);
+  return runs.map((run, i) => {
+    const calls = named[i]!.steps.filter(step => step.agentScopeId === "root");
+    // Without --require-outcome any tool may be the action, and a run in which that one never worked isn't a good run.
+    const refused = new Set([...new Set(calls.map(step => step.canonicalToolKey))]
+      .filter(tool => !runsAnything(tool, calls.find(step => step.canonicalToolKey === tool)?.mcpServer))
+      .flatMap(tool => action && tool !== action ? calls.filter(step => step.canonicalToolKey === tool && isClearRefusal(step)) : correctedCalls(calls, tool)));
+    // The same request with the same key is one call. The rule for it is learned too, see findRetryKey.
+    for (const tool of new Set(calls.map(step => step.canonicalToolKey))) {
+      const tries = calls.filter(step => step.canonicalToolKey === tool && !refused.has(step));
+      const key = tries.length > 1 && !runsAnything(tool, tries[0]!.mcpServer) ? argumentPaths(tries[0]!, new ScanPrivacySession()).find(isRetryKey) : undefined;
+      if (key && (!action || tool === action)) for (const step of earlierTries(tries, key, step => !callFailed(step))) refused.add(step);
+    }
+    const steps = run.steps.filter((_, j) => {
+      const step = named[i]!.steps[j]!;
+      return !(step.agentScopeId === "root" && callFailed(step) && (refused.has(step) || onlyReads(step.canonicalToolKey, named)));
+    });
+    return steps.length === run.steps.length || !steps.length ? run : { ...run, steps };
+  });
+}
+
+/** The argument with an idempotency key: named after one, there in every run, and another one in each. */
+function findRetryKey(runs: NormalizedTrace[], tool: string): string | undefined {
+  const calls = runs.flatMap(run => run.steps.filter(step => step.agentScopeId === "root" && step.canonicalToolKey === tool).slice(-1));
+  return calls.length ? argumentPaths(calls[0]!, new ScanPrivacySession()).find(path => {
+    const keys = calls.map(call => retryKeyOf(call, path));
+    return isRetryKey(path) && !keys.includes(undefined) && new Set(keys).size === keys.length;
+  }) : undefined;
+}
+
+/** What a new rule tolerates unless the person asked for --strict. Rules from older versions don't have these keys. */
+const tolerances = ({ strict, allowNewTools }: Choices): Pick<WorkflowContract["hardInvariants"], "warnOnNewReads" | "warnOnSeparateWork" | "acceptOtherLookups"> =>
+  strict ? {} : { ...(allowNewTools ? {} : { warnOnNewReads: true, warnOnSeparateWork: true }), acceptOtherLookups: true };
+
+/** The same rule as with --strict. */
+export function makeStrict({ contracts }: BehavioralContractFile): void {
+  for (const { hardInvariants } of contracts) {
+    for (const key of ["warnOnNewReads", "warnOnSeparateWork", "acceptOtherLookups"] as const) delete hardInvariants[key];
+    delete hardInvariants.outcome?.ignoreClearRefusals;
+    delete hardInvariants.outcome?.retryKeyPath;
+  }
 }
 
 interface Match { rule: WritePreconditionRule; writes: NormalizedStep[]; distinct: number }
@@ -1732,6 +1820,9 @@ function infer(training: NormalizedTrace[], held: NormalizedTrace[], config: Hab
       }
     });
     if (failedIndices.length > 0) {
+      // Recording those runs again wouldn't help.
+      const explained = explainNoMatch(reconciled, choices);
+      if (explained?.code === "constant_argument") throw explained;
       throw new ReviewError(
         `${failedIndices.length} of ${plural(training.length, "run")} failed or had a call that failed: ${failedIndices.join(", ")}. habaki learns from good runs only. Take them out, or record them again after a fix.`,
         "divergent_cases",
@@ -2028,9 +2119,15 @@ function finishRules(
   if (waits.length) contract.hardInvariants.waits = waits;
   const replies = learnStepReplies(contract, reconciled, reconcileTrainingTraces(held, config));
   if (replies.length) contract.hardInvariants.stepReplies = replies;
+  Object.assign(contract.hardInvariants, tolerances(choices));
   file.schemaVersion = needsVersion3(contract) ? 3 : 2;
   const { outcome } = contract.hardInvariants;
   if (!outcome) return;
+  if (!choices.strict) {
+    outcome.ignoreClearRefusals = true;
+    const keyPath = findRetryKey([...reconciled, ...reconcileTrainingTraces(held, config)], outcome.canonicalToolKey);
+    if (keyPath) outcome.retryKeyPath = keyPath;
+  }
   // Held-back runs are good runs too. One that differs shows that the value may differ.
   const runs = [...reconciled, ...reconcileTrainingTraces(held, config)];
   const shown = learnShownArguments(runs, outcome, pathNames(new ScanPrivacySession()));
@@ -3126,7 +3223,8 @@ export function reviewRuns(
   const everyRun = [...train, ...(held ?? [])];
   orCutTexts(everyRun, () => assertIndependent(everyRun));
   training = dropRefusedWrites(training, config, choices);
-  const { outcome, read, source, rootInputPath, distinct, contract, contradicted } = orCutTexts(training, () => infer(training, dropRefusedWrites(holdout, config, choices), config, choices));
+  const learnedFrom = dropHarmlessFailures(training, config, choices);
+  const { outcome, read, source, rootInputPath, distinct, contract, contradicted } = orCutTexts(training, () => infer(learnedFrom, dropHarmlessFailures(dropRefusedWrites(holdout, config, choices), config, choices), config, choices));
   const hasSelectorTags = Boolean(choices.selectorTags?.length);
   const repeated = noteRepeatedValues(contract.contracts[0]!, reconcileTrainingTraces(training, config))
     .find(value => value.arg === outcome.requiredArgPath && value.read === read);
@@ -3182,6 +3280,14 @@ export function reviewRuns(
     ...(outcome.refusedPath
       ? [`                    Calls that reply ${outcome.refusedPath} = ${JSON.stringify(outcome.refusedEquals ?? true)} were refused and don't count.`]
       : []),
+    ...(outcome.ignoreClearRefusals
+      ? ["                    A call doesn't count if its whole reply is an error that says what was wrong with the request, and the agent then sent another one.",
+        `                    A timeout, a lost connection or an unclear error ${outcome.retryKeyPath ? "counts, unless the next line applies" : "always counts"}. To count every call, add --strict.`]
+      : []),
+    ...(outcome.retryKeyPath
+      ? [`                    The same request sent again with the same "${outcome.retryKeyPath}" after an error or an unclear reply counts as one call.`,
+        `                    Approve this only if the service does the work once for each key. If it doesn't, add --strict or take "retryKeyPath" out of contract.json.`]
+      : []),
     ...(anyValue ? [
       `  3. Same value     Training · ${training.length}/${training.length} gave ${read} and ${tool} the same "${arg}" · ${plural(distinct, "distinct value")}`,
       repeated!.unseenRuns
@@ -3207,7 +3313,14 @@ export function reviewRuns(
     `  Scope             ${scope}, including future zero-tool cases · ${excluded} excluded${forbidSummary}`,
     `  Allowed tools     ${choices.allowNewTools
       ? `Only warn on tools outside the ${tools.length} in training, including writes (--allow-new-tools)`
-      : `Allow only the ${plural(tools.length, "training tool")}`} · ${tools.filter(t => !t.verified).length} unverified · confirm the target is a write`,
+      : `${choices.strict ? "Allow only" : "Any of"} the ${plural(tools.length, "training tool")}`} · ${tools.filter(t => !t.verified).length} unverified · confirm the target is a write`,
+    ...(choices.allowNewTools || choices.strict ? [] : [
+      "                    A new tool only warns if its name says that it reads, or if it was used on another record that the agent had opened.",
+      "                    Any other new tool fails the run, and so does one that deletes. To fail on every new tool, add --strict.",
+      ...(isHardToUndo(tool, training[0]?.steps.find(s => s.canonicalToolKey === tool)?.mcpServer) ? [
+        `  Suggested         --strict, because ${tool} moves money or is hard to undo. Then a run fails if it changes anything with a tool that the good runs never used.${outcome.retryKeyPath ? ` A second try with the same "${outcome.retryKeyPath}" then fails too.` : ""}`,
+      ] : []),
+    ]),
     `  Always fails on   The same call repeated more often than in training, a retry after an error on a tool that isn't a lookup${asks.length ? " and doesn't only ask" : ""}, or a high-severity security finding`,
     ...accepted.map(({ call, runs }, i) => `  ${(i ? "" : "Accepted").padEnd(17)} ${describeAcceptedCalls([call])} (--accept-call ${call.tool}=${call.kind}) · ` +
       (runs ? `needed in ${runs} of ${training.length + holdout.length} runs` : "no good run needs it, so leave it out")),
@@ -3216,6 +3329,7 @@ export function reviewRuns(
       `  Lookups           ${lookups.join(", ")} may run twice, and be tried again up to ${LOOKUP_RETRIES} times after an error`,
       ...(lookups.every(name => tools.some(t => t.canonicalToolKey === name && t.verified)) ? []
         : ["                    Before the action, the second reply has to be the same. After it, the reply may have changed."]),
+      ...(contract.contracts[0]!.hardInvariants.acceptOtherLookups ? ["                    Another lookup counts too, if it opened the same record before the action. To require these ones, add --strict."] : []),
     ] : []),
     ...(asks.length ? [
       `  Asks again        ${asks.join(", ")} may be tried again up to ${LOOKUP_RETRIES} times after an error, because by ${asks.length === 1 ? "its name it only asks" : "their names they only ask"} for a yes`,
@@ -3231,7 +3345,7 @@ export function reviewRuns(
     "Self-check",
   ].join("\n"));
 
-  const example = training[0]!;
+  const example = learnedFrom[0]!;
   const omitted = { ...example, steps: example.steps.filter(s => s.canonicalToolKey !== tool) };
   // The omitted call may be the only trace of a native server's policy alias.
   const probeConfig = withObservedPolicies(config, training.flatMap(t => t.steps));
@@ -3257,7 +3371,7 @@ export function reviewRuns(
   const isInText = Boolean(contract.contracts[0]!.hardInvariants.writePreconditions.find(rule => rule.writeTool === tool && rule.requiredReadTool === read && rule.correlatedArgPath === arg)?.inText);
   const writeStep0 = example.steps.find(s => s.agentScopeId === "root" && s.canonicalToolKey === tool);
   if (writeStep0) {
-    const otherWrite = training.slice(1)
+    const otherWrite = learnedFrom.slice(1)
       .map(t => t.steps.find(s => s.agentScopeId === "root" && s.canonicalToolKey === tool))
       .find(w => w && !(isInText && lookedUp.some(text => holdsValue(text, extractStepArgValue(w, arg)))) && [extractStepArgValue(writeStep0, arg), ...lookedUp].every(value => compareValues(value, extractStepArgValue(w, arg), [arg, source]).result === "different"));
     if (otherWrite && writeStep0.input && otherWrite.input) {

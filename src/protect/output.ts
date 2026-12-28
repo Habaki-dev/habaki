@@ -109,8 +109,12 @@ if (( check == 0 )) && ! grep -q '^# Workflow check' "$run/report.md"; then
   hint="The habaki on PATH printed no result. Check that it isn't another program with the same name."
   exit 1
 fi
-habaki scan --contract "$contract" "\${policy[@]}" --file "$run/traces.json" --out "$run/report.json" >"$run/scan.log"
+scan_args=("\${policy[@]}")
+# Without this file the comparison below stops with its own message.
+if [[ -s "$review/baseline.json" ]]; then scan_args+=(--baseline "$review/baseline.json"); fi
+habaki scan --contract "$contract" "\${scan_args[@]}" --file "$run/traces.json" --out "$run/report.json" >"$run/scan.log"
 # Remove --allow-performance-drift to also block on tool latency or output size regressions.
+# Add --strict-values to also block when a case sends another ID, amount, date or choice than its saved good run.
 # Set HABAKI_MAX_TOTAL_USD (e.g. 5) to cap estimated spend across all attempts.
 diff_args=(--format markdown --allow-performance-drift)
 if [[ -n "\${HABAKI_MAX_TOTAL_USD:-}" ]]; then
@@ -129,6 +133,9 @@ exit "$failed"
 `;
 }
 
+/** Said before the preview when it can be, so that nobody answers questions about a rule that can't be saved. */
+export const RULE_EXISTS = "The folder for the rule already exists (--out, or review/ without it), and habaki never overwrites a saved rule. To learn the rule again, move or delete the old folder first. To keep both, choose a new folder with --out.";
+
 export async function saveReview(out: string, contract: BehavioralContractFile, baseline: ScanReport, withPolicy: boolean) {
   const files = [
     ["contract.json", JSON.stringify(contract, null, 2) + "\n"],
@@ -142,7 +149,7 @@ export async function saveReview(out: string, contract: BehavioralContractFile, 
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
     if (code === "EEXIST") {
-      throw new ReviewError("--out already exists. Choose a new directory path; existing reviews are never overwritten.");
+      throw new ReviewError(RULE_EXISTS);
     }
     if (code === "EACCES" || code === "EROFS") {
       throw new ReviewError("Cannot create --out (permission denied or read-only filesystem). Choose a writable directory.");

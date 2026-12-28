@@ -137,6 +137,7 @@ If your old rule needed options, look them up in the old `contract.json`:
 | `selector.tagsAny` | `--selector-tag` |
 | `outcome.forbidTagsAny`, `outcome.forbidExcluded` | `--forbid-tag`, `--forbid-excluded` |
 | `enforceApprovedTools`, if it is `false` | `--allow-new-tools` |
+| `enforceApprovedTools`, if it is `true` | `--strict`, if every new tool still has to fail. Without it, [some only give a warning](protect-design.md#when-a-run-uses-a-new-tool), and [another lookup](protect-design.md#when-the-agent-uses-another-lookup) can replace the one in the rule. A call that the tool [turned down](reference/contract.md#calls-that-the-tool-turns-down) no longer counts as a second one |
 
 You no longer need `--required-arg`. Habaki checks every argument that was copied from a lookup.
 
@@ -154,7 +155,7 @@ Then look at what is in `review-old`:
 
 Delete `review-old` before you commit.
 
-If you keep an old rule, copy `ci.sh` from a new one. The script is the same for every rule. If its cases have names other than `t1`, `t2` and so on, make its baseline again, so that a missing case can be named:
+If you keep an old rule, copy `ci.sh` from a new one. The script is the same for every rule. If its cases have names other than `t1`, `t2` and so on, make its baseline again, so that a missing case can be named. A new baseline also lets `check` [compare what each case sent](protect-design.md#compare-a-case-with-its-saved-good-run) with its good run:
 
 <!-- not run: needs your own rule and runs -->
 ```bash

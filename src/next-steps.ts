@@ -28,12 +28,17 @@ export function unusedCandidate(): string {
     if (!existsSync(name)) return name;
   }
 }
-export const PROTECT_GOOD = "habaki protect --file good.jsonl --out ./review";
+export const PROTECT_GOOD = "habaki protect --file good.jsonl";
+
+/** Where `protect` saves and `check` looks when no folder is named. */
+export const REVIEW_FOLDER = "review";
 
 /** Two recordings never take the same time, so tool latency alone must not fail a first check. */
 export function checkCommand(opts: { file?: string; review?: string; baseline?: boolean; policy?: string } = {}): string {
-  const review = opts.review ?? "review";
+  const review = opts.review ?? REVIEW_FOLDER;
   const baseline = opts.baseline ?? true;
+  // `check` finds this folder itself and then adds the other flags, so the short command does the same.
+  if (review === REVIEW_FOLDER && opts.policy === undefined) return `habaki check --file ${opts.file ?? "candidate.jsonl"}`;
   return [
     `habaki check --contract ${review}/contract.json`,
     ...(baseline ? [`--baseline ${review}/baseline.json`] : []),
@@ -53,6 +58,7 @@ export function startSteps(paint: (command: string) => string = command => comma
      ${paint(recordCandidate())}
      ${paint(checkCommand())}
 
+  Does your agent send its traces to Langfuse? Add --langfuse after "capture".
   Already have a trace export? Skip the recording and pass that file.
   Not sure your traces fit? Add --diagnose to step 2. It saves nothing.`;
 }

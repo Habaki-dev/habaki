@@ -1,3 +1,4 @@
+import { describeCaseValueChanges } from "./case-values.js";
 import { findingTitles } from "./labels.js";
 import { writePrivateFile } from "../private-file.js";
 import { markdownCode } from "../safe-text.js";
@@ -141,8 +142,8 @@ function fmtSignedPct(pct: number | null): string {
 /**
  * Computes a strictly privacy-safe structural & performance diff between two ScanReports.
  */
-export function diffScanReports(before: ScanReport, after: ScanReport, options: { maxTotalUsd?: number } = {}): ReportDiff {
-  const efficiency = compareEfficiency(before, after, options.maxTotalUsd);
+export function diffScanReports(before: ScanReport, after: ScanReport, options: { maxTotalUsd?: number; strictValues?: boolean } = {}): ReportDiff {
+  const efficiency = compareEfficiency(before, after, options.maxTotalUsd, options);
   const regressionReasons = [...efficiency.regressions];
 
   const summary = {
@@ -406,6 +407,7 @@ function costVerdict(e: CostComparison, clean: boolean): string[] {
   if (e.regressions.length) lines.push("Regression flags · " + e.regressions.join(", "));
   if (e.casesNotCompared) lines.push("Cases not compared. " + e.casesNotCompared);
   if (e.missingCases?.length) lines.push(`Missing cases · ${e.missingCases.slice(0, 20).join(", ")}${e.missingCases.length > 20 ? ` and ${e.missingCases.length - 20} more` : ""}`);
+  lines.push(...describeCaseValueChanges(e).map(({ title, text }) => `${title} · ${text}`));
   if (e.limitations.length && !clean) lines.push("Cost not compared. " + e.limitations.join(" "));
   return lines;
 }

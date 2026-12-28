@@ -186,8 +186,14 @@ describe("quiet CI defaults", () => {
   });
 
   it("only lets unfamiliar tools through after an explicit --allow-new-tools approval", async () => {
-    await approve("--no-config");
+    // The name "audit" doesn't say what the tool does, and it isn't given a record.
+    await approve("--no-config", "--strict");
     expect(output.join("\n")).toContain("Allow only the 2 training tools");
+    expect(await verdict(extraRead, ["--no-config"])).toMatchObject({ direct: 1, script: 1, kinds: ["unapproved_tool"] });
+    rmSync(file("review"), { recursive: true });
+    output.length = 0;
+    await approve("--no-config");
+    expect(output.join("\n")).toContain("Any of the 2 training tools");
     expect(await verdict(extraRead, ["--no-config"])).toMatchObject({ direct: 1, script: 1, kinds: ["unapproved_tool"] });
     rmSync(file("review"), { recursive: true });
 
@@ -201,10 +207,10 @@ describe("quiet CI defaults", () => {
     output.length = 0;
     await approve("--no-config", "--allow-new-tools");
     expect(output.join("\n")).toMatch(/Only warn on tools outside the 2 in training, including writes/);
-    expect(output.join("\n")).toContain("Warnings that will not block CI · new_optional_tool");
+    expect(output.join("\n")).toContain("Warnings that will not block CI · unexpected_write");
     const rule = (await readContractFile(file("review/contract.json"))).contracts[0]!;
     expect(rule.hardInvariants.enforceApprovedTools).toBe(false);
-    expect(await verdict(extraRead, ["--no-config"])).toMatchObject({ direct: 0, script: 0, kinds: ["new_optional_tool"] });
+    expect(await verdict(extraRead, ["--no-config"])).toMatchObject({ direct: 0, script: 0, kinds: ["unexpected_write"] });
     expect(await verdict(c => { extraRead(c); c.observations.pop(); }, ["--no-config"])).toMatchObject({ direct: 1, script: 1 });
   }, 60_000);
 });

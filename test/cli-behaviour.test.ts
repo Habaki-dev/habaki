@@ -403,7 +403,7 @@ describe("first run", () => {
     const none = record("0");
     expect(none.code).toBe(0);
     expect(none.err).toContain("No traces arrived.");
-    expect(existsSync(/Examples: (.+)/.exec(none.err)![1]!)).toBe(true);
+    expect(existsSync(/Find your setup: (.+)/.exec(none.err)![1]!)).toBe(true);
     const failed = record("process.exit(254)");
     expect(failed.code).toBe(254);
     expect(failed.err).toContain("Your command exited 254 before any traces arrived. Fix that first, then record again.");
@@ -412,9 +412,9 @@ describe("first run", () => {
     mkdirSync(file("review"));
     writeFileSync(file("review/contract.json"), "{}");
     const small = record("", { CASES: "1" });
-    expect(small.err).toContain("Next: habaki check --contract review/contract.json --file runs.jsonl --no-config\n");
+    expect(small.err).toContain("Next: habaki check --file runs.jsonl\n");
     writeFileSync(file("review/baseline.json"), "{}");
-    expect(record("").err).toContain("--baseline review/baseline.json --file runs.jsonl");
+    expect(record("").err).toContain("Next: habaki check --file runs.jsonl\n");
   }, 30_000);
 
   it("explains a missing trace file without repeating its name", () => {

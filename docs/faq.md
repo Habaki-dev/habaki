@@ -11,7 +11,11 @@ order: 9
 
 ### What does Habaki do, in one sentence?
 
-It learns which action your agent must take from a few good runs, then fails your build when a later run skips that action, repeats it, or uses the wrong ID.
+It learns which action your agent must take from a few good runs, then fails your build when a later run skips that action, repeats it, or uses an ID that it didn't look up in that run.
+
+### Does it notice every wrong ID?
+
+No. It notices an ID that came from nowhere in the run, and, in a test case with exactly the same input, [another ID than in the saved good run](protect-design.md#compare-a-case-with-its-saved-good-run). If the agent looks up the wrong order and refunds that one, and there is no saved run to compare with, the run passes.
 
 ### Does it use a model to judge runs?
 

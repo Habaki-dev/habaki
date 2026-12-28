@@ -31,6 +31,7 @@ Habaki needs Node.js 22 or later. Check with `node --version`.
 `capture` started your program, but the program sent nothing. The usual reasons:
 
 - **It ended before its traces were sent.** Most OpenTelemetry setups send every few seconds. Flush before the program ends: `provider.force_flush()` in Python, `await provider.forceFlush()` in Node.js.
+- **It sends its traces to Langfuse.** Run the same command with [`--langfuse`](traces/langfuse.md).
 - **Tracing isn't turned on,** or the exporter has a fixed address. It must use `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, which `capture` sets.
 - **It exports over gRPC.** Use the OTLP exporter for HTTP.
 
@@ -94,6 +95,14 @@ Two runs share a trace ID, a `case:` tag or an input. `--diagnose` calls this `t
 
 Your tracing setup leaves out tool data. Turn content capture on and record again. In PydanticAI that is `InstrumentationSettings(include_content=True)`.
 
+### `failed or had a call that failed`
+
+In the runs that the message names, a tool that isn't a lookup replied with an error that may hide a change, or the whole run failed. Look at what happened, and record those runs again. A failed lookup is fine, and so is a call that the tool [clearly turned down](protect-design.md#when-a-good-run-has-a-call-that-failed). If you didn't name the action, add `--require-outcome`, because Habaki can leave out more failed calls then.
+
+### `act on the same record`
+
+Every run is about the same customer, order or line, so an agent that always sends one fixed ID would pass too. Give your test cases at least two different records. If your test system has only one, add a second.
+
 ### `cut long texts`
 
 Your tracing setup records only the start of long texts. The ID may be in the part that is missing, or two different inputs may look the same. Raise the limit in the tracing setup, or have it record the full text, and record the runs again. The runs you have can't be repaired.
@@ -151,7 +160,7 @@ Habaki shows a tool name only when it uses a to z, digits and `_ . : -`, has 128
 
 There was no terminal to ask in. Read the rule, then run the command again with `--approve`.
 
-### `--out already exists`
+### `The folder for the rule already exists`
 
 `protect` never replaces a saved rule. Pick a new folder and compare the two.
 
@@ -175,7 +184,7 @@ The value is written in another form than in the lookup's reply or the input, an
 
 ### `Called unexpected tool`
 
-The agent used a tool that wasn't in the good runs. If it only reads, mark it as `read_only` and `verified` in `review/habaki.config.json`, and pass that file to `check`. `ci.sh` finds it there. If it changes something, make a new rule. [When your agent is meant to change](tutorials/change-the-rule.md) shows both.
+The agent used a tool that wasn't in the good runs, and it may have [changed the record in your rule](protect-design.md#when-a-run-uses-a-new-tool). If it only reads, mark it as `read_only` and `verified` in `review/habaki.config.json`, and pass that file to `check`. `ci.sh` finds it there. If it changes something, make a new rule. [When your agent is meant to change](tutorials/change-the-rule.md) shows both.
 
 ### `Can't tell: got string "true"`
 

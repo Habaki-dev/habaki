@@ -1,3 +1,5 @@
+import { describeCaseValueChanges } from "./case-values.js";
+import { unexpectedWrites } from "./unexpected-writes.js";
 import { plural } from "../messages.js";
 import { spawn } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
@@ -20,7 +22,7 @@ import {
   describeComparisonGap,
   describeAlso,
   describeNoMatch,
-  describeRefused,
+  describeUncounted,
   describeRuleInPlainEnglish,
   plainCaseHeadline,
   plainExplanation,
@@ -567,11 +569,13 @@ export function renderCheckHtmlReport(input: CheckHtmlInput): string {
     : effectiveDiffFailing && report.passed
       ? "The rules passed, but the runs are worse than the baseline."
       : describeReportHeadline(report, caseDetails);
+  const unexpected = unexpectedWrites(report, caseDetails, { tool: name => safeTool(name, privacy) ?? "A tool" });
   const noMatch = describeNoMatch(report);
   const title = `habaki: ${verdict} · ${subtitle} (${plural(caseDetails.length, "run")})`;
 
   const outcomes = report.outcomes;
   const forbid = outcomes?.forbidden;
+  const uncounted = outcomes && describeUncounted(outcomes);
   const hasRealCost = Boolean(
     efficiency &&
     efficiency.estimatedTotalUsd !== null &&
@@ -668,6 +672,7 @@ export function renderCheckHtmlReport(input: CheckHtmlInput): string {
   const caseNote = [
     missing.length ? `Missing cases: ${missing.slice(0, 20).join(", ")}${missing.length > 20 ? ` and ${missing.length - 20} more` : ""}.` : "",
     diff?.efficiency.casesNotCompared ? `Cases not compared. ${diff.efficiency.casesNotCompared}` : "",
+    ...(diff ? describeCaseValueChanges(diff.efficiency).map(({ title, text }) => `${title}: ${text}`) : []),
   ].filter(Boolean).join(" ");
   const diffBanner = diff
     ? `<div class="banner ${effectiveDiffFailing ? "banner-warn" : "banner-neutral"}">
@@ -739,6 +744,7 @@ export function renderCheckHtmlReport(input: CheckHtmlInput): string {
     .v-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); }
     .v-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
     .v-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+    .unexpected { margin: 10px 0 0; padding: 10px 12px; border: 1px solid currentColor; border-left-width: 5px; border-radius: 6px; font-size: 14px; line-height: 1.45; }
     .hero-headline { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 650; letter-spacing: -0.015em; }
     .stats-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
     .stat-pill { font: 600 12.5px/1.2 var(--sans); padding: 4px 10px; border-radius: 999px; }
@@ -866,6 +872,7 @@ export function renderCheckHtmlReport(input: CheckHtmlInput): string {
         <div class="hero-row">
           <span class="verdict-pill ${verdictCls}">${verdict}</span>
           <h1 class="hero-headline">${esc(headline)}</h1>
+          ${unexpected.map(({ text, howToFail }) => `<p class="unexpected"><strong>Unexpected change:</strong> ${esc(text)} ${esc(howToFail)}</p>`).join("")}
         </div>
         <div class="stats-strip">
           ${outcomes
@@ -874,7 +881,7 @@ export function renderCheckHtmlReport(input: CheckHtmlInput): string {
           ${failedCases.length ? `<span class="stat-pill v-danger">${failedCases.length} failed</span>` : ""}
           ${cantTellCases.length ? `<span class="stat-pill v-warn">${cantTellCases.length} can't tell</span>` : ""}
           ${forbid ? `<span class="stat-pill ${forbid.violated ? "v-danger" : "v-ok"}">Forbidden branches: ${forbid.checked - forbid.violated}/${forbid.checked} clean</span>` : ""}
-          ${outcomes?.refused ? `<span class="stat-pill stat-neutral">Calls: ${esc(describeRefused(outcomes.refused))}</span>` : ""}
+          ${uncounted ? `<span class="stat-pill stat-neutral">Calls: ${esc(uncounted)}</span>` : ""}
           ${costChip}
         </div>
       </div>
