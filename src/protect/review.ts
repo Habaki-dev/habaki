@@ -1505,13 +1505,13 @@ function findRetryKey(runs: NormalizedTrace[], tool: string): string | undefined
 }
 
 /** What a new rule tolerates unless the person asked for --strict. Rules from older versions don't have these keys. */
-const tolerances = ({ strict, allowNewTools }: Choices): Pick<WorkflowContract["hardInvariants"], "warnOnNewReads" | "warnOnSeparateWork" | "acceptOtherLookups"> =>
-  strict ? {} : { ...(allowNewTools ? {} : { warnOnNewReads: true, warnOnSeparateWork: true }), acceptOtherLookups: true };
+const tolerances = ({ strict, allowNewTools }: Choices): Pick<WorkflowContract["hardInvariants"], "warnOnNewReads" | "warnOnSeparateWork" | "warnOnRepeatedLookups" | "acceptOtherLookups"> =>
+  strict ? {} : { ...(allowNewTools ? {} : { warnOnNewReads: true, warnOnSeparateWork: true }), warnOnRepeatedLookups: true, acceptOtherLookups: true };
 
 /** The same rule as with --strict. */
 export function makeStrict({ contracts }: BehavioralContractFile): void {
   for (const { hardInvariants } of contracts) {
-    for (const key of ["warnOnNewReads", "warnOnSeparateWork", "acceptOtherLookups"] as const) delete hardInvariants[key];
+    for (const key of ["warnOnNewReads", "warnOnSeparateWork", "warnOnRepeatedLookups", "acceptOtherLookups"] as const) delete hardInvariants[key];
     delete hardInvariants.outcome?.ignoreClearRefusals;
     delete hardInvariants.outcome?.retryKeyPath;
   }
@@ -3355,7 +3355,7 @@ export function reviewRuns(
         `  Suggested         --strict, because ${tool} may move money or be hard to undo. Then a run fails if it changes anything with a tool that the good runs never used.${outcome.retryKeyPath ? ` A second try with the same "${outcome.retryKeyPath}" then fails too.` : ""}`,
       ] : []),
     ]),
-    `  Always fails on   The same call repeated more often than in training, a retry after an error on a tool that isn't a lookup${asks.length ? " and doesn't only ask" : ""}, or a high-severity security finding`,
+    `  Always fails on   ${choices.strict ? "The same call repeated more often than in training" : "The same call repeated more often than in training, if it isn't a lookup or runs more than 10 times"}, a retry after an error on a tool that isn't a lookup${asks.length ? " and doesn't only ask" : ""}, or a high-severity security finding`,
     ...accepted.map(({ call, runs }, i) => `  ${(i ? "" : "Accepted").padEnd(17)} ${describeAcceptedCalls([call])} (--accept-call ${call.tool}=${call.kind}) · ` +
       (runs ? `needed in ${runs} of ${training.length + holdout.length} runs` : "no good run needs it, so leave it out")),
     ...(accepted.length ? ["                    habaki doesn't judge what such a call does. Common destructive commands, credential files and cloud metadata still fail. Other dangerous commands, such as terraform destroy, don't."] : []),

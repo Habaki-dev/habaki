@@ -145,6 +145,8 @@ const before = {
   "check_job, for a job in the input": waitAct("check_job"),
 };
 
+/** Rules made with --strict, and those from 1.0.0-rc.1, fail on every repeat. By default a few only warn: test/repeated-lookups.test.ts. */
+const strictOnRepeats = () => editContract(file => { delete file.contracts[0].hardInvariants.warnOnRepeatedLookups; });
 const learnAgent = (agent: Agent, flags = agent.flags) => learn(agent.good.map((times, i) => agent.run(i + 1, waiting(agent, times))), flags);
 
 describe.each(Object.entries({ ...after, ...before }))("an agent that waits: %s", (_, agent) => {
@@ -156,6 +158,7 @@ describe.each(Object.entries({ ...after, ...before }))("an agent that waits: %s"
 
   it("fails when it keeps asking after the job was done, or starts it twice", async () => {
     await learnAgent(agent);
+    strictOnRepeats();
     expect(await verdict(agent.run(9, [...waiting(agent, 2), ...Array<string>(9).fill(agent.done)]))).toMatch(/^Repeated \w+ in a loop$/);
     if (agent.run(9, []).calls.length > 1) expect(await verdict(agent.run(9, waiting(agent, 3), { startsTwice: true }))).not.toBe("passes");
   });
@@ -229,6 +232,7 @@ describe("what a wait doesn't excuse", () => {
   ])("a lookup in a loop, when %s", async (__, reply) => {
     const ticket = (n: number): Run => ({ input: { ticket: `TK-${n}` }, calls: [["tickets_get", { id: `TK-${n}` }, { id: `TK-${n}`, subject: "Card" }], ["tickets_close", { id: `TK-${n}` }, { ok: true }]] });
     await learn([1, 2, 3, 4, 5].map(ticket));
+    strictOnRepeats();
     const [, close] = ticket(9).calls;
     const { code, text } = await check([{ input: { ticket: "TK-9" }, calls: [...[1, 2, 3, 4].map((i): Call => ["tickets_get", { id: "TK-9" }, reply(i)]), close!] }]);
     expect(code).toBe(1);
@@ -340,6 +344,7 @@ describe("good runs that each asked only once", () => {
     const agent = startWaitAct("build_status", [2, 2, 2, 2, 2], (_, state, i) => state === "passed" ? "The build has finished." : `The build is at ${i * 7}%.`);
     expect(await learnAgent(agent)).toContain("The good runs waited, but habaki found no field in the reply that says when the work is done.");
     expect(await verdict(agent.run(9, ["running"]))).toBe("passes");
+    strictOnRepeats();
     expect((await follow(agent.run(9, waiting(agent, 8)))).code).toBe(0);
   });
 
@@ -502,6 +507,7 @@ describe("the advice in a failure", () => {
 
   it("works for a lookup that ran three times, and still catches four", async () => {
     await learn([1, 2, 3, 4, 5].map(n => lookups(n, charge(n))));
+    strictOnRepeats();
     const result = await follow(lookups(9, charge(9), charge(9), charge(9)));
     expect([result.advice, result.code], result.text).toEqual(["limit", 0]);
     expect(await verdict(lookups(9, charge(9), charge(9), charge(9), charge(9)))).toBe("Repeated orders_lookup in a loop");
@@ -510,6 +516,7 @@ describe("the advice in a failure", () => {
 
   it("works for a lookup whose reply changed", async () => {
     await learn([1, 2, 3, 4, 5].map(n => lookups(n, charge(n))));
+    strictOnRepeats();
     const result = await follow(lookups(9, charge(9), charge(9, { note: "Called back" })));
     expect([result.advice, result.code], result.text).toEqual(["settings", 0]);
   });

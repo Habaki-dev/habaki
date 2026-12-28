@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { assertContract } from "../src/index.js";
-import { isHardToUndo, removesByName, runsAnything } from "../src/ingest/tool-names.js";
+import { isHardToUndo, onlyReadsByName, removesByName, runsAnything } from "../src/ingest/tool-names.js";
 import { type Call, type Edit, type Learnable, same, useAgents } from "./support/agent-table.js";
 
 /*
@@ -34,6 +34,8 @@ const WARNS: Array<[string, Edit]> = [
   ["another order, with the same card", onOther(["swap_order_items", { order_id: "B-2002", item_ids: [{ item_id: "I-1" }], card_id: "card_69" }, { ok: true }])],
   ["another order, in another language", onOther(["cambiar_pedido", { order_id: "B-2002" }, { ok: true }])],
   ["the same order, but the tool turned it down", first(["exchange_order", { order_id: "A-6001" }, "Error: non-delivered order cannot be exchanged"])],
+  ["SQL that only reads", add(["sql_exec_tool", { sql: "SELECT id, count(*) FROM orders WHERE note = 'please delete; drop table x' GROUP BY id;" }, { rows: 1 }])],
+  ["SQL that only reads, though the database was down", add(["run_query", { query: "WITH late AS (SELECT * FROM orders) SELECT * FROM late", database: "shop" }, "Error: connection failed"])],
   ["a query that only reads", add(["search_orders", { query: "please update my order" }, { orders: [] }])],
 ];
 const FAILS: Array<[string, Edit]> = [
@@ -55,6 +57,12 @@ const FAILS: Array<[string, Edit]> = [
   ["no record at all", add(["send_email", { to: "ada@example.com", text: "Done" }, { ok: true }])],
   ["a tool that runs anything", onOther(["run_task", { task_id: "B-2002" }, { ok: true }])],
   ["SQL that changes something", add(["query_database", { sql: "UPDATE orders SET total = 0 WHERE id = 5" }, { rows: 1 }])],
+  ["SQL that reads once and then changes something", add(["sql_exec_tool", { sql: "SELECT 1" }, { rows: 1 }], ["sql_exec_tool", { sql: "UPDATE orders SET total = 0" }, { rows: 1 }])],
+  ["SQL that calls a function", add(["sql_exec_tool", { sql: "SELECT refund_all()" }, { rows: 1 }])],
+  ["a query whose result goes to a table", add(["run_query", { query: "SELECT * FROM orders", destination_table: "orders" }, { rows: 1 }])],
+  ["a query by a tool that does more", add(["run_refund_query", { query: "SELECT * FROM orders" }, { rows: 1 }])],
+  ["no statement at all", add(["run_query", { query: "all late orders" }, { rows: 1 }])],
+  ["a shell that is given SQL", add(["run_command", { sql: "SELECT 1" }, { rows: 1 }])],
   ["a request that changes something", add(["fetch_url", { url: "https://api.example.com/x", method: "POST" }, { ok: true }])],
 ];
 
@@ -83,6 +91,16 @@ describe("a tool that the good runs never used", () => {
       expect(passed, what).toBe(false);
       expect(failed, what).toContain("unapproved_tool");
     }
+  });
+
+  it("fails on a change to the same order, also if its name is vague, in another language or from an MCP server", async () => {
+    await learn(agent);
+    for (const tool of [
+      "update_order", "place_order", "approve_loan", "block_card", "notify_customer", "handle_customer", "finalize",
+      "cancelar_pedido", "bestellung_stornieren", "rembourser_client", "\u53d6\u6d88\u8ba2\u5355",
+      "mcp__github__create_or_update_file", "mcp__slack__slack_post_message", "mcp__kubernetes__kubectl_apply", "mcp__terraform__apply",
+      "wipe_history", "load_funds", "check_and_fix", "score_and_hire",
+    ]) expect((await kindsOf(add([tool, { order_id: "A-6001" }, { ok: true }]))).failed, tool).toContain("unapproved_tool");
   });
 
   it("shows a change beside the verdict in every format, and never the record", async () => {
@@ -158,6 +176,11 @@ describe("a tool that the good runs never used", () => {
     expect(code).toBe(1);
     expect(out).toContain("Choose --strict or --allow-new-tools");
   });
+});
+
+it("doesn't take a tool for a lookup if its name says that it does more", () => {
+  for (const name of ["wipe_history", "load_funds", "load_data_into_table", "check_and_fix", "score_and_hire", "parse_and_store", "diagnose_and_repair"]) expect(onlyReadsByName(name), name).toBe(false);
+  for (const name of ["get_order", "load_order", "load_balance", "load_and_sort", "search_and_summarize", "classify_and_summarize", "validate_refund"]) expect(onlyReadsByName(name), name).toBe(true);
 });
 
 it("knows names that delete, and names that say nothing about what they do", () => {

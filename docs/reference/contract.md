@@ -107,13 +107,14 @@ A rule with an `outcome` needs either `tagsAny` or `allTraces`.
 | `waits` | Optional. The status checks that have to say that a job is done. See [below](#waits) |
 | `stepReplies` | Optional. What earlier tools have to reply before the write may run. See [below](#stepreplies) |
 | `enforceApprovedTools` | `true` fails a run that uses a tool outside `approvedTools`. With an `outcome`, a tool that your policy marks as verified and read-only only warns. The next two keys let more tools through. `--allow-new-tools` sets this to `false` |
-| `warnOnNewReads` | `true` warns, instead of failing, about a new tool whose name says that it only reads or calculates. Left out with `--strict` and in rules from 1.0.0-rc.1 |
+| `warnOnNewReads` | `true` warns, instead of failing, about a new tool whose name says that it only reads or calculates, or that was only sent [database queries that read](../protect-design.md#when-a-run-uses-a-new-tool). Left out with `--strict` and in rules from 1.0.0-rc.1 |
 | `acceptOtherLookups` | `true` lets [another lookup](../protect-design.md#when-the-agent-uses-another-lookup) take the place of `requiredReadTool`, if that one never ran and the other opened the same record before the action. Left out with `--strict` and in rules from 1.0.0-rc.1 |
 | `warnOnSeparateWork` | `true` warns, instead of failing, about a new tool that was used on another record than the action, if the agent had opened that record before. [How Habaki tells](../protect-design.md#when-a-run-uses-a-new-tool). Left out with `--strict` and in rules from 1.0.0-rc.1 |
 | `approvedTools` | Tools the rule expects |
 | `consumerOutputPaths` | Fields a tool's output must contain because a later step uses them: `canonicalToolKey`, `requiredSuccessPaths`, and `emptyArrayTolerant`, which accepts an empty list |
 | `failOnHighSeveritySecurity` | Fail on a [security finding](results.md#security-findings) of high severity |
 | `failOnRepeatLoops` | Fail when a tool is called with the same input more often than `maxExactRepeats` |
+| `warnOnRepeatedLookups` | `true` warns, instead of failing, about a [lookup that runs too often](../protect-design.md#when-a-lookup-runs-twice), up to 10 times. Left out with `--strict` and in rules from 1.0.0-rc.1 |
 | `failOnUnverifiedRetry` | Fail when a tool that may change something is called again after an error |
 
 ### outcome

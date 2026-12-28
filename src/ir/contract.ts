@@ -394,6 +394,8 @@ export const WorkflowContractSchema = z.object({
      */
     warnOnNewReads: z.literal(true).optional(),
     warnOnSeparateWork: z.literal(true).optional(),
+    /** With failOnRepeatLoops, a lookup that runs too often gives a warning. Older versions skip the key, and then fail such a run. */
+    warnOnRepeatedLookups: z.literal(true).optional(),
     /**
      * If the lookup in a rule never ran, another lookup that returned the same value before the action counts as well.
      * Older versions skip the key, and then fail such a run.
@@ -735,6 +737,7 @@ export type CheckWarningKind =
   | "latency_ceiling_regression"
   | "new_optional_tool"
   | "unexpected_write"
+  | "repeated_lookup"
   | "first_step_unchecked"
   | "list_items_unchecked"
   | "no_matching_traces";

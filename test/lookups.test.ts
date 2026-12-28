@@ -562,6 +562,8 @@ describe("which tools count as lookups", () => {
     const { contract, preview } = learn(IDS.map(id => rename(named(id))));
     expect(preview).toContain("Lookups           crm_get_ticket may run twice, and be tried again up to 2 times after an error");
     expect(preview).not.toContain("Not a lookup?");
+    // By default a rule only warns, see test/repeated-lookups.test.ts.
+    delete contract.contracts[0]!.hardInvariants.warnOnRepeatedLookups;
     const again = (...calls: Call[]) => check(rename(named(4522, [...calls, assign(4522)])), contract).reasons;
     expect(again(get(4522), get(4522))).toEqual([]);
     expect(again(get(4522), get(4522), get(4522))).toEqual(["repeat_loop_violation"]);

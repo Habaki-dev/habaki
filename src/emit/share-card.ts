@@ -183,6 +183,7 @@ const CLOSED_CHECK_LABELS: Record<string, string> = {
   latency_ceiling_regression: "Latency regression",
   new_optional_tool: "New optional tool",
   unexpected_write: "Unexpected change",
+  repeated_lookup: "Repeated lookup",
   first_step_unchecked: "First step not checked",
   list_items_unchecked: "Items of a list not compared",
   no_matching_traces: "No matching traces",
@@ -370,6 +371,7 @@ function collectClosedCheckFailureClasses(
       kind === "latency_ceiling_regression" ||
       kind === "new_optional_tool" ||
       kind === "unexpected_write" ||
+      kind === "repeated_lookup" ||
       kind === "first_step_unchecked" ||
       kind === "list_items_unchecked" ||
       kind === "no_matching_traces"

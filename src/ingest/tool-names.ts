@@ -382,6 +382,25 @@ export const runsAnything = (toolKey: string, mcpServer?: string): boolean => {
   const words = wordsOf(toolKey, mcpServer);
   return words.every(word => SAYS_NOTHING.has(word)) || words.some(word => RUNS_ANYTHING.has(word));
 };
+/** Words that may follow "and" in the name of a tool that only reads: `search_and_summarize`. */
+const ALSO_READS = new Set([...LOOKUP_VERBS, ...LEADING_LOOKUP_VERBS, ...LEADING_READS, ...WORKS_OUT, "filter", "format", "sort"]);
+/**
+ * Stricter than the role "reads", for a tool that no good run used. `wipe_history` and `load_funds` end or begin like
+ * lookups, and `score_and_hire` does a second thing.
+ */
+export const onlyReadsByName = (toolKey: string, mcpServer?: string): boolean => {
+  const words = wordsOf(toolKey, mcpServer);
+  return toolRole(toolKey, mcpServer) === "reads" && !removesByName(toolKey, mcpServer) &&
+    !(words[0] === "load" && words.some(word => /^(?:card|cash|fund|into|money|wallet)s?$/.test(word))) &&
+    !words.some((word, i) => (word === "and" || word === "then") && !ALSO_READS.has(words[i + 1]!));
+};
+/** `sql_exec_tool`, `run_query` and `execute_statement`: what they do is in the statement. `export_query` and `run_refund_query` do more. */
+const STATEMENTS = new Set(["database", "db", "queries", "query", "sql", "statement"]);
+export const runsStatements = (toolKey: string, mcpServer?: string): boolean => {
+  const words = wordsOf(toolKey, mcpServer);
+  return words.some(word => STATEMENTS.has(word)) && !words.some(word => word !== "exec" && word !== "execute" && word !== "run" &&
+    [NOT_A_LOOKUP, MAYBE_AN_ACTION, ALSO_AN_ACTION, CLEARLY_AN_ACTION, CHANGES, REMOVES, REPORTS_ON_WORK, MONEY].some(known => known.has(word)) || /^(?:record|schedule)$/.test(word));
+};
 /** Verbs for things that can't be taken back, or only with help from somebody else. */
 const HARD_TO_UNDO = new Set(["book", "buy", "cancel", "charge", "credit", "debit", "deploy", "email", "grant", "merge", "pay", "payroll", "publish", "purchase", "reset", "revoke", "sell", "send", "ship", "trade", "transfer", "wire", "withdraw"]);
 /** `create_refund`, `send_email` and `delete_user`: a rule for one of these should be as strict as it can be. */
