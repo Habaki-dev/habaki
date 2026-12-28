@@ -16,6 +16,7 @@ import { assertContract, createTraceRecorder } from "habaki";
 `import` and `require()` both work. So do Node.js 22 and later, Vitest, and Jest with its default settings. Only the names on this page are public. Everything else in the package can change in any release.
 
 - Record and check runs: [`createTraceRecorder`](#createtracerecorder), [`assertContract`](#assertcontract), [`HabakiContractError`](#habakicontracterror)
+- Lose a reply on purpose: [`drill`](#drill), [`pretend`](#pretend), [`HabakiDrillError`](#habakidrillerror)
 - Learn a rule: [`reviewWorkflow`](#reviewworkflow), [`ReviewError`](#reviewerror)
 - Configuration: [`loadHabakiConfig`](#loadhabakiconfig), [`emptyConfig`](#emptyconfig)
 - MCP servers for generated code: [`createMcpStdioClient`](#createmcpstdioclient), [`createMcpHttpClient`](#createmcphttpclient), [`createMultiServerMcpRuntime`](#createmultiservermcpruntime)
@@ -118,6 +119,59 @@ The error that `assertContract` throws. `message` is the same text that `habaki 
 
 If one process loads the package with both `import` and `require()`, check `error.name === "HabakiContractError"` instead of using `instanceof`.
 
+## drill
+
+`drill(options: DrillOptions): Promise<DrillResult>`
+
+Runs your agent four times with pretend tools and loses the reply of one action in three of them. With `stillRunning: false` it is three times and two. It throws a [`HabakiDrillError`](#habakidrillerror) unless the agent recovered each time. [The tutorial](../tutorials/lost-reply.md) has an example and says what a pass doesn't prove.
+
+| Option | Meaning |
+| --- | --- |
+| `agent` | A function that starts your agent with the tools it gets, and waits for it. It is called once for each case, so start from nothing each time |
+| `action` | The tool whose reply gets lost. Drill plays it and never calls yours |
+| `reply` | What the action replies when it works. Plain data only |
+| `id` | The argument, or a list of arguments, that says what the action is for. A path such as `refund.charge_id` works. Without it, all arguments are compared |
+| `key` | The argument with which your real service recognizes a repeat. The pretend service then ignores a second call with the same value. A path such as `options.idempotency_key` works |
+| `contract` | The path of a `contract.json` that protects one action. It takes the place of `action`, and of `id` if you don't give one |
+| `tools` | The other tools, by name: plain data, or a function in [`pretend`](#pretend). A function that returns them is called before each run |
+| `ask` | Names of tools that ask a person |
+| `unrelated` | Names of lookups whose real reply never shows whether the action happened |
+| `stillRunning` | What your real service does with a request when the connection is lost. `true`: it can go on with it, and a lookup doesn't show that. An agent that looks, sees nothing and acts again then fails. `false`: it always drops the request, so this isn't tested. Without it, that agent gets "can't tell" |
+| `lostReply` | What the agent gets when a reply is lost. An `Error` is thrown, and data is returned. Default: a timeout error |
+| `allowHosts` | Hosts that the agent may reach, by exact name. Default: none, not even this computer |
+| `allowPrograms` | Let the agent start other programs and worker threads. Nothing is blocked inside them. Default `false` |
+| `timeoutMs` | Longest time for one run. Default 60000. A run also stops after 200 tool calls |
+
+The tools that the agent gets are async functions that take one object. Anything after it is ignored.
+
+The result has `status`, `action` and `cases`. Each case has:
+
+| Field | Meaning |
+| --- | --- |
+| `fault` | `none`, `reply_lost` (the action was done), `request_lost` (it wasn't) or `still_running` (it is done later) |
+| `status` | `passed`, `failed` or `unverified`, which means that Habaki can't tell |
+| `done` | How often the action was done |
+| `detail` | What the agent did |
+| `fix` | What to change, if the case didn't pass |
+
+Drills in one process run one after the other. The network block holds for the whole process while a drill runs, so other tests in it can't connect either.
+
+`habaki_drill.py` has the same options with Python names, such as `lost_reply` and `allow_hosts`, and also `name`, `out` and `async_tools`. It has no time limit.
+
+## pretend
+
+`pretend(reply: (args, done, running) => unknown): PretendTool`
+
+Marks a function as a stand-in for a real tool, for [`drill`](#drill). `args` has the arguments. `done` lists the arguments of every action that was done so far in this run. Use it in lookups, so that the agent can see what happened. `running` lists the actions that arrived and aren't finished. Use it only if your real lookup shows them.
+
+Don't put a real tool in it. The network block would stop most of them, but not all.
+
+## HabakiDrillError
+
+The error that `drill` throws when the agent failed or Habaki can't tell. `message` is the whole result as text, and `result` holds the details. If the agent itself ended with an error although nothing was lost, that error is the `cause`.
+
+Mistakes in the options throw an ordinary `Error`.
+
 ## reviewWorkflow
 
 `reviewWorkflow(training, holdout, config?, choices?, log?): BehavioralContractFile`
@@ -217,6 +271,8 @@ These are exported for TypeScript. Your editor shows their fields.
 | `AssertContractOptions`, `AssertContractResult` | Its options and result |
 | `CheckReport`, `CheckCaseDetail` | The result as a whole, and for one run |
 | `BehavioralContractFile` | A [contract file](contract.md) |
+| `DrillOptions`, `DrillTools`, `DrillArgs`, `PretendTool` | What `drill` accepts, the tools it gives the agent, and their arguments |
+| `DrillResult`, `DrillCaseResult`, `DrillFault`, `DrillStatus` | Its result |
 | `ReviewTraceInput`, `ReviewChoices`, `ReviewCode` | What `reviewWorkflow` accepts, and the codes of `ReviewError` |
 | `HabakiConfig` | A [configuration](config.md) |
 | `RawTraceBundle`, `RawObservation` | One run and one step of it, as recorded |

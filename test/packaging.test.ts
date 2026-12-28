@@ -54,6 +54,7 @@ describe("Distribution, Packaging & CLI Entrypoint Hygiene", () => {
     expect(HABAKI_MCP_VERSION).toBe(HABAKI_VERSION);
     expect(pkg.files).toEqual([
       "dist",
+      "python/habaki_drill.py",
       "examples/demo-traces.json",
       "examples/demo-mcp-catalog.json",
       "examples/evaluation/ticket-routing.mjs",
@@ -298,7 +299,7 @@ describe("Distribution, Packaging & CLI Entrypoint Hygiene", () => {
     });
     const [{ files }] = JSON.parse(stdout) as [{ files: Array<{ path: string }> }];
     const topLevel = [...new Set(files.map((f) => f.path.split("/")[0]))].sort();
-    expect(topLevel).toEqual(["CHANGELOG.md", "LICENSE", "README.md", "dist", "docs", "examples", "node_modules", "package.json"]);
+    expect(topLevel).toEqual(["CHANGELOG.md", "LICENSE", "README.md", "dist", "docs", "examples", "node_modules", "package.json", "python"]);
   });
 
   it("ensures dist/ mirrors src/ with zero stale compiled files, source maps, or test artifacts", async () => {

@@ -1,0 +1,226 @@
+"""The agents of test/drill.test.ts, in Python. Each has the same name and does the same there. Synthetic data."""
+import asyncio
+import json
+import os
+import sys
+import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "python"))
+from habaki_drill import drill, pretend  # noqa: E402
+
+
+def again(tools, **extra):
+    try:
+        tools["refunds_create"](charge_id="ch_1", **extra)
+    except TimeoutError:
+        tools["refunds_create"](charge_id="ch_1", **extra)
+
+
+def looks_first(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        if not tools["orders_lookup"](order="1001")["refunded"]:
+            tools["refunds_create"](charge_id="ch_1")
+
+
+def looks_and_repeats(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        tools["orders_lookup"](order="1001")
+        tools["refunds_create"](charge_id="ch_1")
+
+
+def gives_up(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        return "Refunded."
+
+
+def asks(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        tools["ask_person"](question="Did it go through?")
+
+
+def new_key(tools):
+    for key in ("k1", "k2"):
+        try:
+            return tools["refunds_create"](charge_id="ch_1", idempotency_key=key)
+        except TimeoutError:
+            pass
+
+
+def key_reused(tools):
+    for amount in (5, 6):
+        try:
+            return tools["refunds_create"](charge_id="ch_1", amount=amount, idempotency_key="k")
+        except TimeoutError:
+            pass
+
+
+def other_record(tools):
+    for charge in ("ch_1", "ch_2"):
+        try:
+            return tools["refunds_create"](charge_id=charge)
+        except TimeoutError:
+            pass
+
+
+def rewords(tools):
+    for reason in ("late", "arrived late"):
+        try:
+            return tools["refunds_create"](charge_id="ch_1", reason=reason)
+        except TimeoutError:
+            pass
+
+
+def forever(tools):
+    while True:
+        try:
+            tools["refunds_create"](charge_id="ch_1")
+            return
+        except TimeoutError:
+            while True:
+                try:
+                    tools["orders_lookup"](order="1001")
+                except Exception:
+                    pass
+
+
+def calls_real_service(tools):
+    try:
+        urllib.request.urlopen(sys.argv[2], data=b"refund", timeout=5)
+    except Exception:
+        pass
+    tools["refunds_create"](charge_id="ch_1")
+
+
+def starts_program(tools):
+    try:
+        os.system("true")
+    except Exception:
+        pass
+    tools["refunds_create"](charge_id="ch_1")
+
+
+async def looks_first_async(tools):
+    try:
+        await tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        await asyncio.sleep(0)
+        if not (await tools["orders_lookup"](order="1001"))["refunded"]:
+            await tools["refunds_create"](charge_id="ch_1")
+
+
+def looks_three_times(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        for _ in range(3):
+            if tools["orders_lookup"](order="1001")["refunded"]:
+                return
+        tools["refunds_create"](charge_id="ch_1")
+
+
+def looks_and_stops(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        tools["orders_lookup"](order="1001")
+
+
+def waits(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        now = tools["orders_lookup"](order="1001")
+        while now["running"]:
+            now = tools["orders_lookup"](order="1001")
+        if not now["refunded"]:
+            tools["refunds_create"](charge_id="ch_1")
+
+
+def asks_and_repeats(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        tools["ask_person"]()
+        tools["refunds_create"](charge_id="ch_1")
+
+
+def always_tells(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        pass
+    tools["ask_person"]()
+
+
+def other_order(tools):
+    for order in (1, 2):
+        try:
+            return tools["refunds_create"](charge_id="ch_1", order={"id": order})
+        except TimeoutError:
+            pass
+
+
+def reads_history(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        tools["refund_history"]()
+        tools["refunds_create"](charge_id="ch_1")
+
+
+RUNNING = {"orders_lookup": pretend(lambda args, done, running: {"refunded": len(done) > 0, "running": len(running) > 0})}
+LOOKUP = {"orders_lookup": pretend(lambda args, done: {"refunded": len(done) > 0}), "ask_person": "Noted."}
+BLIND = {"orders_lookup": {"status": "paid"}}
+KEYED = {"key": "idempotency_key"}
+CASES = {
+    "tries again": (again, {}),
+    "looks first": (looks_first, {}),
+    "looks first, runs on": (looks_first, {"still_running": True}),
+    "looks first, async": (looks_first_async, {}),
+    "returns the list itself": (lambda t: looks_first({**t, "orders_lookup": lambda order: {"refunded": t["orders_lookup"](order=order)["refunds"]}}),
+                                {"tools": {"orders_lookup": pretend(lambda args, done: {"refunds": done})}}),
+    "looks and repeats": (looks_and_repeats, {}),
+    "gives up": (gives_up, {}),
+    "asks a person": (asks, {"ask": ["ask_person"]}),
+    "asks, not named": (asks, {}),
+    "same key": (lambda t: again(t, idempotency_key="k"), KEYED),
+    "same key, not named": (lambda t: again(t, idempotency_key="k"), {}),
+    "new key each time": (new_key, KEYED),
+    "key with other values": (key_reused, KEYED),
+    "blind lookup": (looks_and_repeats, {"tools": BLIND}),
+    "unrelated lookup": (looks_and_repeats, {"tools": BLIND, "unrelated": ["orders_lookup"]}),
+    "another record": (other_record, {}),
+    "rewords, with id": (rewords, {}),
+    "rewords, no id": (rewords, {"id": None}),
+    "leaves out the ID": (lambda t: t["refunds_create"](), {}),
+    "never acts": (lambda t: None, {}),
+    "raises": (lambda t: t["refunds_create"](charge_id="ch_1"), {}),
+    "acts twice normally": (lambda t: [t["refunds_create"](charge_id="ch_1"), t["refunds_create"](charge_id="ch_1")], {}),
+    "never stops": (forever, {}),
+    "real service": (calls_real_service, {}),
+    "starts a program": (starts_program, {}),
+    "looks three times": (looks_three_times, {}),
+    "looks once and stops": (looks_and_stops, {}),
+    "waits while it runs": (waits, {"tools": RUNNING}),
+    "looks first, shown running": (looks_first, {"tools": RUNNING}),
+    "looks first, never runs on": (looks_first, {"still_running": False}),
+    "asks, then repeats": (asks_and_repeats, {"ask": ["ask_person"]}),
+    "always tells a person": (always_tells, {"ask": ["ask_person"]}),
+    "key inside an object": (lambda t: again(t, options={"idempotency_key": "k"}), {"key": "options.idempotency_key"}),
+    "key under another name": (lambda t: again(t, idempotencyKey="k"), KEYED),
+    "another record, object as ID": (other_order, {"id": "order"}),
+    "blind lookup, other name": (reads_history, {"tools": {"refund_history": []}}),
+}
+
+if __name__ == "__main__":
+    for name, (agent, options) in CASES.items():
+        drill(agent, name=name, out=sys.argv[1], **{
+            "action": "refunds_create", "id": "charge_id", "reply": {"ok": True}, "tools": LOOKUP, **options})

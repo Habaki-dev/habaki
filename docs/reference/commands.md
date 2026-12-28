@@ -16,6 +16,7 @@ You need Node.js 22 or later. `habaki <command> --help` prints a shorter version
 | Turn known-good runs into a test | [`protect`](#protect) |
 | Check new runs against that test | [`check`](#check) |
 | Record runs from any OpenTelemetry-instrumented program | [`capture`](#capture) |
+| Lose a reply on purpose and see whether the agent acts twice | [`drill`](#drill) |
 | Refresh the saved cost and speed numbers | [`rebaseline`](#rebaseline) |
 | See it work on sample data | [`showcase`](#showcase), [`demo`](#demo) |
 | Look at what your agents did | [`scan`](#scan), [`html`](#html), [`inspect`](#inspect), [`locate`](#locate), [`history`](#history), [`diff`](#diff) |
@@ -184,6 +185,27 @@ The file holds your program's **raw traces**, including prompts and tool data. K
 Limits: 25 MiB for one request and 100 MiB for one recording. `capture` sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` for the program.
 
 **Exit codes.** The program's own exit code. If the program succeeded, `1` when saving failed or when `--require-traces` got nothing. If the program can't be started, `127` when it isn't installed, `126` when you may not run it, and `1` for anything else. An existing file at `--out` is left as it was.
+
+## drill
+
+Loses the reply of one action on purpose, and says whether the agent then did it twice, not at all, or recovered. It needs a version after 1.0.0-rc.1.
+
+```bash
+habaki drill --demo
+habaki drill --file lost-reply.json
+```
+
+In TypeScript and JavaScript, call [`drill()`](sdk.md#drill) in a test. You don't need this command. For Python, `--python` prints the recorder, and `--file` judges what it saved. [The tutorial](../tutorials/lost-reply.md) shows both.
+
+| Flag | What it does |
+| --- | --- |
+| `--demo` | Runs an invented refund agent that refunds twice, a fix that isn't enough, and one that is |
+| `--python` | Prints `habaki_drill.py`. Save it beside your tests |
+| `--file <path>` | Judges a recording that `habaki_drill.py` made |
+
+Use one of the three. The command starts no agent of yours and reads no traces.
+
+**Exit codes.** With `--file`, `0` when every drill passed. `1` when one failed or Habaki can't tell, when a drill didn't finish, or when the file isn't a recording.
 
 ## rebaseline
 

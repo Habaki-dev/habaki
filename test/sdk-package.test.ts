@@ -14,14 +14,17 @@ const rootModules = path.resolve("node_modules");
 /** Every name here is a promise to users. Removing one is a breaking change. */
 const PUBLIC_VALUES = [
   "HabakiContractError",
+  "HabakiDrillError",
   "ReviewError",
   "assertContract",
   "createMcpHttpClient",
   "createMcpStdioClient",
   "createMultiServerMcpRuntime",
   "createTraceRecorder",
+  "drill",
   "emptyConfig",
   "loadHabakiConfig",
+  "pretend",
   "reviewWorkflow",
 ].sort(); // sorted here, because the product's name may change and move its entry
 const PUBLIC_TYPES = [
@@ -30,6 +33,14 @@ const PUBLIC_TYPES = [
   "BehavioralContractFile",
   "CheckCaseDetail",
   "CheckReport",
+  "DrillArgs",
+  "DrillCaseResult",
+  "DrillFault",
+  "DrillOptions",
+  "DrillResult",
+  "DrillStatus",
+  "DrillTools",
+  "PretendTool",
   "HabakiConfig",
   "FinishCaseOptions",
   "McpClientConnection",

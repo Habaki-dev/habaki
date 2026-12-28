@@ -14,5 +14,6 @@ Each tutorial has a small invented agent that you can copy, run and break. Do th
 | Make sure the agent does nothing in some cases, such as drafts or spam | [When the agent must not act](./must-not-act.md) |
 | Get the failure in your unit tests, next to your other tests | [Fail a unit test when the agent skips a step](./unit-test.md) |
 | Check a Python agent | [Check a Python agent with pytest](./python-pytest.md) |
+| Know whether a timeout makes the agent refund or send twice | [Find out what your agent does when a reply is lost](./lost-reply.md) |
 | Switch to a cheaper model or edit a prompt | [Compare a new prompt or model](./compare-models.md) |
 | Add a test case, a tool or a new behaviour | [When your agent is meant to change](./change-the-rule.md) |

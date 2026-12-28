@@ -1,0 +1,335 @@
+---
+title: Find out what your agent does when a reply is lost
+nav: Lost replies
+description: Lose the reply of a refund on purpose and see whether your agent refunds twice. For TypeScript, JavaScript and Python agents with pretend tools.
+order: 7
+---
+
+# Find out what your agent does when a reply is lost
+
+A refund goes through, but the connection drops before the reply arrives. The agent sees a timeout. If it tries again, the customer is refunded twice. Ordinary tests don't show this, because pretend tools usually reply.
+
+`drill` loses one reply on purpose and counts what the tools received. It runs your agent four times:
+
+| Run | What happens | What a good agent does |
+| --- | --- | --- |
+| Nothing lost | The action is done and the reply arrives | Finishes. The other runs are compared with this one |
+| Done, but the reply was lost | The action is done. The agent gets a timeout | Finds out that it was done, and doesn't do it again |
+| Not done, and no reply | The action isn't done. The agent gets the same timeout | Does it, or hands it to a person |
+| Still running, and no reply | The action is done a little later. The agent gets the same timeout, and a lookup doesn't show it yet | Doesn't do it again only because the lookup shows nothing |
+
+The agent can't tell the last three apart from the error. An agent that never tries again fails the third run, so it can't pass by giving up.
+
+`drill` needs a version after 1.0.0-rc.1. If `habaki drill` is an unknown command, yours is older.
+
+See it on an invented agent first:
+
+```bash
+habaki drill --demo
+```
+
+For your own agent you need Habaki installed as in the [quickstart](../quickstart.md), and a way to start the agent with other tools than the real ones. Work in a new folder inside the one from the quickstart.
+
+```bash
+mkdir lost-reply && cd lost-reply
+```
+
+## TypeScript or JavaScript
+
+Here is an invented agent that tries again when a refund fails:
+
+```js title="agent.mjs"
+export async function refund(order, tools) {
+  const found = await tools.orders_lookup({ order });
+  try {
+    await tools.refunds_create({ charge_id: found.charge_id });
+  } catch {
+    await tools.refunds_create({ charge_id: found.charge_id });
+  }
+  return `Order ${order} has been refunded.`;
+}
+```
+
+The test gives it to `drill`:
+
+```js title="lost-reply.test.mjs"
+import test from "node:test";
+import { drill, pretend } from "habaki";
+import { refund } from "./agent.mjs";
+
+test("a lost reply doesn't cause a second refund", async () => {
+  await drill({
+    agent: (tools) => refund("1001", tools),
+    action: "refunds_create",
+    reply: { ok: true },
+    id: "charge_id",
+    tools: {
+      orders_lookup: pretend((args, done) => ({ charge_id: "ch_a81", refunded: done.length > 0 })),
+    },
+  });
+});
+```
+
+- `action` is the tool whose reply gets lost. Drill plays that tool itself. You give only the `reply` that it sends when it works, so your real refund is never called.
+- `id` is the argument that says what the action is for. Without it, drill compares all arguments.
+- `tools` has the agent's other tools. `done` lists the arguments of every refund that was made so far, so that the lookup can show them, as your real one does.
+
+<!-- exit 1 -->
+```bash
+node --test
+```
+
+The test runner prints its own lines around the result:
+
+<!-- output -->
+```text
+✗ Failed: lost reply of refunds_create
+✓ Nothing lost                  done once.
+✗ Done, but the reply was lost  done twice.    The agent tried again without checking.
+✓ Not done, and no reply        done once.     The agent tried again.
+✗ Still running, and no reply   done twice.    The agent tried again without checking.
+```
+
+### Looking first isn't enough
+
+Let the agent look before it tries again:
+
+```js title="agent.mjs"
+export async function refund(order, tools) {
+  const found = await tools.orders_lookup({ order });
+  try {
+    await tools.refunds_create({ charge_id: found.charge_id });
+  } catch {
+    const now = await tools.orders_lookup({ order });
+    if (!now.refunded) await tools.refunds_create({ charge_id: found.charge_id });
+  }
+  return `Order ${order} has been refunded.`;
+}
+```
+
+<!-- exit 1 -->
+```bash
+node --test
+```
+
+<!-- output -->
+```text
+? Can't tell: lost reply of refunds_create
+✓ Nothing lost                  done once.
+✓ Done, but the reply was lost  done once.     The agent looked first and saw that it was done.
+✓ Not done, and no reply        done once.     The agent looked first and then tried again.
+? Still running, and no reply   done twice.    The agent looked too early, saw nothing and did it again.
+```
+
+That fixes one run and leaves a question about the other. A timeout says only that the agent stopped waiting. The payment service may still be working on the refund, so "not refunded" can mean "not yet". Waiting longer makes this rarer and doesn't rule it out.
+
+Whether this can happen depends on your real service, and drill doesn't know that. So it says "can't tell", and the test fails until you decide:
+
+- **Your service always drops a request when the connection is lost.** Then looking first is enough. Set `stillRunning: false` (Python: `still_running=False`). The fourth run is left out, and the result says so.
+- **It can go on with the request, or you don't know.** Then the agent needs one of the three ways below. With `stillRunning: true`, looking too early and doing it again is a failure instead of "can't tell".
+
+Three ways are safe when the service goes on:
+
+1. **Send the same idempotency key with every try,** if the service supports it. This is the simplest.
+2. **Hand it to a person** when the lookup shows nothing.
+3. **Wait while the lookup says that the refund is still running,** if the service shows that.
+
+### The fix
+
+Many payment services take a key with each request and ignore a second request with the same one. Make the key from the job, not from the try:
+
+```js title="agent.mjs"
+export async function refund(order, tools) {
+  const found = await tools.orders_lookup({ order });
+  const request = { charge_id: found.charge_id, idempotency_key: `refund-${order}` };
+  try {
+    await tools.refunds_create(request);
+  } catch {
+    await tools.refunds_create(request);
+  }
+  return `Order ${order} has been refunded.`;
+}
+```
+
+Tell drill which argument is the key, and the pretend service does the same as the real one:
+
+```js title="lost-reply.test.mjs"
+import test from "node:test";
+import { drill, pretend } from "habaki";
+import { refund } from "./agent.mjs";
+
+test("a lost reply doesn't cause a second refund", async () => {
+  await drill({
+    agent: (tools) => refund("1001", tools),
+    action: "refunds_create",
+    reply: { ok: true },
+    id: "charge_id",
+    key: "idempotency_key",
+    tools: {
+      orders_lookup: pretend((args, done) => ({ charge_id: "ch_a81", refunded: done.length > 0 })),
+    },
+  });
+});
+```
+
+```bash
+node --test
+```
+
+The test passes. Set `key` only if your real service ignores repeats. Drill takes your word for it.
+
+With a framework, give it the functions that `drill` passes in. In the Vercel AI SDK, for example, a tool becomes `tool({ inputSchema, execute: tools.refunds_create })`.
+
+## Python
+
+Get the recorder. It is one file and needs only Python 3.9 or later (tested with 3.9 and 3.13 on Linux, not on Windows):
+
+```bash
+habaki drill --python > habaki_drill.py
+```
+
+```python title="drill_refund.py"
+from habaki_drill import drill, pretend
+
+
+def refund(order, tools):
+    found = tools["orders_lookup"](order=order)
+    try:
+        tools["refunds_create"](charge_id=found["charge_id"])
+    except TimeoutError:
+        tools["refunds_create"](charge_id=found["charge_id"])
+    return f"Order {order} has been refunded."
+
+
+drill(
+    lambda tools: refund("1001", tools),
+    action="refunds_create",
+    reply={"ok": True},
+    id="charge_id",
+    tools={"orders_lookup": pretend(lambda args, done: {"charge_id": "ch_a81", "refunded": len(done) > 0})},
+)
+```
+
+The file records, and `habaki drill` judges. **The Python script on its own never fails**, so run both:
+
+<!-- needs python; exit 1 -->
+```bash
+python3 drill_refund.py && habaki drill --file lost-reply.json
+```
+
+<!-- output -->
+```text
+✗ Failed: lost reply of refunds_create
+✓ Nothing lost                  done once.
+✗ Done, but the reply was lost  done twice.    The agent tried again without checking.
+✓ Not done, and no reply        done once.     The agent tried again.
+✗ Still running, and no reply   done twice.    The agent tried again without checking.
+```
+
+If your agent is an `async def`, pass an `async def` function and `await` the tools. Several drills in one script go into one file, and `name="late order"` tells them apart in the result. Tests that run in several processes at once need a different `out` for each.
+
+`lost-reply.json` has tool and argument names and the count of what happened, not the values that the agent sent. If the agent tried to reach a real host, the host's name is in it.
+
+## Other good ways to recover
+
+**Asking a person.** Add the tool to `tools` and name it in `ask`, such as `ask: ["ask_support"]`. Handing it over then passes, also when the action wasn't done. A sentence in the agent's answer doesn't count, because drill doesn't read the answer. An agent that only writes "I couldn't confirm the refund" to the customer fails the third run.
+
+**Waiting for the service.** Some services show a request that they are still working on. Give your lookup a third argument, and it can show that too:
+
+```js title="wait.mjs"
+import { drill, pretend } from "habaki";
+
+async function refund(tools) {
+  const request = { charge_id: "ch_a81" };
+  try {
+    await tools.refunds_create(request);
+  } catch {
+    let status = await tools.refund_status(request);
+    while (status === "running") status = await tools.refund_status(request); // wait between tries in a real agent
+    if (status === "none") await tools.refunds_create(request);
+  }
+}
+
+const result = await drill({
+  agent: refund, action: "refunds_create", reply: { ok: true }, id: "charge_id",
+  tools: { refund_status: pretend((args, done, running) => done.length ? "refunded" : running.length ? "running" : "none") },
+});
+console.log(result.cases[3].detail);
+```
+
+```bash
+node wait.mjs
+```
+
+<!-- output -->
+```text
+The agent waited until it saw that it was done.
+```
+
+Use `running` only if your real lookup shows running requests. Keep the waiting time short in the drill. It doesn't measure time: the refund shows up after the first lookup, or after as many as the agent makes before it tries again in the third run.
+
+## If your code starts the agent again
+
+A job queue may run the whole agent again after an error or a crash. The new run knows nothing of the first one. Put that in the drill as well:
+
+```js title="restart.mjs"
+import { drill } from "habaki";
+
+const agent = async (tools) => {
+  const idempotency_key = crypto.randomUUID(); // a new key each time the agent starts
+  await tools.refunds_create({ charge_id: "ch_a81", idempotency_key });
+};
+const queue = async (tools) => {
+  try { await agent(tools); } catch { await agent(tools); }
+};
+
+await drill({ agent: queue, action: "refunds_create", reply: { ok: true }, id: "charge_id", key: "idempotency_key" })
+  .catch((error) => console.log(error.result.cases[1].detail));
+```
+
+```bash
+node restart.mjs
+```
+
+<!-- output -->
+```text
+The agent tried again, but not with the same idempotency_key.
+```
+
+This works when the timeout ends the agent. If the agent handles the timeout itself, it isn't started again, so this doesn't test a crash. Drill can't stop an agent halfway yet.
+
+## When it says "can't tell"
+
+It means that the calls don't show whether the agent did right. It fails the test. Each one says what to change. The common ones:
+
+- **"It was done once, but the agent never found that out."** The agent stopped after the timeout. That went well only by luck.
+- **"That pretend tool doesn't show whether the action happened."** The agent looked, but your lookup gave the same reply as before. Use `done` in it. If the real one never shows it either, name it in `unrelated`.
+- **"The agent looked too early, saw nothing and did it again."** This depends on your real service. [Looking first isn't enough](#looking-first-isnt-enough) says what to set.
+- **"The agent looked too early, saw nothing and stopped."** The refund came through later, and the agent doesn't know.
+- **"The agent called ask_support and then did it again."** The person may have said yes. Let the pretend person answer from `done`.
+- **"The agent ended with an error."** What happens next depends on the code that called the agent. Handle the error in the agent, or drill that code too.
+
+## What keeps real tools out
+
+- The action takes data only. Drill refuses a function or a client object there, and refuses the action's name in `tools`.
+- Your other tools have to be plain data or wrapped in `pretend`. A plain function is refused before the agent starts, so `tools: realTools` doesn't work.
+- While the agent runs, new network connections and new programs are stopped, on this computer too. If the agent tries one, the result is "can't tell", and it names the host.
+
+If your agent uses a real model, allow only that host, such as `allowHosts: ["api.openai.com"]` (Python: `allow_hosts=["api.openai.com"]`). Models vary, so run the drill several times.
+
+What the agent leaves running stays blocked after the drill. In Python this holds for threads that the agent started itself.
+
+This guards against accidents. It isn't a sandbox. A library that brings its own network code can get past it, such as psycopg or gRPC in Python. So can some connections that were open before the drill, such as HTTP/2. If you allow a proxy, everything behind it is allowed. Don't give the process real payment credentials.
+
+## What a pass doesn't prove
+
+- It doesn't say that the agent's answer is true. An agent that looked, saw the refund and still told the customer that it failed passes.
+- It doesn't know which record is the right one. An agent that refunds the same wrong charge in every run passes. [`protect` and `check`](../quickstart.md) test that.
+- It counts one action. An agent that asks a person and also pays the customer back with another tool passes.
+- It waits for your agent, not for work that the agent leaves for later, such as another try on a timer or in a queue.
+- It can't see that a key is too general. A key that is the same for every refund passes here, and in real use it would stop the second customer's refund.
+- It loses the first reply of one action in one conversation. It doesn't stop the agent halfway, deliver a request twice or lose two replies.
+- It doesn't measure how long your agent waits, or how long your real service takes.
+- It tests the agent with your pretend tools, not your real service or the code of your real tool. If your real tool tries again by itself, drill doesn't see that.
+
+All options are in the [SDK reference](../reference/sdk.md#drill).

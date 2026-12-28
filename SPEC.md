@@ -37,7 +37,7 @@ Checked against the source on 23 December 2026, shortly before version 1.0.0-rc.
 | Live trace streams, Datadog, signed approvals, single sign-on, roles from an identity provider, and audit ledgers | 1 | Planned | The "Enterprise" tier. None of it is built or for sale |
 | Hosted service for many customers | 1, 2 | Dropped | |
 
-These came after the plan and aren't described below: `protect`, `capture`, `rebaseline`, the TypeScript recorder, the MCP server, `showcase`, `share`, `history`, `locate`, `doctor` and `schema-audit`.
+These came after the plan and aren't described below: `protect`, `drill`, `capture`, `rebaseline`, the TypeScript recorder, the MCP server, `showcase`, `share`, `history`, `locate`, `doctor` and `schema-audit`.
 
 ---
 
