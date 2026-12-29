@@ -4,15 +4,13 @@
 
 Habaki is a free command-line tool that turns good AI agent runs into a CI check, so the build fails when a change makes your agent skip a required action or repeat it. If you ask for it, it also looks for an ID that the agent didn't look up in that run. It runs on your machine, with no account.
 
-A support agent looked up one ticket and routed another. No tool returned an error:
+A support agent told a customer "All done! Your ticket is with the returns team." It never sent the ticket. No tool returned an error:
 
-<!-- output of `habaki showcase` with "✗ case:t9" -->
+<!-- output of `habaki showcase` with "✗ case:t8" -->
 ```text
-  ✗ case:t9  tickets_route got the wrong "ticket_id"
-      tickets_lookup  returned  ID A
-      tickets_route  received  ID B  ← matches case:t6's lookup
-      Nothing errored, so this looked like a success.
-      Fix: Pass $.ticket.id from this run's tickets_lookup into tickets_route.ticket_id. Check for state shared between runs.
+  ✗ case:t8  Stopped before tickets_route
+      tickets_lookup ✓ → tickets_route never called
+      Fix: Check for an early return or missing tool dispatch after tickets_lookup, and wait for the acknowledgement before reporting success.
 ```
 
 The run is one of eight invented ones in the [demo](#see-the-demo).
