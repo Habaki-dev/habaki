@@ -7,8 +7,6 @@ order: 8
 
 # Upgrade from 0.8
 
-> **This page is about the next version, which isn't on npm yet.** Do you want to upgrade to 1.0.0-rc.2? Read [the steps for that version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/upgrading.md).
-
 Do you have 1.0.0-rc.1 or 1.0.0-rc.2? Then go to [Upgrade from 1.0.0-rc.1](#upgrade-from-100-rc1) or [Upgrade from 1.0.0-rc.2](#upgrade-from-100-rc2). Both are much shorter.
 
 <!-- rename:keep-start -->
@@ -41,9 +39,9 @@ git rm vendor/adamentwistle-distr-0.8.0-beta.4.tgz*
 <!-- not run: downloads the package -->
 ```bash
 mkdir -p vendor
-npm pack habaki@1.0.0-rc.2 --pack-destination vendor
-npm install --save-dev ./vendor/habaki-1.0.0-rc.2.tgz
-npx habaki --version    # 1.0.0-rc.2
+npm pack habaki@1.0.0-rc.3 --pack-destination vendor
+npm install --save-dev ./vendor/habaki-1.0.0-rc.3.tgz
+npx habaki --version    # 1.0.0-rc.3
 ```
 
 If you installed it in a folder of its own instead, follow [the README](../README.md) and change the `PATH` line in your shell profile.
@@ -179,7 +177,7 @@ habaki rebaseline --contract review/contract.json --file good.json \
 - **Your job runs `review/ci.sh`:** it works again once the new folder and the new package file are in place. If the job adds the script's output to the summary on GitHub itself, remove that line. The script now does it.
 - **You copied one of our GitHub workflows:** copy it again from `examples/` in the new package, and put your own changes back. The new files have the new version in them. [Run Habaki in CI](ci/README.md) also has a shorter workflow, which is enough for most projects.
 - **You use `distr-check.yml`:** it isn't in the package. Change the old name and the version in your copy and in the workflow that calls it, as in step 2. In your copy, also change `.schemaVersion == 2` to `.schemaVersion >= 2` in both places. Otherwise it takes a new rule for a very old one, and leaves the report out of the job summary. Or switch to the shorter workflow. <!-- rename:keep -->
-- **The workflow compares a checksum:** make a new one from inside `vendor/`: `shasum -a 256 habaki-1.0.0-rc.2.tgz > habaki-1.0.0-rc.2.tgz.sha256`.
+- **The workflow compares a checksum:** make a new one from inside `vendor/`: `shasum -a 256 habaki-1.0.0-rc.3.tgz > habaki-1.0.0-rc.3.tgz.sha256`.
 
 <!-- rename:keep-start -->
 **The name of the check may change.** If your job was called `distr` and is now called `habaki`, change it in the required status checks of your branch protection when you merge. Otherwise GitHub waits for a check that never reports, and nothing can be merged.
@@ -263,7 +261,7 @@ If you have to go back, take the version, the rules, the baselines and `ci.sh` f
 
 ## Upgrade from 1.0.0-rc.2
 
-This is for the version after 1.0.0-rc.2, which isn't on npm yet.
+Your rules and baselines still load. Do this on a branch, in this order:
 
 1. **Install the new version everywhere that reads a rule** before you save any rule: your project, CI, the file in `vendor/` and the team server. 1.0.0-rc.2 refuses a plain rule. It loads a rule saved with `--check-lookup`, but it can fail a correct run there: it counts a call of another tool that was turned down.
 2. **Add `--check-lookup` to your `protect` commands** if you want the kind of rule that you had. Without it, `protect` now learns the [plain rule](protect-design.md#the-plain-rule), which checks no ID. A command with an option that only the old kind uses, such as `--success-path`, needs no change. `--strict`, `--require-outcome` and the options for tags are used by both kinds, so add `--check-lookup` there too. A plain rule with `--strict` still lets every new tool through.
@@ -273,7 +271,7 @@ This is for the version after 1.0.0-rc.2, which isn't on npm yet.
 
 `ci.sh` is the same as in 1.0.0-rc.2. If you learn a rule again, take its `baseline.json` too. With the old one, the comparison fails with `outcome_rules_changed`.
 
-Saved rules keep loading. They give the same results, except that a rule with `acceptOtherLookups` accepts another lookup in more cases, and a rule with `ignoreClearRefusals` takes a few more replies for a clear refusal.
+Saved rules give the same results, except that a rule with `acceptOtherLookups` accepts another lookup in more cases, and a rule with `ignoreClearRefusals` takes a few more replies for a clear refusal.
 
 ## If you have to go back to 0.8
 

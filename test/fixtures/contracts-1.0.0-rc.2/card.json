@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T09:55:14.306Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_780cb327",
+      "clusterId": "c_780cb327",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "get_card",
+        "close_card"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "close_card",
+          "get_card"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "close_card",
+            "requiredReadTool": "get_card",
+            "correlatedArgPath": "card_id",
+            "correlatedSourcePath": "$.card.id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "close_card",
+          "requiredArgPath": "card_id",
+          "successPath": "$.status",
+          "successEquals": "closed",
+          "ignoreClearRefusals": true
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "get_card",
+            "requiredSuccessPaths": [
+              "$.card.id"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true,
+        "warnOnNewReads": true,
+        "warnOnSeparateWork": true,
+        "warnOnRepeatedLookups": true,
+        "acceptOtherLookups": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "get_card": {
+          "canonicalToolKey": "get_card",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "close_card": {
+          "canonicalToolKey": "close_card",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

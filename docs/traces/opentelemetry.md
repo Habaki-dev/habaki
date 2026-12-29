@@ -6,8 +6,6 @@ order: 3
 
 # OpenTelemetry
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/opentelemetry.md).
-
 `habaki capture` runs your eval command and saves the traces it sends. It listens only on your own machine and needs no collector or account.
 
 ```bash

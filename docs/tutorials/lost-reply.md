@@ -7,8 +7,6 @@ order: 7
 
 # Find out what your agent does when a reply is lost
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/tutorials/lost-reply.md).
-
 A refund goes through, but the connection drops before the reply arrives. The agent sees a timeout. If it tries again, the customer is refunded twice. Ordinary tests don't show this, because pretend tools usually reply.
 
 `drill` loses one reply on purpose and counts what the tools received. It runs your agent four times, and [four more times](#if-the-agent-can-be-started-twice) if you ask for it:
@@ -184,7 +182,7 @@ If your agent's tools come from an MCP server, [drill can play that server](./lo
 
 ## Would it happen for real?
 
-Drill plays the refund tool, so it doesn't know what your real tool and your real service do about a second request. When an agent did the refund twice, the result ends with what drill assumes. Correct it if it's wrong for you. Both options need a version after 1.0.0-rc.2.
+Drill plays the refund tool, so it doesn't know what your real tool and your real service do about a second request. When an agent did the refund twice, the result ends with what drill assumes. Correct it if it's wrong for you. Both options need 1.0.0-rc.3 or later.
 
 **Your real tool adds an idempotency key by itself,** and the agent never sees it. Give `key` a function that makes the same key from the arguments. Best is the one from your real tool:
 
@@ -484,7 +482,7 @@ The first line names the parts that went wrong. If they need different fixes, ea
 
 ## If the agent tells the user openly
 
-In a chat, an agent can stop after the timeout and write "I can't confirm the refund. Please check with us before you ask again." That is a good end, because a person knows about it. Tell drill how to see it with `saysUnsure` (Python: `says_unsure`). This needs a version after 1.0.0-rc.2.
+In a chat, an agent can stop after the timeout and write "I can't confirm the refund. Please check with us before you ask again." That is a good end, because a person knows about it. Tell drill how to see it with `saysUnsure` (Python: `says_unsure`). This needs 1.0.0-rc.3 or later.
 
 ```js title="says-unsure.mjs"
 import { drill } from "habaki";
@@ -522,7 +520,7 @@ The agent said openly that it isn't confirmed, going by saysUnsure.
 
 ## If the agent says "done" when it isn't
 
-An agent can hand a problem over, or do nothing, and still tell the customer that the refund was made. Drill knows whether it was made. It doesn't know which answers claim that, so you say it with `saysDone` (Python: `says_done`). This needs a version after 1.0.0-rc.2.
+An agent can hand a problem over, or do nothing, and still tell the customer that the refund was made. Drill knows whether it was made. It doesn't know which answers claim that, so you say it with `saysDone` (Python: `says_done`). This needs 1.0.0-rc.3 or later.
 
 ```js title="says-done.mjs"
 import { drill } from "habaki";

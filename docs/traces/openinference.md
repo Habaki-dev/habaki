@@ -6,8 +6,6 @@ order: 7
 
 # OpenInference
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/openinference.md).
-
 OpenInference is a set of names for OpenTelemetry attributes, used by Arize Phoenix and others. Habaki reads tool calls recorded with those names.
 
 This guide records your own Python functions with OpenInference's decorators. We ran it with `openinference-instrumentation` 0.1.86 on Python 3.13. If you use a framework, an OpenInference package may record it for you. [Supported frameworks](../support-matrix.md) lists the ones that were tried.

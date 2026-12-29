@@ -7,8 +7,6 @@ order: 9
 
 # Frequently asked questions
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/faq.md).
-
 ## The basics
 
 ### What does Habaki do, in one sentence?

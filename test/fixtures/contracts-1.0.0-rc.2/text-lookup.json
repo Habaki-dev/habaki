@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 3,
+  "generatedAt": "2026-12-29T09:55:12.951Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_8473f4e7",
+      "clusterId": "c_8473f4e7",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "find_user",
+        "close_account"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "close_account",
+          "find_user"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "close_account",
+            "requiredReadTool": "find_user",
+            "correlatedArgPath": "user_id",
+            "correlatedSourcePath": "$",
+            "inText": true
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "close_account",
+          "requiredArgPath": "user_id",
+          "successPath": "$.status",
+          "successEquals": "closed",
+          "ignoreClearRefusals": true
+        },
+        "consumerOutputPaths": [],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true,
+        "warnOnNewReads": true,
+        "warnOnSeparateWork": true,
+        "warnOnRepeatedLookups": true,
+        "acceptOtherLookups": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "find_user": {
+          "canonicalToolKey": "find_user",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "close_account": {
+          "canonicalToolKey": "close_account",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

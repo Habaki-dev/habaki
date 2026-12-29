@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Exact existing git tag to verify or release (e.g. v1.0.0-rc.2)"
+        description: "Exact existing git tag to verify or release (e.g. v1.0.0-rc.3)"
         required: true
         type: string
       confirm_publish:
@@ -68,7 +68,7 @@ jobs:
           RUN_REF: ${{ github.ref }}
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::tag input must be an exact semver tag such as v1.0.0-rc.2."
+            echo "::error::tag input must be an exact semver tag such as v1.0.0-rc.3."
             exit 1
           fi
           if [[ -n "$CONFIRM_PUBLISH" && "$CONFIRM_PUBLISH" != "PUBLISH" ]]; then

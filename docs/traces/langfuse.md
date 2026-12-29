@@ -6,8 +6,6 @@ order: 5
 
 # Langfuse
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/langfuse.md).
-
 If your agent already sends its traces to Langfuse, put `habaki capture --langfuse` in front of the command that runs your test cases. You don't change any code:
 
 <!-- not run: needs your own agent -->

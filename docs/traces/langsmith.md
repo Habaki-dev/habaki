@@ -6,8 +6,6 @@ order: 6
 
 # LangSmith
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/langsmith.md).
-
 Habaki reads LangSmith run records from a JSON or JSONL file, with one record for each run. You can write that file from your evals or export it from a project.
 
 > This guide covers functions traced with `@traceable`. If LangChain or LangGraph runs your tools, follow [LangGraph](./langgraph.md) instead.

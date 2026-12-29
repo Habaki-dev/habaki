@@ -7,8 +7,6 @@ order: 5
 
 # Compare a new prompt or model
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/tutorials/compare-models.md).
-
 A cheaper model can lower your bill and also skip the last step now and then. This tutorial compares two models on the same cases. You see whether every required action still happens, and what each completed one costs.
 
 Start in the folder where you installed Habaki in the [quickstart](../quickstart.md), and make a new one inside it. If you opened a new terminal, run the `export` line from the quickstart again first.

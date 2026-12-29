@@ -7,8 +7,6 @@ order: 7
 
 # The test suite behind Habaki's claims
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/evaluation-suite.md).
-
 Habaki's claims about what it catches come from a small set of invented support tickets. This page lists them and shows how to run them yourself. **All of this is synthetic data.** It shows that Habaki handles these cases, not how often your agent would hit them.
 
 ## The workflow

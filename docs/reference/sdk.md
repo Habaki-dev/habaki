@@ -7,8 +7,6 @@ order: 6
 
 # SDK reference
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/reference/sdk.md).
-
 Use the package inside your own tests to record runs, check them against a saved rule, or learn a rule in memory. It gives the same results as the command line. Recording and checking don't use the network.
 
 ```ts

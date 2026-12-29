@@ -6,8 +6,6 @@ order: 4
 
 # Contract file
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/reference/contract.md).
-
 `contract.json` is the rule that `check` applies. `protect` writes one from your good runs, and `contract` writes one from a scan report. It is plain JSON, so you can read it in a pull request and edit it by hand. `check` refuses a file with a missing or invalid value.
 
 This is a rule for a ticket-routing agent. Every run tagged `route-required` must call `tickets_route` once, with the ID that `tickets_lookup` returned, and get a reply with `receipt.acknowledged` set to `true`. Runs tagged `draft` must not call it.

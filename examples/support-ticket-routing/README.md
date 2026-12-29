@@ -1,7 +1,5 @@
 # Support ticket routing: the wrong ticket moves
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/examples/support-ticket-routing/README.md).
-
 An agent reads a support message, looks up the ticket and routes it to a queue. A change that logs in once instead of every time makes it route some messages to another customer's ticket. All seven evals still pass.
 
 The tickets are synthetic, the help desk is mocked and the model is a script. Nothing uses the network.
@@ -123,7 +121,7 @@ The rule says: a case tagged `route-required` routes exactly one ticket, the one
 
 `review/ci.sh` calls [run-evals](./run-evals), which runs the evals, and checks the traces. This is the setup from [Run Habaki in CI](../../docs/ci/README.md), which also covers other CI systems.
 
-`npm ci` needs Habaki in your `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.2` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
+`npm ci` needs Habaki in your `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.3` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
 
 ## What this check doesn't cover
 

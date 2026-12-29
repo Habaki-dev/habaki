@@ -7,7 +7,7 @@ order: 11
 
 # Lose a reply in an n8n workflow
 
-> **This page is about the next version, which isn't on npm yet.** 1.0.0-rc.2 doesn't have this. It comes as an experiment: nobody has used it on a workflow of their own yet, and its options may change.
+> **This is an experiment.** Nobody has used it on a workflow of their own yet, and its options may change. It needs 1.0.0-rc.3 or later.
 
 An HTTP Request node books a slot. The booking is made, but the reply gets lost, and **Retry On Fail** sends the request again. Now there are two bookings. The same can happen when an AI Agent node uses a request as its tool.
 

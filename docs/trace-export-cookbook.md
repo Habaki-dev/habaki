@@ -6,8 +6,6 @@ site: false
 
 # Trace export cookbook
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/trace-export-cookbook.md).
-
 Short answers, with a link to the full guide for each. Every example in the guides was run.
 
 | Your setup | Start here |

@@ -7,8 +7,6 @@ order: 6
 
 # Try Habaki on a past incident
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/evaluation-pilot.md).
-
 This worksheet helps you find out whether Habaki would have caught something that already went wrong, and whether it raises false alarms. Everything runs on your machine. Allow about an hour once you can reproduce the incident.
 
 Use pretend tools and invented data. Keep trace files out of Git.
@@ -19,8 +17,8 @@ You need Bash, Node.js 22 or later and npm. Install Habaki as in the [quickstart
 
 <!-- not run: needs the file you were sent -->
 ```bash
-sha256sum habaki-1.0.0-rc.2.tgz        # Linux
-shasum -a 256 habaki-1.0.0-rc.2.tgz    # macOS
+sha256sum habaki-1.0.0-rc.3.tgz        # Linux
+shasum -a 256 habaki-1.0.0-rc.3.tgz    # macOS
 ```
 
 Then run the example, which misses one action and repairs it:

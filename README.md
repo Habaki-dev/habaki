@@ -1,7 +1,5 @@
 # Habaki
 
-> **This page is about the next version, which isn't on npm yet.** [Page for 1.0.0-rc.2](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/README.md).
-
 **Catch the action your AI agent skipped.**
 
 Habaki is a free command-line tool that turns good AI agent runs into a CI check, so the build fails when a change makes your agent skip a required action or repeat it. If you ask for it, it also looks for an ID that the agent didn't look up in that run. It runs on your machine, with no account.
@@ -28,7 +26,7 @@ You need Node.js 22 or later, npm and Bash. Habaki is a pre-release.
 ```bash
 mkdir try-habaki && cd try-habaki
 npm init -y
-npm install --save-dev habaki@1.0.0-rc.2
+npm install --save-dev habaki@1.0.0-rc.3
 export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 

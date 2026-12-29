@@ -147,7 +147,7 @@ The rule says: a case tagged `refund-due` ends in exactly one successful refund,
 
 `review/ci.sh` calls [run-evals](./run-evals), which runs the evals, and checks the traces. This is the setup from [Run Habaki in CI](../../docs/ci/README.md), which also covers other CI systems.
 
-`npm ci` needs Habaki in your `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.2` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
+`npm ci` needs Habaki in your `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.3` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
 
 ## What this check doesn't cover
 

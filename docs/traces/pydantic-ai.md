@@ -6,8 +6,6 @@ order: 4
 
 # PydanticAI
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/pydantic-ai.md).
-
 PydanticAI records its own tool calls through OpenTelemetry, with full inputs and outputs. You turn that on, and Habaki captures it. Tested with version 2.83.0 on Python 3.13.
 
 You need Python 3, and Habaki installed as in the [quickstart](../quickstart.md). Start in that folder and make a new one inside it. If you opened a new terminal, run the `export` line from the quickstart again first.
