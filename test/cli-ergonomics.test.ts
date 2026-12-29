@@ -1060,7 +1060,7 @@ describe("MCP server autonomous self-heal tools", () => {
     expect(savedOut.efficiency).toBeDefined();
     const htmlStr = readFileSync(failHtml, "utf8");
     expect(htmlStr).toContain("habaki: FAIL");
-    expect(htmlStr).toContain('<span class="brand-mark" aria-hidden="true">');
+    expect(htmlStr).toContain('<svg class="brand-logo"');
     expect(htmlStr).not.toContain("—");
     expect(htmlStr).toContain("Download PNG");
     expect(htmlStr).toContain("total_budget_exceeded");

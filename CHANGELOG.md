@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Habaki has a new logo. It is on the HTML reports, the share cards and the README. Nothing else in them changes.
+
 ## 1.0.0-rc.3, 29 December 2026
 
 `protect` now learns a simpler rule first: the action runs exactly once, and its reply shows no failure. It refuses fewer agents, and it doesn't look for a wrong ID unless you ask for it. `drill` says "failed" only when the calls show a mistake, and tries more kinds of agents.

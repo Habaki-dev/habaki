@@ -1,4 +1,4 @@
-# Habaki
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/habaki-dev/habaki/main/docs/assets/logo-dark.svg"><img alt="Habaki" src="https://raw.githubusercontent.com/habaki-dev/habaki/main/docs/assets/logo-light.svg" width="280" height="60"></picture>
 
 **Catch the action your AI agent skipped.**
 

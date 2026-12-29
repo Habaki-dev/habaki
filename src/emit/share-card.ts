@@ -9,6 +9,7 @@ import type { CheckCaseDetail, CheckReport } from "../ir/contract.js";
 import type { EfficiencySummary, ScanReport } from "../ir/workflow.js";
 import { HABAKI_VERSION } from "../version.js";
 import { buildExecutiveBrief } from "./brief.js";
+import { logoSvg, logoWidth } from "./logo.js";
 
 export type ShareCardTheme = "light" | "dark";
 export type ShareCardTone = "ok" | "warn" | "danger" | "accent";
@@ -66,7 +67,8 @@ interface Palette {
   dangerSoft: string;
   dangerBorder: string;
   barTrack: string;
-  markDim: string;
+  /** A dark card gets the logo for dark backgrounds. */
+  dark: boolean;
 }
 
 /** Swiss Editorial Engineering tokens matching docs/private-launch/index.html (WCAG AA >= 4.5:1). */
@@ -94,7 +96,7 @@ export const SHARE_CARD_PALETTES: Record<ShareCardTheme, Palette> = {
     dangerSoft: "#FDF2F2",
     dangerBorder: "#EEBCBC",
     barTrack: "#E7E4DC",
-    markDim: "#D5D2C8",
+    dark: false,
   },
   dark: {
     bg: "#0E1114",
@@ -119,7 +121,7 @@ export const SHARE_CARD_PALETTES: Record<ShareCardTheme, Palette> = {
     dangerSoft: "#2B1618",
     dangerBorder: "#6C2D32",
     barTrack: "#242C35",
-    markDim: "#3C4755",
+    dark: true,
   },
 };
 
@@ -1622,24 +1624,14 @@ export function renderShareSvgCard(
     `  <rect x="20" y="20" width="${W - 40}" height="${H - 40}" rx="12" fill="${p.bg}" stroke="${p.border}" stroke-width="1"/>`,
   );
 
-  // ── Header: 4-square brand mark + habaki wordmark + category tag + verdict pill ──
+  // ── Header: logo + category tag + verdict pill ──
   const headerY = 52;
-  // 4-square brand mark (matching check-html.ts / docs/private-launch/index.html)
   parts.push(`  <g transform="translate(${PAD}, ${headerY})">`);
-  parts.push(
-    `    <rect x="0" y="0" width="32" height="32" rx="6" fill="${p.surface}" stroke="${p.borderStrong}" stroke-width="1.5"/>`,
-  );
-  parts.push(`    <rect x="6" y="6" width="8.5" height="8.5" rx="1.5" fill="${p.accent}"/>`);
-  parts.push(`    <rect x="17.5" y="6" width="8.5" height="8.5" rx="1.5" fill="${p.markDim}"/>`);
-  parts.push(`    <rect x="6" y="17.5" width="8.5" height="8.5" rx="1.5" fill="${p.markDim}"/>`);
-  parts.push(`    <rect x="17.5" y="17.5" width="8.5" height="8.5" rx="1.5" fill="${p.ink}"/>`);
-  parts.push(
-    `    <text x="44" y="23" font-family="${FONT_SANS}" font-size="24" font-weight="700" letter-spacing="-0.6" fill="${p.ink}">habaki</text>`,
-  );
-  // Category pill next to wordmark
+  parts.push(`    ${logoSvg(32, p.dark)}`);
+  // Category pill next to the logo
   const catText = model.category;
   const catW = Math.ceil(approxTextWidth(catText, 12, true) + 22);
-  const catX = 44 + Math.ceil(approxTextWidth("habaki", 24)) + 10; // after the wordmark, whatever its length
+  const catX = logoWidth(32) + 14;
   parts.push(
     `    <rect x="${catX}" y="4" width="${catW}" height="24" rx="4" fill="${p.surfaceSubtle}" stroke="${p.border}" stroke-width="1"/>`,
   );

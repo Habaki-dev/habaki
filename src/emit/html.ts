@@ -7,6 +7,7 @@ import { historyCss, historyPanel } from "./history.js";
 import { outcomeCss, outcomePanel } from "./outcome-panel.js";
 import { buildExecutiveBrief } from "./brief.js";
 import { sharedReportField } from "../analyze/redact.js";
+import { FAVICON_SVG_DATA_URI, LOGO_CSS, LOGO_HTML } from "./logo.js";
 
 function escapeHtml(raw: string): string {
   return raw
@@ -41,18 +42,6 @@ function humanSourceLabel(source: string): string {
   };
   return map[source] ?? source;
 }
-
-const FAVICON_SVG_DATA_URI =
-  "data:image/svg+xml," +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
-      '<rect x="2" y="2" width="20" height="20" rx="4" fill="#F7F6F2" stroke="#131518" stroke-width="1.5"/>' +
-      '<rect x="6" y="6" width="5" height="5" fill="#0F5F59"/>' +
-      '<rect x="13" y="6" width="5" height="5" fill="#D5D2C8"/>' +
-      '<rect x="6" y="13" width="5" height="5" fill="#D5D2C8"/>' +
-      '<rect x="13" y="13" width="5" height="5" fill="#131518"/>' +
-      "</svg>",
-  );
 
 /**
  * Renders a strictly PII-free, zero-CDN, single-file interactive HTML X-Ray workbench
@@ -241,29 +230,7 @@ export function renderHtmlReport(report: ScanReport, history?: HistoryReport): s
       gap: 9px;
     }
 
-    .brand-mark {
-      width: 20px;
-      height: 20px;
-      border: 1px solid var(--border-strong);
-      border-radius: 3px;
-      background: var(--surface);
-      padding: 2px;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 2px;
-      flex-shrink: 0;
-    }
-    .brand-mark i { display: block; border-radius: 1px; }
-    .brand-mark i.a { background: var(--accent); }
-    .brand-mark i.b { background: var(--border-strong); }
-    .brand-mark i.c { background: var(--ink); }
-
-    .brand-name {
-      font-size: 17px;
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      color: var(--ink);
-    }
+    ${LOGO_CSS}
 
     .brand-ver {
       font-family: var(--mono);
@@ -1732,10 +1699,7 @@ export function renderHtmlReport(report: ScanReport, history?: HistoryReport): s
     <aside class="rail" aria-label="Report navigation">
       <div>
         <div class="brand-row">
-          <span class="brand-mark" aria-hidden="true">
-            <i class="a"></i><i class="b"></i><i class="b"></i><i class="c"></i>
-          </span>
-          <span class="brand-name">habaki</span>
+          ${LOGO_HTML}
           <span class="brand-ver">v${escapeHtml(versionShort)}</span>
         </div>
         <div class="privacy-note" title="The report excludes raw prompts and tool results">

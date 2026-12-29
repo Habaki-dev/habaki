@@ -438,7 +438,7 @@ describe("Public Interactive Showcase & Offline MCP Schema Grader (docs/showcase
       "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;",
     );
     expect(html).toContain('href="data:image/svg+xml,');
-    expect(html).toContain('class="brand-mark"');
+    expect(html).toContain('class="brand-logo"');
 
     // Social preview tags (crawlers only; never trigger browser loads) + 1200x630 PNG exists
     expect(html).toContain('property="og:image" content="https://habaki-dev.github.io/habaki/og-card.png"');

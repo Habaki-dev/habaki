@@ -30,6 +30,7 @@ import {
 import { explainCaseLabels, isHiddenCaseLabel } from "../analyze/case-names.js";
 import { formatPrComment, sanitizeDiffRegressionReason } from "./repair.js";
 import { renderShareSvgCard } from "./share-card.js";
+import { FAVICON_SVG_DATA_URI, LOGO_CSS, LOGO_HTML } from "./logo.js";
 
 export interface CheckHtmlInput {
   report: CheckReport;
@@ -92,18 +93,6 @@ function fmtMs(ms: number | null): string {
   if (ms >= 1000) return `${(ms / 1000).toFixed(2)} s`;
   return `${ms.toFixed(ms < 10 ? 1 : 0)} ms`;
 }
-
-const FAVICON_SVG_DATA_URI =
-  "data:image/svg+xml," +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
-      '<rect x="2" y="2" width="20" height="20" rx="4" fill="#F7F6F2" stroke="#131518" stroke-width="1.5"/>' +
-      '<rect x="6" y="6" width="5" height="5" fill="#0F5F59"/>' +
-      '<rect x="13" y="6" width="5" height="5" fill="#D5D2C8"/>' +
-      '<rect x="6" y="13" width="5" height="5" fill="#D5D2C8"/>' +
-      '<rect x="13" y="13" width="5" height="5" fill="#131518"/>' +
-      "</svg>",
-  );
 
 function safeTool(name: string | undefined, privacy: ScanPrivacySession): string {
   if (!name) return "";
@@ -725,12 +714,7 @@ export function renderCheckHtmlReport(input: CheckHtmlInput): string {
     .wrap { max-width: 960px; margin: 0 auto; padding: 20px 20px 56px; }
     .masthead { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
     .brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 280px; }
-    .brand-mark { width: 22px; height: 22px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--surface); padding: 2.5px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; flex-shrink: 0; }
-    .brand-mark i { display: block; border-radius: 1px; }
-    .brand-mark i.a { background: var(--accent); }
-    .brand-mark i.b { background: var(--border-strong); }
-    .brand-mark i.c { background: var(--ink); }
-    .brand-name { font-size: 18px; font-weight: 700; letter-spacing: -0.03em; color: var(--ink); line-height: 1; }
+    ${LOGO_CSS}
     .brand-version { font: 500 11px/1.2 var(--mono); color: var(--ink-3); background: var(--surface); border: 1px solid var(--border); padding: 2px 7px; border-radius: 3px; white-space: nowrap; }
     .brand-meta { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .head-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; margin-left: auto; }
@@ -855,8 +839,7 @@ export function renderCheckHtmlReport(input: CheckHtmlInput): string {
   <div class="wrap">
     <header class="masthead">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="b"></i><i class="c"></i></span>
-        <span class="brand-name">habaki</span>
+        ${LOGO_HTML}
         <span class="brand-version">v${esc(HABAKI_VERSION)}</span>
         <span class="brand-meta">${esc(subtitle)}</span>
       </div>

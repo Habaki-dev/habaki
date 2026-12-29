@@ -312,10 +312,9 @@ describe("Private pre-release landing page and interactive demo (docs/private-la
       "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;",
     );
     expect(html).toContain('href="data:image/svg+xml,');
-    // 4-square brand mark in favicon and header
-    expect(html).toContain("%230F5F59");
-    expect(html).toContain("%23131518");
-    expect(html).toContain('class="brand-mark"');
+    // The logo in the browser tab and the header
+    expect(html).toContain("%23E45119");
+    expect(html).toContain('class="brand-logo"');
 
     // Zero external network assets, trackers, forms, or runtime networking calls
     expect(html).not.toMatch(/<(?:script|link|img|iframe)[^>]+(?:https?:|\/\/)/i);

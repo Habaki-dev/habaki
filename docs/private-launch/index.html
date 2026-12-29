@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2220%22%20height%3D%2220%22%20rx%3D%224%22%20fill%3D%22%23F7F6F2%22%20stroke%3D%22%23131518%22%20stroke-width%3D%221.5%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%226%22%20width%3D%225%22%20height%3D%225%22%20fill%3D%22%230F5F59%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%226%22%20width%3D%225%22%20height%3D%225%22%20fill%3D%22%23D5D2C8%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%2213%22%20width%3D%225%22%20height%3D%225%22%20fill%3D%22%23D5D2C8%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2213%22%20width%3D%225%22%20height%3D%225%22%20fill%3D%22%23131518%22%2F%3E%3C%2Fsvg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22310%20207%20320%20320%22%3E%3Cpath%20fill%3D%22%23E45119%22%20d%3D%22M310%20207H630L524%20275V343H416V243L362%20275V441.87L310%20487Z%20M630%20527H310L416%20459V391H524V491L578%20459V292.13L630%20247Z%22%2F%3E%3C%2Fsvg%3E" />
   <title>Habaki 1.0.0-rc.3 · Offline Protocol &amp; Outcome Regression Gate (Release Candidate)</title>
   <style>
     /* ── Swiss Editorial Engineering Tokens (aligned with src/emit/html.ts, WCAG AA >= 4.5:1) ── */
@@ -174,30 +174,8 @@
       min-width: 0;
     }
 
-    .brand-mark {
-      width: 22px;
-      height: 22px;
-      border: 1px solid var(--border-strong);
-      border-radius: 3px;
-      background: var(--surface);
-      padding: 2.5px;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 2px;
-      flex-shrink: 0;
-    }
-    .brand-mark i { display: block; border-radius: 1px; }
-    .brand-mark i.a { background: var(--accent); }
-    .brand-mark i.b { background: var(--border-strong); }
-    .brand-mark i.c { background: var(--ink); }
-
-    .brand-name {
-      font-size: 18px;
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      color: var(--ink);
-      line-height: 1;
-    }
+    .brand-logo { display: block; flex: none; width: 103px; height: 22px; }
+    .brand-logo .word { fill: #101115; }
 
     .brand-tag {
       font-family: var(--mono);
@@ -1843,10 +1821,7 @@
     <!-- UTILITY TOPBAR -->
     <header class="topbar">
       <div class="brand-lockup">
-        <span class="brand-mark" aria-hidden="true">
-          <i class="a"></i><i class="b"></i><i class="b"></i><i class="c"></i>
-        </span>
-        <span class="brand-name">Habaki</span>
+        <svg class="brand-logo" viewBox="302 199 1568 336" role="img" aria-label="Habaki"><path fill="#E45119" d="M310 207H630L524 275V343H416V243L362 275V441.87L310 487Z M630 527H310L416 459V391H524V491L578 459V292.13L630 247Z"/><g class="word" fill-rule="evenodd"><path d="M727 257l56-33v109h112v-76l56-33v264h-56V383H783v105h-56z"/><path d="M982 326Q1019 296 1068 296C1125 296 1158 323 1158 372V488H1106V468Q1082 495 1045 495C1002 495 974 471 974 435C974 395 1008 372 1062 372H1106C1106 351 1090 340 1065 340Q1037 340 1007 363ZM1106 408H1066C1040 408 1028 416 1028 432C1028 445 1039 452 1057 452C1086 452 1106 434 1106 408Z"/><path transform="translate(425)" d="M982 326Q1019 296 1068 296C1125 296 1158 323 1158 372V488H1106V468Q1082 495 1045 495C1002 495 974 471 974 435C974 395 1008 372 1062 372H1106C1106 351 1090 340 1065 340Q1037 340 1007 363ZM1106 408H1066C1040 408 1028 416 1028 432C1028 445 1039 452 1057 452C1086 452 1106 434 1106 408Z"/><path d="M1183 251l53-31v99Q1258 296 1293 296C1347 296 1386 337 1386 395S1347 495 1293 495Q1258 495 1236 470V488H1183ZM1236 395C1236 425 1256 447 1285 447S1333 425 1333 395S1314 344 1285 344S1236 365 1236 395Z"/><path d="M1608 255l53-31v146l68-67h67l-81 81 85 104h-68l-53-68-18 18v50h-53zM1810 255l52-31v42l-52 30zM1810 325l52-30v193h-52z"/></g></svg>
         <span class="brand-tag">1.0.0-rc.3 pre-release</span>
       </div>
       <div class="topbar-right">
@@ -2503,10 +2478,8 @@ result: 3/4 completed · 1 failed · 0 unverified</pre>
 
     <footer class="footer">
       <div class="brand-lockup">
-        <span class="brand-mark" aria-hidden="true">
-          <i class="a"></i><i class="b"></i><i class="b"></i><i class="c"></i>
-        </span>
-        <span>Habaki 1.0.0-rc.3 · Release candidate</span>
+        <svg class="brand-logo" viewBox="302 199 1568 336" role="img" aria-label="Habaki"><path fill="#E45119" d="M310 207H630L524 275V343H416V243L362 275V441.87L310 487Z M630 527H310L416 459V391H524V491L578 459V292.13L630 247Z"/><g class="word" fill-rule="evenodd"><path d="M727 257l56-33v109h112v-76l56-33v264h-56V383H783v105h-56z"/><path d="M982 326Q1019 296 1068 296C1125 296 1158 323 1158 372V488H1106V468Q1082 495 1045 495C1002 495 974 471 974 435C974 395 1008 372 1062 372H1106C1106 351 1090 340 1065 340Q1037 340 1007 363ZM1106 408H1066C1040 408 1028 416 1028 432C1028 445 1039 452 1057 452C1086 452 1106 434 1106 408Z"/><path transform="translate(425)" d="M982 326Q1019 296 1068 296C1125 296 1158 323 1158 372V488H1106V468Q1082 495 1045 495C1002 495 974 471 974 435C974 395 1008 372 1062 372H1106C1106 351 1090 340 1065 340Q1037 340 1007 363ZM1106 408H1066C1040 408 1028 416 1028 432C1028 445 1039 452 1057 452C1086 452 1106 434 1106 408Z"/><path d="M1183 251l53-31v99Q1258 296 1293 296C1347 296 1386 337 1386 395S1347 495 1293 495Q1258 495 1236 470V488H1183ZM1236 395C1236 425 1256 447 1285 447S1333 425 1333 395S1314 344 1285 344S1236 365 1236 395Z"/><path d="M1608 255l53-31v146l68-67h67l-81 81 85 104h-68l-53-68-18 18v50h-53zM1810 255l52-31v42l-52 30zM1810 325l52-30v193h-52z"/></g></svg>
+        <span>1.0.0-rc.3 · Release candidate</span>
       </div>
       <span>Local static HTML · zero network requests · synthetic demo data · cost figures are estimates</span>
     </footer>
