@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * something new says so and links to the page as it was. For the release, change the version and take the notes out.
  */
 const PUBLISHED = "1.0.0-rc.2";
-const NEW = /--check-lookup|--id-seen-earlier|saysDone|says_done|onlyOnce|plain rule/;
+const NEW = /--check-lookup|--id-seen-earlier|saysDone|says_done|onlyOnce|plain rule|says_?unsure|repeat_?reply|cut_?connection|web\.(?:routes|workflow)/i;
 const NOTE = "**This page is about the next version, which isn't on npm yet.**";
 
 const list = (folder: string) => readdirSync(folder, { recursive: true, encoding: "utf8" })

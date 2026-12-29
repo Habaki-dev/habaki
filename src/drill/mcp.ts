@@ -19,6 +19,8 @@ export async function readToolList(from: unknown): Promise<McpTool[]> {
 
 /** A lost reply looks like the timeout that an MCP client reports by itself. */
 export class LostReply extends Error {}
+/** The other way to lose a reply: the connection breaks, and the client says so in its own words. */
+export class CutConnection extends Error {}
 
 export interface StandIn {
   url: string;
@@ -68,6 +70,7 @@ export async function standIn(tools: McpTool[], call: (name: string, args: unkno
         try {
           return reply({ result: toResult(await call(name, args)) });
         } catch (error) {
+          if (error instanceof CutConnection) throw error;
           const text = (error as Error)?.message ?? "Error";
           return reply(error instanceof LostReply ? { error: { code: -32001, message: text } }
             : { result: { content: [{ type: "text", text }], isError: true } });
@@ -102,7 +105,12 @@ export async function standIn(tools: McpTool[], call: (name: string, args: unkno
         } catch {
           return void response.writeHead(400).end();
         }
-        const answers = (await Promise.all([message].flat().map(handle))).filter(answer => answer !== undefined);
+        let answers: object[];
+        try {
+          answers = (await Promise.all([message].flat().map(handle))).filter(answer => answer !== undefined);
+        } catch {
+          return void response.destroy();
+        }
         if (!answers.length) return void response.writeHead(202).end();
         response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(Array.isArray(message) ? answers : answers[0]));
       })();

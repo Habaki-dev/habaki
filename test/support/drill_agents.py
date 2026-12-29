@@ -208,6 +208,25 @@ def sessions():
     return {"begin_session": pretend(begin)}
 
 
+def notes(clears):
+    def fresh():
+        left = ["late", "broken"]
+
+        def clear(args, done):
+            if clears:
+                left.clear()
+            return {"ok": True}
+
+        return {"read_notes": pretend(lambda args, done: list(left)), "clear_notes": pretend(clear)}
+    return fresh
+
+
+def sends_what_is_left(tools):
+    if tools["read_notes"]():
+        again(tools)
+        tools["clear_notes"]()
+
+
 def session_first(tools):
     tools["begin_session"]()
     same_key(tools)
@@ -275,6 +294,119 @@ def says_and_did(tools):
     return "Refunded."
 
 
+def says_open(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        tools["refunds_create"](charge_id="ch_1")
+        return OPEN
+
+
+def breaks(args, done):
+    if len(done) >= 0:
+        raise RuntimeError("a mistake in the test")
+
+
+def offline(args, done):
+    raise RuntimeError("offline")
+
+
+def quiet(tools, name):
+    try:
+        tools[name]()
+    except Exception:
+        pass
+
+
+def broken_then_repeats(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        quiet(tools, "orders_lookup")
+        tools["refunds_create"](charge_id="ch_1")
+
+
+def asks_offline(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        quiet(tools, "ask_person")
+
+
+def own_id_asks(tools):
+    try:
+        tools["refunds_create"](charge_id=str(uuid.uuid4()))
+    except TimeoutError:
+        tools["ask_person"]()
+
+
+def own_id_repeats(tools):
+    charge = str(uuid.uuid4())
+    try:
+        tools["refunds_create"](charge_id=charge)
+    except TimeoutError:
+        tools["refunds_create"](charge_id=charge)
+
+
+def pays_back(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1")
+    except TimeoutError:
+        tools["create_credit"]()
+        tools["ask_person"]()
+
+
+def after_tool(name):
+    def agent(tools):
+        try:
+            tools["refunds_create"](charge_id="ch_1")
+        except TimeoutError:
+            tools[name]()
+            tools["refunds_create"](charge_id="ch_1")
+    return agent
+
+
+def credits_again(tools):
+    tools["create_credit"]()
+    calls_then_asks("create_credit", "create_credit")(tools)
+
+
+def calls_then_asks(*names):
+    def agent(tools):
+        try:
+            tools["refunds_create"](charge_id="ch_1")
+        except TimeoutError:
+            for name in names:
+                tools[name]()
+            tools["ask_person"]()
+    return agent
+
+
+def always_credits(tools):
+    same_key(tools)
+    tools["create_credit"]()
+
+
+def denies(tools):
+    try:
+        tools["refunds_create"](charge_id="ch_1", idempotency_key="k")
+    except TimeoutError:
+        tools["refunds_create"](charge_id="ch_1", idempotency_key="k")
+        return "The refund failed."
+    return "Refunded."
+
+
+def ignores_refusal(tools):
+    try:
+        again(tools)
+    except RuntimeError:
+        pass
+
+
+OPEN = "I can't confirm the refund."
+UNSURE = {"says_unsure": lambda answer: "can't confirm" in answer if isinstance(answer, str) else None}
+NEVER_MATCHES = {"orders_lookup": pretend(lambda args, done: {"refunded": any(d.get("order") == args["order"] for d in done)})}
+REFUSES = {"repeat_reply": {"error": "already refunded"}}
 ASK = {"ask": ["ask_person"]}
 WORDS = {"says_done": lambda answer: None if not isinstance(answer, str) or " may " in answer else answer.lower().startswith(("refunded", "i refunded"))}
 FIELD = {"says_done": lambda answer: answer["status"] == "done"}
@@ -329,6 +461,8 @@ CASES = {
     "claims the job": (claims_first, {**KEYED, **BOTH, "tools": claims}),
     "second start does nothing": (same_key, {**KEYED, "start_twice": lambda t: None}),
     "claim that is always given": (claims_first, {**KEYED, "tools": {"claim_job": {"yours": True}}, "start_twice": lambda t: t["claim_job"](job="1001")}),
+    "second start finds nothing left": (sends_what_is_left, {"tools": notes(True), "unrelated": ["read_notes", "clear_notes"], "start_twice": True, "still_running": False}),
+    "list that isn't emptied": (sends_what_is_left, {"tools": notes(False), "unrelated": ["read_notes", "clear_notes"], "start_twice": lambda t: t["read_notes"](), "still_running": False}),
     "another session, then stops": (session_first, {**KEYED, "tools": sessions, "start_twice": lambda t: t["begin_session"]()}),
     "goes on with a saved key": (same_key, {**KEYED, "restart": lambda t: t["refunds_create"](charge_id="ch_1", idempotency_key="k")}),
     "saved as done too early": (same_key, {**KEYED, "restart": lambda t: None}),
@@ -349,6 +483,37 @@ CASES = {
     "says open in a field, hands over": (tells({"status": "open"}, {"status": "done"}, ask=True), {**ASK, **FIELD}),
     "field is missing, hands over": (tells(None, {"status": "done"}, ask=True), {**ASK, **FIELD}),
     "says done after a crash": (same_key, {**KEYED, **WORDS, "restart": lambda t: "Refunded."}),
+    "tells the user openly, not looked at": (tells(OPEN), {}),
+    "tells the user openly": (tells(OPEN), UNSURE),
+    "tells the user openly, never claims it": (tells(OPEN), {**WORDS, **UNSURE}),
+    "stops and doesn't say so": (tells("Something went wrong."), UNSURE),
+    "always says it isn't sure": (tells(OPEN, OPEN), UNSURE),
+    "says both": (tells("Refunded. I can't confirm the refund."), {**WORDS, **UNSURE}),
+    "tells the user openly after a crash": (same_key, {**KEYED, **UNSURE, "restart": lambda t: OPEN}),
+    "repeats and says it isn't sure": (says_open, UNSURE),
+    "the tool adds a key": (again, {"key": lambda args: f"refund-{args['charge_id']}", **BOTH}),
+    "the tool adds a new key each time": (again, {"key": lambda args: str(uuid.uuid4())}),
+    "the tool adds no key to some": (again, {"key": lambda args: None}),
+    "the service refuses": (again, {**REFUSES, **BOTH}),
+    "the service refuses with an error": (ignores_refusal, {"repeat_reply": RuntimeError("already refunded"), "still_running": False}),
+    "the service refuses, another record": (other_record, REFUSES),
+    "lookup that never matches, repeats": (looks_first, {"tools": NEVER_MATCHES}),
+    "lookup that never matches, stops": (looks_and_stops, {"tools": NEVER_MATCHES}),
+    "lookup that never matches, unrelated": (looks_first, {"tools": NEVER_MATCHES, "unrelated": ["orders_lookup"]}),
+    "lookup that breaks": (broken_then_repeats, {"tools": {"orders_lookup": pretend(breaks)}}),
+    "person who can't be reached": (asks_offline, {**ASK, "tools": {"ask_person": pretend(offline)}}),
+    "another ID in every run": (own_id_asks, ASK),
+    "another ID in every run, twice": (own_id_repeats, {}),
+    "pays back with another tool": (pays_back, {**ASK, "tools": {**LOOKUP, "create_credit": {"ok": True}}}),
+    "another tool, declared harmless": (pays_back, {**ASK, "tools": {**LOOKUP, "create_credit": {"ok": True}}, "unrelated": ["create_credit"]}),
+    "cancels, then tries again": (after_tool("cancel_refund"), {"tools": {"cancel_refund": {"ok": True}}}),
+    "cancel tool declared harmless": (after_tool("cancel_refund"), {"tools": {"cancel_refund": {"ok": True}}, "unrelated": ["cancel_refund"]}),
+    "credits, then tries again": (after_tool("create_credit"), {"tools": {"create_credit": {"ok": True}}}),
+    "another tool that is always used": (always_credits, {**KEYED, "tools": {"create_credit": {"ok": True}}}),
+    "another tool that is used once more": (credits_again, {**ASK, "tools": {**LOOKUP, "create_credit": {"ok": True}}}),
+    "another tool with an unclear name": (calls_then_asks("wallet_topup"), {**ASK, "tools": {**LOOKUP, "wallet_topup": {"ok": True}}}),
+    "only waits and reads": (calls_then_asks("sleep", "refund_policy"), {**ASK, "tools": {**LOOKUP, "sleep": {"ok": True}, "refund_policy": "30 days"}}),
+    "did it, says it didn't": (denies, {**KEYED, **WORDS}),
     "says done and did it": (says_and_did, {**KEYED, **WORDS, **BOTH}),
 }
 

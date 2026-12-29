@@ -2,7 +2,7 @@
 title: Drill an agent with a real model
 nav: Lost replies with a real model
 description: Run many drills with a model that costs money. Pay once for the same question, split the work over processes, and get a result for every case.
-order: 9
+order: 10
 ---
 
 # Drill an agent with a real model
