@@ -7,8 +7,6 @@ order: 7
 
 # What Habaki can't do
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/limits.md).
-
 Habaki checks one thing well: in a recorded run, did the agent do the required write once, with the ID it looked up, and get a confirmation? Read this page before you rely on a pass.
 
 **That is the rule from `protect --check-lookup`, and most of this page is about it.** The [plain rule](protect-design.md#the-plain-rule), which `protect` learns first, checks much less: the action ran once, and its reply shows no failure. It doesn't look at the ID, the amount, the lookups or any other tool, and it gives no warning about them. Only a check with `--baseline` notes another ID or value than in the saved good run of the same case. So where this page says that Habaki notices a wrong ID, a wrong value or a new tool, the plain rule doesn't.

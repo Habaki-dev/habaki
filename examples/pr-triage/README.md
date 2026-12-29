@@ -1,7 +1,5 @@
 # Pull request triage: the review that was never requested
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/examples/pr-triage/README.md).
-
 An agent reads a pull request and asks the team that owns the code to review it. A one-word setting makes it skip the request on some pull requests, while its summary still says it asked. All seven tests still pass.
 
 It is a [PydanticAI](https://ai.pydantic.dev/) agent tested with pytest. The pull requests are synthetic, GitHub is mocked and the model is a script. Nothing uses the network after the install.
@@ -108,7 +106,7 @@ The rule says: a case tagged `review-required` asks for exactly one review, on t
 
 `review/ci.sh` calls [run-evals](./run-evals), which runs pytest under `habaki capture`, and checks the traces. This is the setup from [Run Habaki in CI](../../docs/ci/README.md), which also covers other CI systems.
 
-Habaki is a Node tool, so the repo needs a small `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.2` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
+Habaki is a Node tool, so the repo needs a small `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.3` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
 
 ## What this check doesn't cover
 

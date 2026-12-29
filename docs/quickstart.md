@@ -6,8 +6,6 @@ order: 1
 
 # Quickstart
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/quickstart.md).
-
 Habaki checks your AI agent's recorded runs and fails when the agent skips a required action or does it twice. With an extra flag it also finds an ID that the agent didn't look up. In this guide you install it and catch a skipped refund in a small agent. It takes about five minutes. You need Node.js 22 or later, npm and Bash.
 
 Nothing here calls a model or the network. The orders are invented.
@@ -18,7 +16,7 @@ Habaki is a pre-release. Make a new folder, open a terminal there, and run:
 
 ```bash
 npm init -y
-npm install --save-dev habaki@1.0.0-rc.2
+npm install --save-dev habaki@1.0.0-rc.3
 export PATH="$PWD/node_modules/.bin:$PATH"
 habaki --version
 ```

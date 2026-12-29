@@ -6,8 +6,6 @@ order: 9
 
 # Vercel AI SDK
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/vercel-ai-sdk.md).
-
 The AI SDK records its own tool calls through OpenTelemetry. You turn that on, and Habaki captures it. Versions 5, 6 and 7 were tried, with `generateText` and `streamText`. [Supported frameworks](../support-matrix.md) has the exact versions.
 
 This guide uses version 7, which keeps its OpenTelemetry support in a separate package. Versions 5 and 6 don't need `@ai-sdk/otel` or the `registerTelemetry` line.

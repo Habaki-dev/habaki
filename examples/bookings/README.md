@@ -128,7 +128,7 @@ The rule says: a case tagged `must-cancel` cancels exactly one booking, the one 
 
 `review/ci.sh` calls [run-evals](./run-evals), which runs each case once with your model, and checks the traces. The workflow takes the model's address and name from repository variables and its key from a secret. This is the setup from [Run Habaki in CI](../../docs/ci/README.md), which also covers other CI systems.
 
-`npm ci` needs Habaki in your `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.2` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
+`npm ci` needs Habaki in your `package.json`. Run `npm install --save-dev habaki@1.0.0-rc.3` and commit the lockfile, which pins its checksum. A pull request can edit `review/` too, so ask for a review of changes there.
 
 A change to a prompt can only be judged with a real model, so CI has to call one. This job makes about 110 model calls.
 

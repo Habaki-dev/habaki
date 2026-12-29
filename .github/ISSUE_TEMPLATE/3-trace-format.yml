@@ -33,6 +33,6 @@ body:
     id: version
     attributes:
       label: Habaki version
-      placeholder: "1.0.0-rc.2"
+      placeholder: "1.0.0-rc.3"
     validations:
       required: true

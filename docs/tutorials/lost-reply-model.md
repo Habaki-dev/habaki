@@ -7,8 +7,6 @@ order: 10
 
 # Drill an agent with a real model
 
-> **This page is about the next version, which isn't on npm yet.** With 1.0.0-rc.2, drill doesn't stop after the first run, prints only the first fix, and doesn't know `saysDone`.
-
 A drill starts your agent more than once, and a model answers each time. This page shows how to keep the cost down, and how to run many cases without stopping at the first failure. Read [what a lost reply does](./lost-reply.md) first. You need Habaki installed as in the [quickstart](../quickstart.md).
 
 **One drill starts the agent four times.** With `restart: true` it is eight, with `startTwice: true` also eight, and with both it is twelve. Each start is a whole conversation with the model. If the agent doesn't call the action in the first run, drill stops there.

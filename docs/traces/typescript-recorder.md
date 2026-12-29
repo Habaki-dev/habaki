@@ -7,8 +7,6 @@ order: 2
 
 # Record runs in TypeScript or JavaScript
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/traces/typescript-recorder.md).
-
 If your evals run in Node.js, you can record tool calls directly. You don't need a tracing library or a server.
 
 Habaki has to be installed in the project, as in the [quickstart](../quickstart.md#1-install), so that your code can import it. To try the example, start in that folder and make a new one inside it. If you opened a new terminal, run the `export` line from the quickstart again first.

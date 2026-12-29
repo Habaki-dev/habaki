@@ -7,8 +7,6 @@ order: 9
 
 # Lose a reply when your agent uses MCP
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/tutorials/lost-reply-mcp.md).
-
 If your agent gets its tools from an MCP server, you don't have to replace them in code. `drill` plays the server. Your agent connects to another address, sees the same tools, and gets the replies that you wrote down.
 
 **Drill never connects to the real server.** No call is passed on, not even a lookup. So you supply two things:
@@ -169,7 +167,7 @@ With LangChain, put the address in the server's settings: `MultiServerMCPClient(
 
 - **Your replies.** Data becomes the text of the reply, and an object is also sent as `structuredContent`. To use a reply that you recorded from the real server, give it as it is, with its `content`.
 - **A lost reply** looks like the timeout of the MCP client: an error with code `-32001`. It comes at once, so you don't wait a minute for it. Some servers catch the timeout themselves and send an ordinary reply that says so. To test that, set `lostReply: { content: [{ type: "text", text: "Upstream timed out" }], isError: true }`. Use the text that your server sends.
-- **A broken connection.** Set `cutConnection: true` (Python: `cut_connection=True`). Drill then closes the connection without a reply, and your client reports that in its own way. This needs a version after 1.0.0-rc.2.
+- **A broken connection.** Set `cutConnection: true` (Python: `cut_connection=True`). Drill then closes the connection without a reply, and your client reports that in its own way. This needs 1.0.0-rc.3 or later.
 - **A tool without a reply.** The agent sees all tools in the list. If it calls one that isn't in `tools`, the result is "can't tell" and names the tool. Add a reply for it.
 
 **Try both ways to lose a reply if your agent looks at the kind of error.** Clients don't agree on it:

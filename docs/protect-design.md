@@ -6,8 +6,6 @@ order: 3
 
 # How protect works
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/protect-design.md).
-
 `habaki protect` reads recordings of good runs and works out one rule. You read the rule and approve it. `habaki check` then holds every new run to it.
 
 There are two kinds of rule:

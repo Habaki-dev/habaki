@@ -7,8 +7,6 @@ order: 4
 
 # Check a Python agent with pytest
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/tutorials/python-pytest.md).
-
 Habaki is a Node.js program, but your agent can be in any language that sends OpenTelemetry traces. In this tutorial pytest runs a small Python agent against pretend tools, `habaki capture` records it, and `habaki check` finds a run that skipped its refund.
 
 You need Python 3 (tested with 3.13), Node.js 22 or later, and Habaki installed as in the [quickstart](../quickstart.md). Work in a new folder inside that one. If you opened a new terminal, run the `export` line from the quickstart again first.

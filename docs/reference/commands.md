@@ -7,8 +7,6 @@ order: 2
 
 # Command reference
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/reference/commands.md).
-
 Every `habaki` command, what it reads, what it writes, every flag and every exit code. For the meaning of a result, see [Results and reasons](results.md). For files you pass in, see [Configuration](config.md).
 
 You need Node.js 22 or later. `habaki <command> --help` prints a shorter version of each section below.

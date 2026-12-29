@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.3, 29 December 2026
 
-This is on GitHub, and not on npm yet. 1.0.0-rc.2 has none of it.
+`protect` now learns a simpler rule first: the action runs exactly once, and its reply shows no failure. It refuses fewer agents, and it doesn't look for a wrong ID unless you ask for it. `drill` says "failed" only when the calls show a mistake, and tries more kinds of agents.
+
+**Coming from 1.0.0-rc.2?** Follow [the five steps](docs/upgrading.md#upgrade-from-100-rc2). In short:
+
+- Update Habaki everywhere, also in CI, before you save a rule. 1.0.0-rc.2 refuses the new plain rule.
+- Add `--check-lookup` to your `protect` commands if you want the kind of rule that you had.
+- Your old rules and baselines still load, and nearly all results stay the same. Learn a rule again if it limits how often other tools may run. The old limit could be too high.
+- An agent that gives up after a lost reply now gets "can't tell" from `drill`, not "failed". Both still fail the test.
 
 ### New
 

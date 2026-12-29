@@ -7,8 +7,6 @@ order: 6
 
 # When your agent is meant to change
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/tutorials/change-the-rule.md).
-
 A saved rule describes how the agent works today. When you change the agent on purpose, the check may fail, and you have to update what's saved. This page shows the smallest update for each kind of change.
 
 | What changed | What to do |

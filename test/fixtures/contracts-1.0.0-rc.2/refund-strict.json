@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T09:55:11.638Z",
+  "contracts": [
+    {
+      "contractId": "contract_c_da28d411",
+      "clusterId": "c_da28d411",
+      "agentScopeId": "root",
+      "canonicalSkeleton": [
+        "orders_lookup",
+        "refunds_create"
+      ],
+      "selector": {
+        "agentScopeId": "root",
+        "allTraces": true
+      },
+      "hardInvariants": {
+        "enforceApprovedTools": true,
+        "approvedTools": [
+          "orders_lookup",
+          "refunds_create"
+        ],
+        "writePreconditions": [
+          {
+            "writeTool": "refunds_create",
+            "requiredReadTool": "orders_lookup",
+            "correlatedArgPath": "amount",
+            "correlatedSourcePath": "$.order.total"
+          },
+          {
+            "writeTool": "refunds_create",
+            "requiredReadTool": "orders_lookup",
+            "correlatedArgPath": "charge_id",
+            "correlatedSourcePath": "$.order.charge_id"
+          }
+        ],
+        "outcome": {
+          "canonicalToolKey": "refunds_create",
+          "requiredArgPath": "charge_id",
+          "successPath": "$.refund.status",
+          "successEquals": "succeeded"
+        },
+        "consumerOutputPaths": [
+          {
+            "canonicalToolKey": "orders_lookup",
+            "requiredSuccessPaths": [
+              "$.order.charge_id",
+              "$.order.total"
+            ],
+            "emptyArrayTolerant": true
+          }
+        ],
+        "failOnHighSeveritySecurity": true,
+        "failOnRepeatLoops": true,
+        "failOnUnverifiedRetry": true
+      },
+      "parallelGroups": [],
+      "tools": {
+        "orders_lookup": {
+          "canonicalToolKey": "orders_lookup",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        },
+        "refunds_create": {
+          "canonicalToolKey": "refunds_create",
+          "sideEffect": "unknown",
+          "verified": false,
+          "maxExactRepeats": 1,
+          "maxTransientRetries": 0,
+          "softMaxBytes": 1024,
+          "softMaxMs": 1000
+        }
+      },
+      "softDrift": {
+        "byteHeadroomMultiplier": 1.5,
+        "latencyHeadroomMultiplier": 1.5,
+        "warnOnNewOptionalTools": true
+      }
+    }
+  ]
+}

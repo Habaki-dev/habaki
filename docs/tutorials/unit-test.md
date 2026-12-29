@@ -7,8 +7,6 @@ order: 3
 
 # Fail a unit test when the agent skips a step
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/tutorials/unit-test.md).
-
 If your agent tests already run in Node.js, you can check the saved rule inside them. You get a normal failing test, and you don't have to run a second command.
 
 Start in the folder where you installed Habaki in the [quickstart](../quickstart.md), and make a new one inside it. If you opened a new terminal, run the `export` line from the quickstart again first.

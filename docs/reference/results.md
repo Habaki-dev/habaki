@@ -6,8 +6,6 @@ order: 5
 
 # Results and reasons
 
-> **This page is about the next version, which isn't on npm yet.** Do you have 1.0.0-rc.2? Read [this page for your version](https://github.com/habaki-dev/habaki/blob/v1.0.0-rc.2/docs/reference/results.md).
-
 What a result means, and what to do about each reason code. The code is the word with underscores, such as `outcome_missing`. It appears in JSON, GitHub, Markdown and prompt output. The text output shows a sentence instead.
 
 - [Results for one run](#results-for-one-run)

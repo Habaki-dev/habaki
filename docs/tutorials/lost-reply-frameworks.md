@@ -7,8 +7,6 @@ order: 8
 
 # Give drill's tools to your framework
 
-> **This page is about the next version, which isn't on npm yet.** With 1.0.0-rc.2 the tools go in the same way, but drill doesn't know `key` as a function, `repeatReply` or `saysUnsure`, and it says "failed" when the agent stops and asks nobody.
-
 Your agent imports its tools, and a framework wraps them. This page shows how to swap them for the ones from [`drill`](./lost-reply.md). We tried each way below with an agent and a scripted model. That shows what the code around the model does. A real model may do something else after a timeout.
 
 ## Replace the call to your service, not the tool
