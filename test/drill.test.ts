@@ -989,7 +989,16 @@ describe("at a web address", () => {
     });
 
     it("can't tell when a try comes after the run, and doesn't count it in the next one", async () => {
-      const { record } = await recordDrill(started(400, { quietMs: 200 }));
+      // The second try waits for the next start and not for the clock, so a slow computer can't change the order.
+      const send = (base: string) => fetch(`${base}/charges/ch_1/refunds`, { method: "POST" }).then(() => true, () => false);
+      let unanswered = "";
+      const { record } = await recordDrill({
+        ...started(0, { quietMs: 0 }),
+        agent: async (_tools, address) => {
+          if (unanswered) await send(unanswered);
+          unanswered = await send(address) ? "" : address;
+        },
+      });
       expect(record.runs[1]).toMatchObject({ late: true, calls: [{ lost: true }] });
       expect(judgeDrill(record).cases.map(c => c.status)).toEqual([P, U, U, expect.any(String)]);
       expect(record.runs.map(run => run.calls.length)).toEqual([1, 1, 1, 1]);
